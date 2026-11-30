@@ -1,5 +1,9 @@
 import React from 'react';
 
+import Link from 'next/link';
+
+import { formatProductsCount } from '@/shared/lib/pluralize-products';
+
 import type { Category } from '../../lib/constants';
 import styles from './CategoriesGrid.module.css';
 
@@ -8,8 +12,10 @@ interface CategoryCardProps {
 }
 
 export const CategoryCard: React.FC<CategoryCardProps> = ({ category }) => {
-  return (
-    <div className={`${styles.card} ${category.isSale ? styles.saleCard : ''}`}>
+  const showCount = category.showProductCount && category.productCount != null;
+
+  const content = (
+    <>
       <div
         className={styles.cardImage}
         style={category.image ? { backgroundImage: `url(${category.image})` } : undefined}
@@ -20,10 +26,29 @@ export const CategoryCard: React.FC<CategoryCardProps> = ({ category }) => {
         <h3 className={styles.cardTitle}>{category.name}</h3>
         <p className={styles.cardDescription}>{category.description}</p>
         <div className={styles.cardFooter}>
-          <span className={styles.productCount}>{category.productCount} товаров</span>
-          <span className={styles.arrow}>→</span>
+          {showCount && (
+            <span className={styles.productCount}>
+              {formatProductsCount(category.productCount as number)}
+            </span>
+          )}
+          <span className={styles.arrow} aria-hidden="true">
+            →
+          </span>
         </div>
       </div>
-    </div>
+    </>
   );
+
+  const className = `${styles.card} ${category.isSale ? styles.saleCard : ''}`;
+
+  // Карточка — ссылка в привязанный раздел навигации (настраивается в админке); без привязки — просто плитка.
+  if (category.href) {
+    return (
+      <Link href={category.href} className={className}>
+        {content}
+      </Link>
+    );
+  }
+
+  return <div className={className}>{content}</div>;
 };

@@ -2,7 +2,9 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Param,
+  Body,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -14,6 +16,7 @@ import { diskStorage } from 'multer';
 import * as fs from 'fs';
 import { extname } from 'path';
 import { HomeDirectionsService } from './home-directions.service';
+import { UpdateHomeDirectionDto } from './dto/update-home-direction.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -41,6 +44,14 @@ export class HomeDirectionsController {
     return this.homeDirections.getImages();
   }
 
+  @Get()
+  @ApiOperation({
+    summary: 'Карточки «Наши направления»: ссылка на раздел навигации и реальное число товаров',
+  })
+  getCards() {
+    return this.homeDirections.getCards();
+  }
+
   @Get('slugs')
   @ApiOperation({ summary: 'Список slug направлений (публичный)' })
   getSlugs() {
@@ -60,6 +71,18 @@ export class AdminHomeDirectionsController {
   @ApiOperation({ summary: 'Получить URL картинок (админ)' })
   getImages() {
     return this.homeDirections.getImages();
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'Привязки карточек к разделам навигации + доступные разделы (админ)' })
+  getAdminDirections() {
+    return this.homeDirections.getAdminDirections();
+  }
+
+  @Patch(':slug')
+  @ApiOperation({ summary: 'Сохранить привязку карточки к разделу и переключатель счётчика' })
+  updateDirection(@Param('slug') slug: string, @Body() dto: UpdateHomeDirectionDto) {
+    return this.homeDirections.updateDirection(slug, dto);
   }
 
   @Post('upload/:slug')

@@ -332,10 +332,19 @@ model SupportMessage {
 }
 
 model HomeDirectionImage {
-  id        String   @id @default(cuid())
-  slug      String   @unique
-  imageUrl  String
-  updatedAt DateTime @updatedAt
+  id                          String                     @id @default(cuid())
+  slug                        String                     @unique
+  imageUrl                    String
+  updatedAt                   DateTime                   @updatedAt
+  /// Привязка карточки «Наши направления» к разделу навигации (заполнен максимум один из трёх)
+  navigationItemId            String?                    @map("navigation_item_id")
+  navigationDropdownItemId    String?                    @map("navigation_dropdown_item_id")
+  navigationDropdownSubItemId String?                    @map("navigation_dropdown_sub_item_id")
+  /// Показывать реальное количество товаров раздела на карточке
+  showProductCount            Boolean                    @default(false) @map("show_product_count")
+  navigationItem              NavigationItem?            @relation(fields: [navigationItemId], references: [id], onDelete: SetNull)
+  navigationDropdownItem      NavigationDropdownItem?    @relation(fields: [navigationDropdownItemId], references: [id], onDelete: SetNull)
+  navigationDropdownSubItem   NavigationDropdownSubItem? @relation(fields: [navigationDropdownSubItemId], references: [id], onDelete: SetNull)
 
   @@map("home_direction_images")
 }
@@ -840,37 +849,40 @@ model PublicOfferVersion {
 }
 
 model NavigationItem {
-  id            String                   @id @default(cuid())
-  name          String
-  href          String                   @default("#")
-  sortOrder     Int                      @default(0)
-  hasDropdown   Boolean                  @default(false)
-  isActive      Boolean                  @default(true)
-  dropdownItems NavigationDropdownItem[]
+  id                  String                   @id @default(cuid())
+  name                String
+  href                String                   @default("#")
+  sortOrder           Int                      @default(0)
+  hasDropdown         Boolean                  @default(false)
+  isActive            Boolean                  @default(true)
+  dropdownItems       NavigationDropdownItem[]
+  homeDirectionImages HomeDirectionImage[]
 
   @@map("navigation_items")
 }
 
 model NavigationDropdownItem {
-  id        String                      @id @default(cuid())
-  navItemId String
-  name      String
-  href      String                      @default("#")
-  sortOrder Int                         @default(0)
-  icon      String? // имя иконки heroicons или URL
-  navItem   NavigationItem              @relation(fields: [navItemId], references: [id], onDelete: Cascade)
-  submenu   NavigationDropdownSubItem[]
+  id                  String                      @id @default(cuid())
+  navItemId           String
+  name                String
+  href                String                      @default("#")
+  sortOrder           Int                         @default(0)
+  icon                String? // имя иконки heroicons или URL
+  navItem             NavigationItem              @relation(fields: [navItemId], references: [id], onDelete: Cascade)
+  submenu             NavigationDropdownSubItem[]
+  homeDirectionImages HomeDirectionImage[]
 
   @@map("navigation_dropdown_items")
 }
 
 model NavigationDropdownSubItem {
-  id           String                 @id @default(cuid())
-  dropdownId   String
-  name         String
-  href         String                 @default("#")
-  sortOrder    Int                    @default(0)
-  dropdownItem NavigationDropdownItem @relation(fields: [dropdownId], references: [id], onDelete: Cascade)
+  id                  String                 @id @default(cuid())
+  dropdownId          String
+  name                String
+  href                String                 @default("#")
+  sortOrder           Int                    @default(0)
+  dropdownItem        NavigationDropdownItem @relation(fields: [dropdownId], references: [id], onDelete: Cascade)
+  homeDirectionImages HomeDirectionImage[]
 
   @@map("navigation_dropdown_sub_items")
 }

@@ -4,8 +4,12 @@ export interface Category {
   name: string;
   description: string;
   image: string;
-  productCount: number;
-  href: string;
+  /** Ссылка на раздел навигации (приходит из API, привязка через админку). */
+  href?: string | null;
+  /** Показывать реальное количество товаров раздела (приходит из API). */
+  showProductCount?: boolean;
+  /** Реальное количество товаров раздела; null — счётчик выключен или недоступен. */
+  productCount?: number | null;
   isSale?: boolean;
 }
 
@@ -50,6 +54,11 @@ export const DEFAULT_DIRECTION_IMAGES: Record<string, string> = {
   // sales: '/images/akcii.png',
 };
 
+/**
+ * Карточки блока «Наши направления». Ссылка на раздел и счётчик товаров
+ * приходят из API (привязка настраивается в админке /admin/content/directions);
+ * здесь только статичные название/описание/картинка по умолчанию.
+ */
 export const categories: Category[] = [
   {
     id: 1,
@@ -57,8 +66,6 @@ export const categories: Category[] = [
     name: 'Мебель на заказ',
     description: 'Кухни, шкафы, гостиные по индивидуальным размерам',
     image: DEFAULT_DIRECTION_IMAGES.furniture ?? '',
-    productCount: 156,
-    href: '/catalog?category=мебель',
   },
   {
     id: 2,
@@ -66,8 +73,6 @@ export const categories: Category[] = [
     name: 'Ремонт квартир',
     description: 'Ремонт под ключ и отделочные работы',
     image: DEFAULT_DIRECTION_IMAGES.repair ?? '',
-    productCount: 42,
-    href: '/catalog?category=ремонт',
   },
   {
     id: 3,
@@ -75,8 +80,6 @@ export const categories: Category[] = [
     name: 'Двери',
     description: 'Межкомнатные и входные двери',
     image: DEFAULT_DIRECTION_IMAGES.doors ?? '',
-    productCount: 89,
-    href: '/catalog?category=двери',
   },
   {
     id: 4,
@@ -84,8 +87,6 @@ export const categories: Category[] = [
     name: 'Окна',
     description: 'Пластиковые и алюминиевые окна',
     image: DEFAULT_DIRECTION_IMAGES.windows ?? '',
-    productCount: 67,
-    href: '/catalog?category=окна',
   },
   {
     id: 5,
@@ -93,8 +94,6 @@ export const categories: Category[] = [
     name: 'Потолки',
     description: 'Натяжные и гипсокартонные потолки',
     image: DEFAULT_DIRECTION_IMAGES.ceilings ?? '',
-    productCount: 54,
-    href: '/catalog?category=потолки',
   },
   {
     id: 6,
@@ -102,19 +101,7 @@ export const categories: Category[] = [
     name: 'Жалюзи',
     description: 'Горизонтальные, вертикальные, рулонные',
     image: DEFAULT_DIRECTION_IMAGES.blinds ?? '',
-    productCount: 73,
-    href: '/blinds',
   },
-  // {
-  //   id: 7,
-  //   slug: 'sales',
-  //   name: 'Акции',
-  //   description: 'Специальные предложения и скидки',
-  //   image: DEFAULT_DIRECTION_IMAGES.sales ?? '',
-  //   productCount: 28,
-  //   href: '/catalog?category=акции',
-  //   isSale: true,
-  // },
 ];
 
 export const advantages: Advantage[] = [

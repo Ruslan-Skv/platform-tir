@@ -2,7 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 
-import { useHomeDirectionsImages } from '@/shared/lib/hooks/useHomePageData';
+import {
+  useHomeDirectionsCards,
+  useHomeDirectionsImages,
+} from '@/shared/lib/hooks/useHomePageData';
 import { publicUploadUrl } from '@/shared/lib/public-upload-url';
 
 import { type Category, categories } from '../../lib/constants';
@@ -47,6 +50,8 @@ export const CategoriesGrid: React.FC = () => {
     () => DEFAULT_DIRECTION_IMAGES
   );
   const { data: fetchedImages } = useHomeDirectionsImages();
+  // Привязки к разделам навигации и счётчики товаров (из API, без localStorage-кэша — не должны протухать)
+  const { data: directionCards } = useHomeDirectionsCards();
 
   useEffect(() => {
     if (fetchedImages && Object.keys(fetchedImages).length > 0) {
@@ -61,10 +66,16 @@ export const CategoriesGrid: React.FC = () => {
     }
   }, [fetchedImages]);
 
-  const categoriesWithImages: Category[] = categories.map((cat) => ({
-    ...cat,
-    image: directionImages[cat.slug] || cat.image,
-  }));
+  const categoriesWithImages: Category[] = categories.map((cat) => {
+    const card = directionCards?.find((item) => item.slug === cat.slug);
+    return {
+      ...cat,
+      image: directionImages[cat.slug] || cat.image,
+      href: card?.link ?? null,
+      showProductCount: card?.showProductCount ?? false,
+      productCount: card?.productCount ?? null,
+    };
+  });
 
   return (
     <section className={styles.categories}>

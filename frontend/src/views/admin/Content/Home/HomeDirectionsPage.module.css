@@ -106,6 +106,74 @@
   margin-top: var(--admin-space-md);
 }
 
+/* Привязка к разделу навигации */
+.bindingSection {
+  margin-top: var(--admin-space-xl);
+  padding-top: var(--admin-space-xl);
+  border-top: 1px solid var(--admin-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-md);
+}
+
+.fieldLabel {
+  font-size: var(--admin-font-size-sm);
+  font-weight: 600;
+  color: var(--admin-text-secondary);
+}
+
+.select {
+  width: 100%;
+  padding: var(--admin-space-md);
+  background: var(--admin-surface);
+  color: var(--admin-text-secondary);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  font-size: var(--admin-font-size-sm);
+}
+
+.warning {
+  font-size: var(--admin-font-size-xs);
+  color: var(--admin-warning);
+  margin: 0;
+}
+
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-md);
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-text-secondary);
+  cursor: pointer;
+}
+
+.checkboxDisabled {
+  color: var(--admin-text-muted);
+  cursor: not-allowed;
+}
+
+.saveBtn {
+  padding: var(--admin-space-md) var(--admin-space-xl);
+  background: var(--admin-accent-soft);
+  color: var(--admin-accent);
+  border: 1px solid var(--admin-accent-border);
+  border-radius: var(--admin-radius-md);
+  font-size: var(--admin-font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+  align-self: flex-start;
+}
+
+.saveBtn:hover:not(:disabled) {
+  background: var(--admin-accent-soft-strong);
+}
+
+.saveBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* Тёмная тема — наши направления */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .title {
   color: var(--admin-surface-muted);
@@ -139,4 +207,21 @@
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .success {
   color: var(--admin-success-border);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .fieldLabel {
+  color: var(--admin-surface-muted);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .select {
+  background: var(--admin-text-secondary);
+  color: var(--admin-surface-muted);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .checkboxLabel {
+  color: var(--admin-surface-muted);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .bindingSection {
+  border-top-color: var(--admin-text-secondary);
 }

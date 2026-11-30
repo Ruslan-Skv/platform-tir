@@ -91,6 +91,24 @@ export async function getHomeDirectionsImages(): Promise<Record<string, string>>
   return data && typeof data === 'object' ? data : {};
 }
 
+/** Карточка «Наши направления»: ссылка на раздел навигации и реальное число товаров. */
+export interface HomeDirectionCard {
+  slug: string;
+  imageUrl: string | null;
+  /** null — карточка без привязки или раздел скрыт */
+  link: string | null;
+  showProductCount: boolean;
+  /** null — счётчик выключен или для раздела нет товаров */
+  productCount: number | null;
+}
+
+export async function getHomeDirectionsCards(): Promise<HomeDirectionCard[]> {
+  const res = await apiFetch(`${API_URL}/home/directions`);
+  if (!res.ok) throw new Error('Не удалось загрузить направления');
+  const data = await res.json();
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
 export async function getFeaturedProductsBlock(): Promise<FeaturedProductsBlockSettings> {
   const res = await apiFetch(`${API_URL}/home/featured-products`);
   if (!res.ok) throw new Error('Не удалось загрузить настройки блока товаров');

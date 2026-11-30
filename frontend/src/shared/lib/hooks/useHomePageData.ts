@@ -8,6 +8,7 @@ import type { FeaturedProductsQueryParams } from '@/shared/api/home';
 import {
   getFeaturedProducts,
   getFeaturedProductsBlock,
+  getHomeDirectionsCards,
   getHomeDirectionsImages,
   getHomeServices,
   getPartnerProductsCardSettings,
@@ -19,6 +20,7 @@ import { normalizeHomeSectionsVisibility } from '@/shared/lib/home-sections-visi
 export const HOME_SECTIONS_VISIBILITY_QUERY_KEY = ['home', 'sections-visibility'] as const;
 export const HOME_SERVICES_QUERY_KEY = ['home', 'services'] as const;
 export const HOME_DIRECTIONS_IMAGES_QUERY_KEY = ['home', 'directions-images'] as const;
+export const HOME_DIRECTIONS_CARDS_QUERY_KEY = ['home', 'directions-cards'] as const;
 export const HOME_FEATURED_BLOCK_QUERY_KEY = ['home', 'featured-block'] as const;
 export const HOME_PARTNER_CARD_SETTINGS_QUERY_KEY = ['home', 'partner-card-settings'] as const;
 export const HOME_CONTACT_FORM_BLOCK_QUERY_KEY = ['home', 'contact-form-block'] as const;
@@ -52,6 +54,16 @@ export function useHomeDirectionsImages() {
   return useQuery({
     queryKey: HOME_DIRECTIONS_IMAGES_QUERY_KEY,
     queryFn: getHomeDirectionsImages,
+    staleTime: HOME_STALE_TIME,
+    gcTime: HOME_GC_TIME,
+  });
+}
+
+/** Привязки карточек «Наши направления» к разделам + счётчики товаров. */
+export function useHomeDirectionsCards() {
+  return useQuery({
+    queryKey: HOME_DIRECTIONS_CARDS_QUERY_KEY,
+    queryFn: getHomeDirectionsCards,
     staleTime: HOME_STALE_TIME,
     gcTime: HOME_GC_TIME,
   });

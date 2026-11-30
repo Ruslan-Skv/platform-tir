@@ -837,6 +837,34 @@ async function main() {
   }
 
   // ============================================
+  // «НАШИ НАПРАВЛЕНИЯ»: автопривязка карточек к разделам навигации по URL.
+  // Дублирует бэкфилл миграции 20261130120000 (на чистой БД миграция выполняется до сида и пунктов ещё нет).
+  // ============================================
+  const directionNavByHref: Record<string, string> = {
+    furniture: '/furniture',
+    repair: '/catalog/services',
+    windows: '/windows',
+    ceilings: '/stretch-ceilings',
+    blinds: '/blinds',
+  };
+  let boundDirections = 0;
+  for (const [slug, href] of Object.entries(directionNavByHref)) {
+    const nav = await prisma.navigationItem.findFirst({ where: { href } });
+    if (!nav) continue;
+    const existing = await prisma.homeDirectionImage.findUnique({ where: { slug } });
+    if (existing?.navigationItemId) continue; // привязку из админки не перетираем
+    await prisma.homeDirectionImage.upsert({
+      where: { slug },
+      create: { slug, imageUrl: '', navigationItemId: nav.id },
+      update: { navigationItemId: nav.id },
+    });
+    boundDirections++;
+  }
+  if (boundDirections > 0) {
+    console.log(`✅ Направления: привязано карточек к разделам: ${boundDirections}`);
+  }
+
+  // ============================================
   // БЛОГ: категория и тестовая статья
   // ============================================
 
