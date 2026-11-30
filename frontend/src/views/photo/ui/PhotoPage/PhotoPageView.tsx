@@ -15,6 +15,10 @@ import type { PhotoPageModel } from './hooks/usePhotoPage';
 
 /** Сколько первых превью на странице грузить сразу (остальные — lazy). */
 const EAGER_IMAGE_COUNT = 18;
+/** Ширина серверного превью для сетки/masonry, px (WebP ~40–70КБ вместо мегабайтных оригиналов). */
+const THUMB_WIDTH = 640;
+/** Ширина для лайтбокса: на весь экран, но не оригинал с телефона. */
+const LIGHTBOX_WIDTH = 1600;
 
 const photoProjectPublishedFormatter = new Intl.DateTimeFormat('ru-RU', {
   day: '2-digit',
@@ -98,7 +102,12 @@ export function PhotoPageView({ model }: PhotoPageViewProps) {
               className={styles.masonryItem}
               onClick={() => setLightbox({ project, index: i })}
             >
-              <img src={getImageUrl(photo.imageUrl)} alt="" {...imgAttrs(i)} decoding="async" />
+              <img
+                src={getImageUrl(photo.imageUrl, THUMB_WIDTH)}
+                alt=""
+                {...imgAttrs(i)}
+                decoding="async"
+              />
             </button>
           ))}
         </div>
@@ -114,7 +123,12 @@ export function PhotoPageView({ model }: PhotoPageViewProps) {
             className={styles.gridItem}
             onClick={() => setLightbox({ project, index: i })}
           >
-            <img src={getImageUrl(photo.imageUrl)} alt="" {...imgAttrs(i)} decoding="async" />
+            <img
+              src={getImageUrl(photo.imageUrl, THUMB_WIDTH)}
+              alt=""
+              {...imgAttrs(i)}
+              decoding="async"
+            />
           </button>
         ))}
       </div>
@@ -301,7 +315,10 @@ export function PhotoPageView({ model }: PhotoPageViewProps) {
             <div className={styles.lightboxContent} onClick={(e) => e.stopPropagation()}>
               <div className={styles.lightboxFigure}>
                 <img
-                  src={getImageUrl(lightbox.project.photos[lightbox.index].imageUrl)}
+                  src={getImageUrl(
+                    lightbox.project.photos[lightbox.index].imageUrl,
+                    LIGHTBOX_WIDTH
+                  )}
                   alt={lightbox.project.title}
                 />
                 {lightbox.project.photos.length > 1 && (

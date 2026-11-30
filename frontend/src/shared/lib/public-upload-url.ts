@@ -27,3 +27,15 @@ export function publicUploadUrl(path: string | null | undefined): string {
   if (/^https?:\/\//i.test(p)) return p;
   return p.startsWith('/') ? p : `/${p}`;
 }
+
+/**
+ * URL картинки из uploads с серверным ресайзом: `/uploads/photo/x.jpg?w=640`.
+ * Бэкенд (upload-image-resize.middleware) отдаёт WebP-вариант нужной ширины
+ * с кэшированием на год. Работает для `/uploads/photo/`; для остальных путей
+ * и внешних URL параметр просто игнорируется сервером (отдаётся оригинал).
+ */
+export function uploadImageUrl(path: string | null | undefined, width: number): string {
+  const url = publicUploadUrl(path);
+  if (!url || /^https?:\/\//i.test(url)) return url;
+  return `${url}?w=${width}`;
+}

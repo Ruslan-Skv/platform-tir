@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { join } from 'path';
 import { AppModule } from './app.module';
+import { uploadImageResizeMiddleware } from './common/middleware/upload-image-resize.middleware';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -32,6 +33,9 @@ async function bootstrap() {
   app.use('/uploads/screenshots', (_req: Request, res: Response) => {
     res.status(403).json({ message: 'Forbidden' });
   });
+  // WebP-превью для фотогалереи по запросу: /uploads/photo/xxx.jpg?w=640
+  // (оригиналы по несколько МБ — без превью страница /photo весит ~120МБ)
+  app.use(uploadImageResizeMiddleware);
   app.use(
     '/uploads',
     (_req: Request, res: Response, next: NextFunction) => {

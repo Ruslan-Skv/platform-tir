@@ -7,7 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import type { PhotoGalleryInitialData, PhotoProject, ProjectsResponse } from '@/shared/api/photo';
 import { usePhotoMobileLayout } from '@/shared/lib/hooks';
 import { usePhotoCategories, usePhotoProjects } from '@/shared/lib/hooks/usePhotoGallery';
-import { publicUploadUrl } from '@/shared/lib/public-upload-url';
+import { publicUploadUrl, uploadImageUrl } from '@/shared/lib/public-upload-url';
 
 function slugsEqual(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
@@ -146,7 +146,9 @@ export function usePhotoPage({ initialCategorySlug, initialData }: PhotoPageProp
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const getImageUrl = (url: string) => publicUploadUrl(url);
+  /** Серверное превью (?w=) — вместо многомерных оригиналов; без ширины — оригинал. */
+  const getImageUrl = (url: string, width?: number) =>
+    width != null ? uploadImageUrl(url, width) : publicUploadUrl(url);
 
   return {
     currentPage,

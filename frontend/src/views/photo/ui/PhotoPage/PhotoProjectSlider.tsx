@@ -11,12 +11,15 @@ type ImgAttrs = (localIndex: number) => {
   fetchPriority?: 'high';
 };
 
+/** Ширина серверного превью слайда: фуллскрин на мобиле и 2x-плотность на десктопе. */
+const SLIDE_WIDTH = 800;
+
 export interface PhotoProjectSliderProps {
   project: PhotoProject;
   photos: Photo[];
   layoutKey: string;
   globalPhotoOffset: number;
-  getImageUrl: (url: string) => string;
+  getImageUrl: (url: string, width?: number) => string;
   imgAttrs: ImgAttrs;
   onOpenLightbox: (index: number) => void;
 }
@@ -150,7 +153,7 @@ export function PhotoProjectSlider({
             onClick={() => onSlideClick(i)}
           >
             <img
-              src={getImageUrl(photo.imageUrl)}
+              src={getImageUrl(photo.imageUrl, SLIDE_WIDTH)}
               alt=""
               {...imgAttrs(globalPhotoOffset + i)}
               decoding="async"
