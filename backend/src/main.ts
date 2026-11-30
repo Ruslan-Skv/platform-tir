@@ -36,13 +36,18 @@ async function bootstrap() {
   // WebP-превью для фотогалереи по запросу: /uploads/photo/xxx.jpg?w=640
   // (оригиналы по несколько МБ — без превью страница /photo весит ~120МБ)
   app.use(uploadImageResizeMiddleware);
+  // Долгий кэш загрузок безопасен: все модули сохраняют файлы под уникальными
+  // именами (Date.now()) — перезаливка всегда = новый URL, старый не мутирует.
   app.use(
     '/uploads',
     (_req: Request, res: Response, next: NextFunction) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       next();
     },
-    express.static(join(process.cwd(), 'uploads')),
+    express.static(join(process.cwd(), 'uploads'), {
+      maxAge: '30d',
+      immutable: true,
+    }),
   );
 
   // Лимит body: 5MB (защита от DoS); крупные загрузки — через multipart

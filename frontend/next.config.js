@@ -101,6 +101,22 @@ const nextConfig = {
           { key: 'Content-Security-Policy', value: csp },
         ],
       },
+      // Статика public/ с фиксированными именами (фоны, иконки, шрифты):
+      // сутки без immutable — повторные заходы без запросов к серверу,
+      // а изменения после деплоя подхватываются в течение дня.
+      // (именованные с хэшем /_next/static/* Next кэширует сам — immutable, год)
+      {
+        source: '/images/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }],
+      },
+      {
+        source: '/icons/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }],
+      },
+      {
+        source: '/fonts/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }],
+      },
     ];
   },
 };
