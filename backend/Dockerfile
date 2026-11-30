@@ -89,6 +89,8 @@ COPY prisma/seed-quiz-remont.cjs ./prisma/seed-quiz-remont.cjs
 COPY prisma/seed-contract-template-presets.cjs ./prisma/seed-contract-template-presets.cjs
 # Сид раздела «Окна» (настройки + бренды/системы REHAU, VEKA, WHS)
 COPY prisma/seed-windows.cjs ./prisma/seed-windows.cjs
+# Сид раздела «Натяжные потолки» (настройки + виды полотен, для запуска в контейнере)
+COPY prisma/seed-stretch-ceilings.cjs ./prisma/seed-stretch-ceilings.cjs
 # Зачистка осиротевших файлов uploads/knowledge (запускается вручную в контейнере)
 COPY prisma/cleanup-knowledge-uploads.cjs ./prisma/cleanup-knowledge-uploads.cjs
 COPY prisma/seed-data ./prisma/seed-data
