@@ -14,16 +14,21 @@ import type { TemplateEditorFormatSelection } from './useTemplateEditorFormatSel
 export function useTemplateEditorFormatToolbars(
   params: Pick<
     UseTemplatesLibraryEditorFormatParams,
-    'isSuperAdmin' | 'editorMode' | 'tableEditActive' | 'switchEditorMode'
+    | 'isSuperAdmin'
+    | 'editorMode'
+    | 'tableEditActive'
+    | 'switchEditorMode'
+    | 'openContactInfoBlockModal'
   >,
   selection: TemplateEditorFormatSelection,
   handlers: TemplateEditorFormatHandlers
 ) {
-  const { isSuperAdmin, editorMode, tableEditActive, switchEditorMode } = params;
+  const { isSuperAdmin, editorMode, tableEditActive, switchEditorMode, openContactInfoBlockModal } =
+    params;
 
   const formatTools = useMemo(
-    () => buildTemplateEditorFormatTools({ selection, handlers }),
-    [selection, handlers]
+    () => buildTemplateEditorFormatTools({ selection, handlers, openContactInfoBlockModal }),
+    [selection, handlers, openContactInfoBlockModal]
   );
 
   const renderCleanupToolbar = () => (

@@ -4,6 +4,7 @@ import {
   ArrowsPointingOutIcon,
   BuildingOffice2Icon,
   ChatBubbleBottomCenterTextIcon,
+  EnvelopeIcon,
   MinusIcon,
   PencilSquareIcon,
   TableCellsIcon,
@@ -25,6 +26,7 @@ export type TemplateEditorFormatToolbarUiProps = {
   editorMode: 'html' | 'visual';
   tableEditActive: boolean;
   switchEditorMode: (mode: 'html' | 'visual') => void;
+  openContactInfoBlockModal: () => void;
   selection: Pick<
     TemplateEditorFormatSelection,
     'headingLevelActive' | 'inlineFormatActive' | 'paragraphAlignActive'
@@ -35,7 +37,11 @@ export type TemplateEditorFormatToolbarUiProps = {
 export function buildTemplateEditorFormatTools({
   selection,
   handlers,
-}: Pick<TemplateEditorFormatToolbarUiProps, 'selection' | 'handlers'>): FormatTool[] {
+  openContactInfoBlockModal,
+}: Pick<
+  TemplateEditorFormatToolbarUiProps,
+  'selection' | 'handlers' | 'openContactInfoBlockModal'
+>): FormatTool[] {
   const { headingLevelActive, inlineFormatActive, paragraphAlignActive } = selection;
   const {
     applyCompactContractSpacing,
@@ -206,6 +212,13 @@ export function buildTemplateEditorFormatTools({
       title: 'Реквизиты (готовый блок)',
       icon: <FormatToolbarSvgIcon icon={BuildingOffice2Icon} />,
       onClick: insertRequisitesTemplate,
+    },
+    {
+      id: 'contact-info',
+      title: INSERT_BLOCK_TOOLTIP.contactInfoBlock.title,
+      icon: <FormatToolbarSvgIcon icon={EnvelopeIcon} />,
+      onClick: openContactInfoBlockModal,
+      help: INSERT_BLOCK_TOOLTIP.contactInfoBlock,
     },
     {
       id: 'quote',

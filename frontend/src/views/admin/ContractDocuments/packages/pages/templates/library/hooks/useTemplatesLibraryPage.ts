@@ -60,6 +60,8 @@ export function useTemplatesLibraryPage() {
   const {
     trashOpen,
     setTrashOpen,
+    contactInfoBlockModalOpen,
+    setContactInfoBlockModalOpen,
     templateTrashPending,
     setTemplateTrashPending,
     templateArchivePending,
@@ -240,6 +242,7 @@ export function useTemplatesLibraryPage() {
 
   const editorFormat = useTemplatesLibraryEditorFormat({
     isSuperAdmin,
+    openContactInfoBlockModal: () => setContactInfoBlockModalOpen(true),
     html,
     setHtml,
     visualDraftHtml,
@@ -288,6 +291,8 @@ export function useTemplatesLibraryPage() {
     templateHtmlFileInputRef,
     trashOpen,
     setTrashOpen,
+    contactInfoBlockModalOpen,
+    setContactInfoBlockModalOpen,
     templateTrashPending,
     setTemplateTrashPending,
     templateArchivePending,

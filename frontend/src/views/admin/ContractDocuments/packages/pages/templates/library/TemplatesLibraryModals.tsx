@@ -3,13 +3,18 @@
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 
 import type { TemplatesLibraryPageModel } from './hooks/useTemplatesLibraryPage';
+import { TemplateContactInfoBlockModal } from './modals/TemplateContactInfoBlockModal';
 import { TemplateTrashModal } from './modals/TemplateTrashModal';
 
 type TemplatesLibraryModalsProps = Pick<
   TemplatesLibraryPageModel,
   | 'confirmArchiveTemplate'
   | 'confirmMoveTemplateToTrash'
+  | 'contactInfoBlockModalOpen'
   | 'handleTrashRestored'
+  | 'insertContactInfoBlock'
+  | 'restoreVisualSelection'
+  | 'setContactInfoBlockModalOpen'
   | 'setTemplateArchivePending'
   | 'setTemplateTrashPending'
   | 'setTrashOpen'
@@ -32,6 +37,10 @@ export function TemplatesLibraryModals({
   trashOpen,
   setTrashOpen,
   handleTrashRestored,
+  contactInfoBlockModalOpen,
+  setContactInfoBlockModalOpen,
+  insertContactInfoBlock,
+  restoreVisualSelection,
 }: TemplatesLibraryModalsProps) {
   return (
     <>
@@ -59,6 +68,17 @@ export function TemplatesLibraryModals({
         isOpen={trashOpen}
         onClose={() => setTrashOpen(false)}
         onRestored={handleTrashRestored}
+      />
+      <TemplateContactInfoBlockModal
+        isOpen={contactInfoBlockModalOpen}
+        onClose={() => setContactInfoBlockModalOpen(false)}
+        onInsert={(text) => {
+          setContactInfoBlockModalOpen(false);
+          // Курсор в редакторе терялся на модалке — восстанавливаем сохранённую позицию,
+          // чтобы блок вставился туда, где стоял курсор при нажатии кнопки.
+          restoreVisualSelection();
+          insertContactInfoBlock(text);
+        }}
       />
     </>
   );

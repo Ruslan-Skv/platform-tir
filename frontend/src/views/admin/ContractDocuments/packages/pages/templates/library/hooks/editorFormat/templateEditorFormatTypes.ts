@@ -1,5 +1,6 @@
 export type UseTemplatesLibraryEditorFormatParams = {
   isSuperAdmin: boolean;
+  openContactInfoBlockModal: () => void;
   html: string;
   setHtml: React.Dispatch<React.SetStateAction<string>>;
   visualDraftHtml: string;

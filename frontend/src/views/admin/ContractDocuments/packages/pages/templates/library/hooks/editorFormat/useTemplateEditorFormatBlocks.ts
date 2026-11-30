@@ -7,6 +7,7 @@ import {
   toggleContractParagraphSpacingInVisualDocument,
   toggleContractSpacingOnBlockElements,
 } from '@/views/admin/ContractDocuments/core/typography/contractTemplateCompactSpacing';
+import { buildContactInfoBlockHtml } from '@/views/admin/ContractDocuments/core/typography/contractTemplateContactInfoBlock';
 import {
   buildContractActHandwrittenCustomerSignaturesHtml,
   buildContractPartySignaturesHtml,
@@ -250,6 +251,9 @@ export function useTemplateEditorFormatBlocks(deps: TemplateEditorFormatDeps) {
       content: buildPackageContractRequisitesInsertHtmlForToolbar(),
     }));
 
+  const insertContactInfoBlock = (text: string) =>
+    updateHtmlBySelection(() => ({ content: buildContactInfoBlockHtml(text) }));
+
   const insertQuoteBlock = () => {
     if (editorMode === 'visual') {
       const el = visualEditorRef.current;
@@ -372,6 +376,7 @@ export function useTemplateEditorFormatBlocks(deps: TemplateEditorFormatDeps) {
     handleAddTableColumn,
     handleAddTableRow,
     insertActHandwrittenCustomerSignatures,
+    insertContactInfoBlock,
     insertHorizontalRule,
     insertPageBreak,
     insertQuoteBlock,

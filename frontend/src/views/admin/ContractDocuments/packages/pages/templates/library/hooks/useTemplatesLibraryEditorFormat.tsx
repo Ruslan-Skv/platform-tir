@@ -16,6 +16,7 @@ export function useTemplatesLibraryEditorFormat(params: UseTemplatesLibraryEdito
       editorMode: params.editorMode,
       tableEditActive: params.tableEditActive,
       switchEditorMode: params.switchEditorMode,
+      openContactInfoBlockModal: params.openContactInfoBlockModal,
     },
     selection,
     handlers

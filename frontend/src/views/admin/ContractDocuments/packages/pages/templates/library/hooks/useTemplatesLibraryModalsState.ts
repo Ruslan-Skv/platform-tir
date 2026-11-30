@@ -7,6 +7,7 @@ export type TemplateTrashPending = {
 
 export function useTemplatesLibraryModalsState() {
   const [trashOpen, setTrashOpen] = useState(false);
+  const [contactInfoBlockModalOpen, setContactInfoBlockModalOpen] = useState(false);
   const [templateTrashPending, setTemplateTrashPending] = useState<TemplateTrashPending | null>(
     null
   );
@@ -17,6 +18,8 @@ export function useTemplatesLibraryModalsState() {
   return {
     trashOpen,
     setTrashOpen,
+    contactInfoBlockModalOpen,
+    setContactInfoBlockModalOpen,
     templateTrashPending,
     setTemplateTrashPending,
     templateArchivePending,
