@@ -5,6 +5,25 @@ import { isUnsignedSigningAttachment } from '../signing-session-documents';
 import { isSigningStageTab } from './signing-stage';
 
 /**
+ * Этапные табы, подписанные заказчиком в одной сессии (справочные вложения не в счёт).
+ * Общий критерий «что считается доказательством подписания» — для хронологии
+ * и для отзыва сессий при отмене подписания.
+ */
+export function signedStageTabsOfSession(documents: unknown): string[] {
+  const tabs: string[] = [];
+  const list = Array.isArray(documents) ? (documents as unknown[]) : [];
+  for (const doc of list) {
+    const meta = doc as { tabId?: unknown; unsignedAttachment?: unknown } | null;
+    if (!meta || typeof meta.tabId !== 'string') continue;
+    const isUnsignedAttachment =
+      meta.unsignedAttachment === true || isUnsignedSigningAttachment({ tabId: meta.tabId });
+    if (!isSigningStageTab(meta.tabId) || isUnsignedAttachment) continue;
+    tabs.push(meta.tabId);
+  }
+  return tabs;
+}
+
+/**
  * Этапные документы (договор, акты, Д/с) из уже подписанных (SIGNED) сессий ЭП пакета.
  *
  * Подписи заказчика живут в таблице сессий и переживают любые перезаписи formData
@@ -23,15 +42,7 @@ export async function loadSignedStageTabIds(
   });
   const tabs = new Set<string>();
   for (const session of sessions) {
-    const documents = Array.isArray(session.documents) ? (session.documents as unknown[]) : [];
-    for (const doc of documents) {
-      const meta = doc as { tabId?: unknown; unsignedAttachment?: unknown } | null;
-      if (!meta || typeof meta.tabId !== 'string') continue;
-      const isUnsignedAttachment =
-        meta.unsignedAttachment === true || isUnsignedSigningAttachment({ tabId: meta.tabId });
-      if (!isSigningStageTab(meta.tabId) || isUnsignedAttachment) continue;
-      tabs.add(meta.tabId);
-    }
+    for (const tab of signedStageTabsOfSession(session.documents)) tabs.add(tab);
   }
   return tabs;
 }

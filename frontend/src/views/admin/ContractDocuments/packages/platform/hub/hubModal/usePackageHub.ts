@@ -925,7 +925,7 @@ export function usePackageHub({
     }
   }, [isSuperAdmin, packageId, revertAddendumPendingOrdinal, notifyUpdated, loadHub]);
 
-  const revertAddendumConfirmMessage = `Д/с №${revertAddendumPendingOrdinal ?? ''} вернётся в статус «Не подписано»: дата подписания сбросится, активная ссылка ЭП отзовётся. Отметка оплаты Д/с и записи в журнале оплат не изменятся; подписанный договор останется без изменений.`;
+  const revertAddendumConfirmMessage = `Д/с №${revertAddendumPendingOrdinal ?? ''} вернётся в статус «Не подписано»: дата подписания сбросится, ссылка ЭП отзовётся — в том числе подписанная. Отметка оплаты Д/с и записи в журнале оплат не изменятся; подписанный договор останется без изменений.`;
 
   const headerConcludedDateLabel =
     packageFlowStatus === 'CONTRACT_CONCLUDED'

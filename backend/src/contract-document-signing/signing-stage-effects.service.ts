@@ -6,6 +6,7 @@ import { ContractDocumentNumberingService } from '../contract-document-numbering
 import { SigningCompletionService } from './finalize/signing-completion.service';
 import { SigningPackageMarkerService } from './signing-package-marker.service';
 import { addendumOrdinalFromTab } from './stage/signing-stage';
+import { signedStageTabsOfSession } from './stage/signing-stage-evidence';
 
 /** Дата подписания акта (YYYY-MM-DD) по московскому времени. */
 function moscowDateOnly(date: Date): string {
@@ -14,9 +15,10 @@ function moscowDateOnly(date: Date): string {
 
 /**
  * Побочные эффекты подписания по этапам (кроме заключения договора):
- * отметки актов и доп. соглашений в formData пакета, а также отзыв активных
- * сессий ЭП при ручном подписании договора. Подпись уже зафиксирована —
- * ошибка эффектов не отменяет её (комплект можно (пере)сформировать из админки).
+ * отметки актов и доп. соглашений в formData пакета, а также отзыв сессий ЭП:
+ * активных — при ручном подписании договора, подписанных — при отмене подписания.
+ * Подпись уже зафиксирована — ошибка эффектов не отменяет её
+ * (комплект можно (пере)сформировать из админки).
  */
 @Injectable()
 export class SigningStageEffectsService {
@@ -58,6 +60,35 @@ export class SigningStageEffectsService {
     }
     await this.marker.clearRemoteSigningMarker(packageId);
     return active.length;
+  }
+
+  /**
+   * Отмена подписания (супер-админ): подписанные (SIGNED) сессии ЭП указанных
+   * этапных документов отзываются. Пока сессия SIGNED, она остаётся
+   * доказательством подписания («Договор уже подписан», бейдж «подписан ЭП»)
+   * даже после отката formData и статуса пакета. Статус — CANCELLED («Отозвано»):
+   * ссылка заказчика гаснет, а дата, подписант и подписанный комплект остаются
+   * в сессии как история. Сессии остальных документов пакета не затрагиваются.
+   */
+  async revokeSignedSessionsForStageTabs(
+    packageId: string,
+    stageTabs: readonly string[],
+  ): Promise<number> {
+    if (stageTabs.length === 0) return 0;
+    const wanted = new Set(stageTabs);
+    const signed = await this.prisma.contractDocumentSigningSession.findMany({
+      where: { packageId, status: ContractDocumentSigningSessionStatus.SIGNED },
+      select: { id: true, documents: true },
+    });
+    const ids = signed
+      .filter((row) => signedStageTabsOfSession(row.documents).some((tab) => wanted.has(tab)))
+      .map((row) => row.id);
+    if (ids.length === 0) return 0;
+    await this.prisma.contractDocumentSigningSession.updateMany({
+      where: { id: { in: ids }, status: ContractDocumentSigningSessionStatus.SIGNED },
+      data: { status: ContractDocumentSigningSessionStatus.CANCELLED },
+    });
+    return ids.length;
   }
 
   /**

@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { ContractDocumentPackageKind, ContractDocumentPackageStatus, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../database/prisma.service';
@@ -10,6 +15,19 @@ import { contractDocumentPackageInclude } from '../contract-package.include';
 import { revertAddendumSigningForm } from '../form/addendum-signing-revert';
 import { revertContractConclusionForm } from '../form/contract-conclusion-revert';
 import { ContractDocumentPackageCrudService } from '../contract-document-package-crud.service';
+
+/**
+ * Этапные документы, чьё подписание сбрасывает отмена подписания договора:
+ * сам договор и все Д/с (revertContractConclusionForm возвращает слоты в OPEN).
+ */
+const CONTRACT_SIGNING_REVERT_STAGE_TABS = [
+  'contract',
+  'addendum1',
+  'addendum2',
+  'addendum3',
+  'addendum4',
+  'addendum5',
+] as const;
 
 @Injectable()
 export class ContractDocumentPackageSigningRevertService {
@@ -35,6 +53,11 @@ export class ContractDocumentPackageSigningRevertService {
     if (row.status !== ContractDocumentPackageStatus.CONTRACT_CONCLUDED) {
       throw new BadRequestException('Отменить подписание можно только у подписанного договора');
     }
+    // Подпись заказчика по ЭП отзывается вместе с отменой: пока сессия SIGNED,
+    // ЭП считает договор (и сброшенные Д/с) подписанными — повторная отправка
+    // невозможна. Отзыв обязателен: при ошибке отмена не выполняется, пакет ещё
+    // не менялся.
+    await this.revokeSignedSessions(id, CONTRACT_SIGNING_REVERT_STAGE_TABS);
     // Возврат в работу отзывает и активные сессии ЭП (маркер _remoteSigning
     // чистится внутри) — иначе пакет висел бы «На согласовании» уже в работе.
     // Выполняется до записи отката, чтобы маркер не попал в снимок версии.
@@ -117,6 +140,10 @@ export class ContractDocumentPackageSigningRevertService {
         `Отменить подписание можно только у подписанного доп. соглашения (Д/с №${ordinal})`,
       );
     }
+    // Подпись заказчика по ЭП этого Д/с отзывается вместе с отменой — иначе ЭП
+    // считает Д/с подписанным и повторная отправка невозможна. При ошибке отзыва
+    // отмена не выполняется, слот ещё не менялся.
+    await this.revokeSignedSessions(id, [`addendum${ordinal}`]);
     // Активная ссылка ЭП этого Д/с отзывается — иначе заказчик мог бы повторно
     // подписать Д/с по «висящей» ссылке уже после отмены подписания. Сессии
     // других документов пакета не затрагиваются.
@@ -182,6 +209,25 @@ export class ContractDocumentPackageSigningRevertService {
     // Событийная синхронизация договора в расчёт з/п (ошибки логируются внутри).
     void this.salarySync.syncPackageSafe(id);
     return this.crud.findOne(id);
+  }
+
+  /**
+   * Отзыв подписанных (SIGNED) сессий ЭП этапных документов. В отличие от отзыва
+   * активных ссылок ошибка здесь не игнорируется: без отката подписи отмена
+   * подписания получила бы половинчатое состояние («В работе», но подписан по ЭП).
+   */
+  private async revokeSignedSessions(id: string, stageTabs: readonly string[]): Promise<void> {
+    try {
+      await this.signingSessions.revokeSignedSessionsForStageTabs(id, stageTabs);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `Отзыв подписанных сессий ЭП при отмене подписания пакета ${id} не выполнен: ${message}`,
+      );
+      throw new InternalServerErrorException(
+        'Не удалось отозвать подпись ЭП — отмена подписания не выполнена. Попробуйте ещё раз.',
+      );
+    }
   }
 
   private storedAddendumSlots(formData: unknown): unknown[] | null {

@@ -325,6 +325,18 @@ export class ContractDocumentSigningService {
   }
 
   /**
+   * Отмена подписания (супер-админ): отзыв подписанных (SIGNED) сессий ЭП
+   * указанных этапных документов — иначе ЭП продолжает считать их подписанными
+   * после отката формы и статуса пакета.
+   */
+  revokeSignedSessionsForStageTabs(
+    packageId: string,
+    stageTabs: readonly string[],
+  ): Promise<number> {
+    return this.stageEffects.revokeSignedSessionsForStageTabs(packageId, stageTabs);
+  }
+
+  /**
    * Активная (PENDING/VIEWED) сессия этапного документа — например, конкретного
    * Д/с — либо null. Используется при отмене подписания: «висящая» ссылка не
    * должна позволить заказчику повторно подписать уже отменённый документ.
