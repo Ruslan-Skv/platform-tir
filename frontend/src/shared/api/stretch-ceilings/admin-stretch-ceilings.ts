@@ -2,7 +2,9 @@ import { apiFetch } from '@/shared/lib/api-fetch';
 
 import type {
   FabricCharacteristicItem,
+  StretchCeilingsComparisonItem,
   StretchCeilingsFaqItem,
+  StretchCeilingsInfoCard,
   StretchCeilingsStep,
 } from './stretch-ceilings';
 
@@ -18,7 +20,13 @@ function getAuthHeaders(): HeadersInit {
   return headers;
 }
 
-export type { FabricCharacteristicItem, StretchCeilingsFaqItem, StretchCeilingsStep };
+export type {
+  FabricCharacteristicItem,
+  StretchCeilingsComparisonItem,
+  StretchCeilingsFaqItem,
+  StretchCeilingsInfoCard,
+  StretchCeilingsStep,
+};
 
 export interface AdminCeilingManufacturer {
   id: string;
@@ -67,13 +75,19 @@ export interface AdminStretchCeilingsSettings {
   heroImageUrl: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
+  advantagesShow: boolean;
+  advantagesTitle: string | null;
+  advantages: StretchCeilingsInfoCard[] | null;
   comparisonShow: boolean;
   comparisonTitle: string | null;
   comparisonNote: string | null;
-  comparisonShowTexture: boolean;
-  comparisonShowWidth: boolean;
-  comparisonShowPrice: boolean;
-  comparisonShowCountry: boolean;
+  comparisonItems: StretchCeilingsComparisonItem[] | null;
+  constructionsShow: boolean;
+  constructionsTitle: string | null;
+  constructions: StretchCeilingsInfoCard[] | null;
+  lightingShow: boolean;
+  lightingTitle: string | null;
+  lighting: StretchCeilingsInfoCard[] | null;
   calcShow: boolean;
   calcTitle: string | null;
   calcNote: string | null;
@@ -135,13 +149,19 @@ export interface UpdateStretchCeilingsSettingsDto {
   heroImageUrl?: string;
   seoTitle?: string;
   seoDescription?: string;
+  advantagesShow?: boolean;
+  advantagesTitle?: string;
+  advantages?: StretchCeilingsInfoCard[];
   comparisonShow?: boolean;
   comparisonTitle?: string;
   comparisonNote?: string;
-  comparisonShowTexture?: boolean;
-  comparisonShowWidth?: boolean;
-  comparisonShowPrice?: boolean;
-  comparisonShowCountry?: boolean;
+  comparisonItems?: StretchCeilingsComparisonItem[];
+  constructionsShow?: boolean;
+  constructionsTitle?: string;
+  constructions?: StretchCeilingsInfoCard[];
+  lightingShow?: boolean;
+  lightingTitle?: string;
+  lighting?: StretchCeilingsInfoCard[];
   calcShow?: boolean;
   calcTitle?: string;
   calcNote?: string;

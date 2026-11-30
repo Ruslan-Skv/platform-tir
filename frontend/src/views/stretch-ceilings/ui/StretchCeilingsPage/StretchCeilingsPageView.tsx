@@ -1,17 +1,24 @@
 'use client';
 
 import {
+  CheckCircleIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ClockIcon,
+  CubeIcon,
   CurrencyDollarIcon,
+  LightBulbIcon,
   ShieldCheckIcon,
   TruckIcon,
 } from '@heroicons/react/24/outline';
 
 import Link from 'next/link';
 
+import type {
+  StretchCeilingsComparisonItem,
+  StretchCeilingsInfoCard,
+} from '@/shared/api/stretch-ceilings';
 import type { CeilingFabric } from '@/shared/api/stretch-ceilings';
 import { VideoPlayer } from '@/shared/ui/VideoPlayer';
 
@@ -20,19 +27,30 @@ import { StretchCeilingsCtaBlock } from './StretchCeilingsCtaBlock';
 import styles from './StretchCeilingsPage.module.css';
 import type { StretchCeilingsPageModel } from './hooks/useStretchCeilingsPage';
 
-const RUBLE_FORMAT = new Intl.NumberFormat('ru-RU');
-
-const DEFAULT_COMPARISON_TITLE = 'Сравнение фактур полотен';
+const DEFAULT_ADVANTAGES_TITLE = 'Преимущества натяжных потолков';
+const DEFAULT_COMPARISON_TITLE = 'Сравнение натяжных потолков с другими видами отделки';
 const DEFAULT_COMPARISON_NOTE =
-  'Цены указаны за квадратный метр полотна «под ключ» с монтажом. Характеристики приведены по ' +
-  'данным производителей — подберём фактуру под ваше помещение на бесплатном замере.';
+  'Сравниваем технические и эксплуатационные параметры и трудозатраты на монтаж. ' +
+  'Стоимость указана относительно — «бюджетно», «средне», «дорого»: точную смету с учётом ' +
+  'вашей комнаты составит замерщик после бесплатного выезда.';
+const DEFAULT_CONSTRUCTIONS_TITLE = 'Современные конструкции и профильные системы';
+const DEFAULT_LIGHTING_TITLE = 'Современные световые решения';
 
-function formatPriceFromM2(priceFrom: number | null): string | null {
-  if (priceFrom == null) return null;
-  return `от ${RUBLE_FORMAT.format(priceFrom)} ₽/м²`;
-}
+/** Параметры таблицы сравнения: ключ поля и подпись строки. */
+const COMPARISON_PARAMS: { key: keyof StretchCeilingsComparisonItem; label: string }[] = [
+  { key: 'installTime', label: 'Срок монтажа' },
+  { key: 'labor', label: 'Трудозатраты и чистота монтажа' },
+  { key: 'basePrep', label: 'Подготовка основания' },
+  { key: 'heightLoss', label: 'Потеря высоты' },
+  { key: 'moisture', label: 'Поведение при протечке' },
+  { key: 'surface', label: 'Ровность поверхности' },
+  { key: 'communications', label: 'Коммуникации и встроенный свет' },
+  { key: 'repair', label: 'Ремонтопригодность' },
+  { key: 'lifespan', label: 'Срок службы' },
+  { key: 'costLevel', label: 'Относительная стоимость' },
+];
 
-/** Карточка выбранной фактуры полотна. */
+/** Карточка вида полотна (глянец, сатин, матовый). */
 function FabricCard({
   fabric,
   getImageUrl,
@@ -42,11 +60,9 @@ function FabricCard({
 }) {
   const imageUrl = getImageUrl(fabric.imageUrl);
   const specs: { label: string; value: string }[] = [
-    ...(fabric.textureType ? [{ label: 'Тип фактуры', value: fabric.textureType }] : []),
     ...(fabric.width ? [{ label: 'Ширина полотна', value: fabric.width }] : []),
     ...(fabric.characteristics ?? []),
   ];
-  const priceLabel = formatPriceFromM2(fabric.priceFrom);
 
   return (
     <article className={styles.fabricCard}>
@@ -97,14 +113,103 @@ function FabricCard({
             <VideoPlayer lazy url={fabric.videoUrl} title={`${fabric.name} — видео`} />
           </div>
         )}
-
-        {priceLabel && (
-          <div className={styles.fabricFooter}>
-            <span className={styles.priceFrom}>{priceLabel}</span>
-          </div>
-        )}
       </div>
     </article>
+  );
+}
+
+/** Преимущества натяжных потолков. */
+function AdvantagesBlock({ items, title }: { items: StretchCeilingsInfoCard[]; title: string }) {
+  return (
+    <section className={styles.infoSection} aria-label="Преимущества натяжных потолков">
+      <h2 className={styles.sectionTitle}>{title}</h2>
+      <ul className={styles.infoGrid}>
+        {items.map((item) => (
+          <li key={item.title} className={styles.infoCard}>
+            <span className={styles.infoIcon}>
+              <CheckCircleIcon aria-hidden="true" />
+            </span>
+            <h3 className={styles.infoTitle}>{item.title}</h3>
+            <p className={styles.infoText}>{item.text}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Универсальный блок карточек «заголовок + текст» (конструкции, световые решения). */
+function InfoCardsBlock({
+  items,
+  title,
+  label,
+  icon,
+}: {
+  items: StretchCeilingsInfoCard[];
+  title: string;
+  label: string;
+  icon: 'construction' | 'lighting';
+}) {
+  const Icon = icon === 'lighting' ? LightBulbIcon : CubeIcon;
+  return (
+    <section className={styles.infoSection} aria-label={label}>
+      <h2 className={styles.sectionTitle}>{title}</h2>
+      <ul className={styles.infoGrid}>
+        {items.map((item) => (
+          <li key={item.title} className={styles.infoCard}>
+            <span className={styles.infoIcon}>
+              <Icon aria-hidden="true" />
+            </span>
+            <h3 className={styles.infoTitle}>{item.title}</h3>
+            <p className={styles.infoText}>{item.text}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Таблица сравнения натяжных потолков с альтернативной отделкой (ГКЛ, штукатурка и т.д.). */
+function ComparisonBlock({
+  items,
+  title,
+  note,
+}: {
+  items: StretchCeilingsComparisonItem[];
+  title: string;
+  note: string | null;
+}) {
+  return (
+    <section className={styles.comparisonSection} aria-label="Сравнение видов отделки потолка">
+      <h2 className={styles.sectionTitle}>{title}</h2>
+      <div className={styles.tableScroll}>
+        <table className={styles.comparisonTable}>
+          <thead>
+            <tr>
+              <th scope="col">Параметр</th>
+              {items.map((item) => (
+                <th key={item.name} scope="col" data-stretch={item.isStretch || undefined}>
+                  {item.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {COMPARISON_PARAMS.map((param) => (
+              <tr key={param.key}>
+                <th scope="row">{param.label}</th>
+                {items.map((item) => (
+                  <td key={item.name} data-stretch={item.isStretch || undefined}>
+                    {item[param.key] || '—'}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {note && <p className={styles.comparisonNote}>{note}</p>}
+    </section>
   );
 }
 
@@ -149,48 +254,19 @@ function FaqBlock({ items }: { items: { question: string; answer: string }[] }) 
 }
 
 export function StretchCeilingsPageView({ model }: { model: StretchCeilingsPageModel }) {
-  const {
-    settings,
-    manufacturers,
-    activeManufacturer,
-    activeFabric,
-    selectManufacturer,
-    selectFabric,
-    getImageUrl,
-  } = model;
+  const { settings, fabrics, manufacturers, getImageUrl } = model;
 
-  const comparisonRows = manufacturers.flatMap((manufacturer) =>
-    manufacturer.fabrics.map((fabric) => ({ manufacturer, fabric }))
-  );
-
-  const comparisonColumns = [
-    settings.comparisonShowTexture !== false && { key: 'texture', title: 'Фактура' },
-    settings.comparisonShowWidth !== false && { key: 'width', title: 'Ширина' },
-    settings.comparisonShowPrice !== false && { key: 'price', title: 'Цена за м²' },
-    settings.comparisonShowCountry !== false && { key: 'country', title: 'Производитель' },
-  ].filter(Boolean) as { key: string; title: string }[];
-
-  const comparisonCellValue = (
-    manufacturer: { country: string | null },
-    fabric: CeilingFabric,
-    key: string
-  ): string => {
-    switch (key) {
-      case 'texture':
-        return fabric.textureType ?? '—';
-      case 'width':
-        return fabric.width ?? '—';
-      case 'price':
-        return fabric.priceFrom != null ? `от ${RUBLE_FORMAT.format(fabric.priceFrom)} ₽` : '—';
-      case 'country':
-        return manufacturer.country ?? '—';
-      default:
-        return '—';
-    }
-  };
-
+  const advantages = settings.advantages ?? [];
+  const comparisonItems = settings.comparisonItems ?? [];
+  const constructions = settings.constructions ?? [];
+  const lighting = settings.lighting ?? [];
   const steps = settings.steps ?? [];
   const faq = settings.faq ?? [];
+
+  // Калькулятор имеет смысл только с фактурами, у которых заполнена цена
+  const hasPricedFabrics = manufacturers.some((manufacturer) =>
+    manufacturer.fabrics.some((fabric) => fabric.priceFrom != null)
+  );
 
   return (
     <div className={styles.page}>
@@ -235,156 +311,55 @@ export function StretchCeilingsPageView({ model }: { model: StretchCeilingsPageM
           )}
         </section>
 
-        {manufacturers.length > 0 && (
-          <section className={styles.manufacturersSection} aria-label="Фактуры полотен">
-            <h2 className={styles.sectionTitle}>Выберите производителя полотна</h2>
-            <div
-              className={styles.manufacturerTabs}
-              role="tablist"
-              aria-label="Производители полотен"
-            >
-              {manufacturers.map((manufacturer) => {
-                const isActive = activeManufacturer?.slug === manufacturer.slug;
-                return (
-                  <button
-                    key={manufacturer.slug}
-                    type="button"
-                    role="tab"
-                    id={`ceilings-tab-${manufacturer.slug}`}
-                    aria-selected={isActive}
-                    aria-controls="ceilings-manufacturer-panel"
-                    data-active={isActive || undefined}
-                    className={styles.manufacturerTab}
-                    onClick={() => selectManufacturer(manufacturer.slug)}
-                  >
-                    {manufacturer.logoUrl && (
-                      <img
-                        src={getImageUrl(manufacturer.logoUrl)}
-                        alt=""
-                        loading="lazy"
-                        className={styles.manufacturerTabLogo}
-                      />
-                    )}
-                    <span>{manufacturer.name}</span>
-                    <span className={styles.manufacturerTabCount}>
-                      {manufacturer.fabrics.length}{' '}
-                      {manufacturer.fabrics.length === 1
-                        ? 'фактура'
-                        : manufacturer.fabrics.length < 5
-                          ? 'фактуры'
-                          : 'фактур'}
-                    </span>
-                  </button>
-                );
-              })}
+        {settings.advantagesShow !== false && advantages.length > 0 && (
+          <AdvantagesBlock
+            items={advantages}
+            title={settings.advantagesTitle?.trim() || DEFAULT_ADVANTAGES_TITLE}
+          />
+        )}
+
+        {fabrics.length > 0 && (
+          <section className={styles.fabricsSection} aria-label="Виды полотен">
+            <h2 className={styles.sectionTitle}>Виды полотен натяжных потолков</h2>
+            <div className={styles.fabricsList}>
+              {fabrics.map((fabric) => (
+                <FabricCard key={fabric.slug} fabric={fabric} getImageUrl={getImageUrl} />
+              ))}
             </div>
-
-            {activeManufacturer && (
-              <div
-                id="ceilings-manufacturer-panel"
-                role="tabpanel"
-                aria-labelledby={`ceilings-tab-${activeManufacturer.slug}`}
-                className={styles.manufacturerPanel}
-              >
-                <div className={styles.manufacturerHeader}>
-                  <h3 className={styles.manufacturerName}>{activeManufacturer.name}</h3>
-                  {activeManufacturer.country && (
-                    <span className={styles.manufacturerCountry}>{activeManufacturer.country}</span>
-                  )}
-                  {activeManufacturer.description && (
-                    <p className={styles.manufacturerDescription}>
-                      {activeManufacturer.description}
-                    </p>
-                  )}
-                </div>
-
-                {activeManufacturer.fabrics.length > 0 ? (
-                  <>
-                    <div
-                      className={styles.fabricTabs}
-                      role="tablist"
-                      aria-label={`Фактуры ${activeManufacturer.name}`}
-                    >
-                      {activeManufacturer.fabrics.map((fabric) => {
-                        const isActive = activeFabric?.slug === fabric.slug;
-                        return (
-                          <button
-                            key={fabric.slug}
-                            type="button"
-                            role="tab"
-                            aria-selected={isActive}
-                            data-active={isActive || undefined}
-                            className={styles.fabricTab}
-                            onClick={() => selectFabric(fabric.slug)}
-                          >
-                            {fabric.textureType && (
-                              <span className={styles.fabricTabType}>{fabric.textureType}</span>
-                            )}
-                            <span>{fabric.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {activeFabric && (
-                      <FabricCard
-                        key={activeFabric.slug}
-                        fabric={activeFabric}
-                        getImageUrl={getImageUrl}
-                      />
-                    )}
-                  </>
-                ) : (
-                  <p className={styles.emptyFabrics}>Фактуры этого производителя скоро появятся.</p>
-                )}
-              </div>
-            )}
           </section>
         )}
 
-        {settings.comparisonShow !== false && comparisonRows.length > 0 && (
-          <section className={styles.comparisonSection} aria-label="Сравнение фактур">
-            <h2 className={styles.sectionTitle}>
-              {settings.comparisonTitle?.trim() || DEFAULT_COMPARISON_TITLE}
-            </h2>
-            <div className={styles.tableScroll}>
-              <table className={styles.comparisonTable}>
-                <thead>
-                  <tr>
-                    <th scope="col">Полотно</th>
-                    {comparisonColumns.map((column) => (
-                      <th key={column.key} scope="col">
-                        {column.title}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {comparisonRows.map(({ manufacturer, fabric }) => (
-                    <tr key={fabric.slug}>
-                      <th scope="row">
-                        <span className={styles.comparisonManufacturer}>{manufacturer.name}</span>
-                        {fabric.name}
-                      </th>
-                      {comparisonColumns.map((column) => (
-                        <td key={column.key}>
-                          {comparisonCellValue(manufacturer, fabric, column.key)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {settings.comparisonNote?.trim() ? (
-              <p className={styles.comparisonNote}>{settings.comparisonNote.trim()}</p>
-            ) : settings.comparisonNote === null ? (
-              <p className={styles.comparisonNote}>{DEFAULT_COMPARISON_NOTE}</p>
-            ) : null}
-          </section>
+        {settings.comparisonShow !== false && comparisonItems.length > 0 && (
+          <ComparisonBlock
+            items={comparisonItems}
+            title={settings.comparisonTitle?.trim() || DEFAULT_COMPARISON_TITLE}
+            note={
+              settings.comparisonNote?.trim()
+                ? settings.comparisonNote.trim()
+                : DEFAULT_COMPARISON_NOTE
+            }
+          />
         )}
 
-        {settings.calcShow !== false && manufacturers.length > 0 && (
+        {settings.constructionsShow !== false && constructions.length > 0 && (
+          <InfoCardsBlock
+            items={constructions}
+            title={settings.constructionsTitle?.trim() || DEFAULT_CONSTRUCTIONS_TITLE}
+            label="Конструкции и профильные системы"
+            icon="construction"
+          />
+        )}
+
+        {settings.lightingShow !== false && lighting.length > 0 && (
+          <InfoCardsBlock
+            items={lighting}
+            title={settings.lightingTitle?.trim() || DEFAULT_LIGHTING_TITLE}
+            label="Световые решения"
+            icon="lighting"
+          />
+        )}
+
+        {settings.calcShow !== false && hasPricedFabrics && (
           <CeilingCalculator settings={settings} manufacturers={manufacturers} />
         )}
 

@@ -27,7 +27,7 @@ export interface CeilingFabric {
   manufacturerId: string;
   name: string;
   slug: string;
-  /** Тип фактуры: «Матовая», «Глянцевая», «Сатиновая», «Тканевая» и т.д. */
+  /** Тип фактуры: «Матовая», «Глянцевая», «Сатиновая» и т.д. */
   textureType: string | null;
   tagline: string | null;
   description: string;
@@ -45,7 +45,7 @@ export interface CeilingFabric {
   isActive: boolean;
 }
 
-/** Производитель полотен (MSD, Bauf, Pongs, Descor, Cerutti). */
+/** Служебная группировка полотен (на публичной странице не показывается). */
 export interface CeilingManufacturer {
   id: string;
   name: string;
@@ -58,6 +58,39 @@ export interface CeilingManufacturer {
   fabrics: CeilingFabric[];
 }
 
+/** Карточка «заголовок + текст» (преимущества, конструкции, световые решения). */
+export interface StretchCeilingsInfoCard {
+  title: string;
+  text: string;
+}
+
+/** Вид отделки потолка в таблице сравнения (натяжной или альтернатива: ГКЛ, штукатурка и т.д.). */
+export interface StretchCeilingsComparisonItem {
+  name: string;
+  /** true — натяжной потолок, false — альтернативная отделка */
+  isStretch: boolean;
+  /** Срок монтажа */
+  installTime: string;
+  /** Трудозатраты и чистота монтажа */
+  labor: string;
+  /** Подготовка основания */
+  basePrep: string;
+  /** Потеря высоты помещения */
+  heightLoss: string;
+  /** Поведение при протечке */
+  moisture: string;
+  /** Ровность поверхности */
+  surface: string;
+  /** Скрытие коммуникаций и встроенный свет */
+  communications: string;
+  /** Ремонтопригодность */
+  repair: string;
+  /** Срок службы */
+  lifespan: string;
+  /** Относительная стоимость («Бюджетно», «Средне», «Дорого») — без абсолютных цен */
+  costLevel: string;
+}
+
 /** Настройки публичной страницы «Натяжные потолки». */
 export interface StretchCeilingsPageSettings {
   id: string;
@@ -67,13 +100,19 @@ export interface StretchCeilingsPageSettings {
   heroImageUrl: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
+  advantagesShow: boolean;
+  advantagesTitle: string | null;
+  advantages: StretchCeilingsInfoCard[] | null;
   comparisonShow: boolean;
   comparisonTitle: string | null;
   comparisonNote: string | null;
-  comparisonShowTexture: boolean;
-  comparisonShowWidth: boolean;
-  comparisonShowPrice: boolean;
-  comparisonShowCountry: boolean;
+  comparisonItems: StretchCeilingsComparisonItem[] | null;
+  constructionsShow: boolean;
+  constructionsTitle: string | null;
+  constructions: StretchCeilingsInfoCard[] | null;
+  lightingShow: boolean;
+  lightingTitle: string | null;
+  lighting: StretchCeilingsInfoCard[] | null;
   calcShow: boolean;
   calcTitle: string | null;
   calcNote: string | null;

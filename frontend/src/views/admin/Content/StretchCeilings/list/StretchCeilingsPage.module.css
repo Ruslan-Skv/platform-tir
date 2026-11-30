@@ -481,3 +481,24 @@
 .dynamicRowSpacing {
   margin-top: 0.5rem;
 }
+
+/* ===== Карточка редактируемого элемента (преимущества, сравнение, свет) ===== */
+.itemBlock {
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  padding: 1rem 1.25rem;
+  margin-bottom: 0.75rem;
+  background: var(--admin-surface-muted);
+}
+
+.itemBlockHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.itemBlockHeader .field {
+  flex: 1 1 260px;
+}

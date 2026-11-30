@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from 'react';
 import type {
   AdminCeilingFabric,
   AdminCeilingManufacturer,
+  StretchCeilingsComparisonItem,
   StretchCeilingsFaqItem,
+  StretchCeilingsInfoCard,
   StretchCeilingsStep,
 } from '@/shared/api/stretch-ceilings';
 import {
@@ -20,6 +22,12 @@ import {
   uploadStretchCeilingsImage,
 } from '@/shared/api/stretch-ceilings';
 
+/** Ключи списков карточек «заголовок + текст» в настройках. */
+type InfoCardListKey = 'advantages' | 'constructions' | 'lighting';
+
+/** Строковые поля строки сравнения (редактируются в админке). */
+type ComparisonTextField = Exclude<keyof StretchCeilingsComparisonItem, 'isStretch'>;
+
 export interface StretchCeilingsSettingsForm {
   title: string;
   subtitle: string;
@@ -27,13 +35,19 @@ export interface StretchCeilingsSettingsForm {
   seoTitle: string;
   seoDescription: string;
   heroImageUrl: string;
+  advantagesShow: boolean;
+  advantagesTitle: string;
+  advantages: StretchCeilingsInfoCard[];
   comparisonShow: boolean;
   comparisonTitle: string;
   comparisonNote: string;
-  comparisonShowTexture: boolean;
-  comparisonShowWidth: boolean;
-  comparisonShowPrice: boolean;
-  comparisonShowCountry: boolean;
+  comparisonItems: StretchCeilingsComparisonItem[];
+  constructionsShow: boolean;
+  constructionsTitle: string;
+  constructions: StretchCeilingsInfoCard[];
+  lightingShow: boolean;
+  lightingTitle: string;
+  lighting: StretchCeilingsInfoCard[];
   calcShow: boolean;
   calcTitle: string;
   calcNote: string;
@@ -53,6 +67,21 @@ export interface StretchCeilingsSettingsForm {
   ctaTextColor: string;
   ctaShowButtons: boolean;
 }
+
+const EMPTY_COMPARISON_ITEM: StretchCeilingsComparisonItem = {
+  name: '',
+  isStretch: true,
+  installTime: '',
+  labor: '',
+  basePrep: '',
+  heightLoss: '',
+  moisture: '',
+  surface: '',
+  communications: '',
+  repair: '',
+  lifespan: '',
+  costLevel: '',
+};
 
 export function useStretchCeilingsPage() {
   const [manufacturers, setManufacturers] = useState<AdminCeilingManufacturer[]>([]);
@@ -92,14 +121,20 @@ export function useStretchCeilingsPage() {
         seoTitle: settings.seoTitle ?? '',
         seoDescription: settings.seoDescription ?? '',
         heroImageUrl: settings.heroImageUrl ?? '',
+        advantagesShow: settings.advantagesShow ?? true,
+        advantagesTitle: settings.advantagesTitle ?? '',
+        advantages: settings.advantages ?? [],
         comparisonShow: settings.comparisonShow ?? true,
         comparisonTitle: settings.comparisonTitle ?? '',
         comparisonNote: settings.comparisonNote ?? '',
-        comparisonShowTexture: settings.comparisonShowTexture ?? true,
-        comparisonShowWidth: settings.comparisonShowWidth ?? true,
-        comparisonShowPrice: settings.comparisonShowPrice ?? true,
-        comparisonShowCountry: settings.comparisonShowCountry ?? true,
-        calcShow: settings.calcShow ?? true,
+        comparisonItems: settings.comparisonItems ?? [],
+        constructionsShow: settings.constructionsShow ?? true,
+        constructionsTitle: settings.constructionsTitle ?? '',
+        constructions: settings.constructions ?? [],
+        lightingShow: settings.lightingShow ?? true,
+        lightingTitle: settings.lightingTitle ?? '',
+        lighting: settings.lighting ?? [],
+        calcShow: settings.calcShow ?? false,
         calcTitle: settings.calcTitle ?? '',
         calcNote: settings.calcNote ?? '',
         calcPricePerMeterBaget: settings.calcPricePerMeterBaget ?? 180,
@@ -148,13 +183,40 @@ export function useStretchCeilingsPage() {
         heroImageUrl: settingsForm.heroImageUrl.trim(),
         seoTitle: settingsForm.seoTitle.trim(),
         seoDescription: settingsForm.seoDescription.trim(),
+        advantagesShow: settingsForm.advantagesShow,
+        advantagesTitle: settingsForm.advantagesTitle.trim(),
+        advantages: settingsForm.advantages
+          .map((item) => ({ title: item.title.trim(), text: item.text.trim() }))
+          .filter((item) => item.title && item.text),
         comparisonShow: settingsForm.comparisonShow,
         comparisonTitle: settingsForm.comparisonTitle.trim(),
         comparisonNote: settingsForm.comparisonNote.trim(),
-        comparisonShowTexture: settingsForm.comparisonShowTexture,
-        comparisonShowWidth: settingsForm.comparisonShowWidth,
-        comparisonShowPrice: settingsForm.comparisonShowPrice,
-        comparisonShowCountry: settingsForm.comparisonShowCountry,
+        comparisonItems: settingsForm.comparisonItems
+          .map((item) => ({
+            name: item.name.trim(),
+            isStretch: item.isStretch,
+            installTime: item.installTime.trim(),
+            labor: item.labor.trim(),
+            basePrep: item.basePrep.trim(),
+            heightLoss: item.heightLoss.trim(),
+            moisture: item.moisture.trim(),
+            surface: item.surface.trim(),
+            communications: item.communications.trim(),
+            repair: item.repair.trim(),
+            lifespan: item.lifespan.trim(),
+            costLevel: item.costLevel.trim(),
+          }))
+          .filter((item) => item.name),
+        constructionsShow: settingsForm.constructionsShow,
+        constructionsTitle: settingsForm.constructionsTitle.trim(),
+        constructions: settingsForm.constructions
+          .map((item) => ({ title: item.title.trim(), text: item.text.trim() }))
+          .filter((item) => item.title && item.text),
+        lightingShow: settingsForm.lightingShow,
+        lightingTitle: settingsForm.lightingTitle.trim(),
+        lighting: settingsForm.lighting
+          .map((item) => ({ title: item.title.trim(), text: item.text.trim() }))
+          .filter((item) => item.title && item.text),
         calcShow: settingsForm.calcShow,
         calcTitle: settingsForm.calcTitle.trim(),
         calcNote: settingsForm.calcNote.trim(),
@@ -259,6 +321,57 @@ export function useStretchCeilingsPage() {
       prev ? { ...prev, faq: prev.faq.filter((_, i) => i !== index) } : prev
     );
 
+  // ===== Карточки «заголовок + текст» (преимущества, конструкции, свет) =====
+  const addInfoCard = (list: InfoCardListKey) =>
+    setSettingsForm((prev) =>
+      prev ? { ...prev, [list]: [...prev[list], { title: '', text: '' }] } : prev
+    );
+  const updateInfoCard = (
+    list: InfoCardListKey,
+    index: number,
+    field: 'title' | 'text',
+    value: string
+  ) =>
+    setSettingsForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            [list]: prev[list].map((item, i) => (i === index ? { ...item, [field]: value } : item)),
+          }
+        : prev
+    );
+  const removeInfoCard = (list: InfoCardListKey, index: number) =>
+    setSettingsForm((prev) =>
+      prev ? { ...prev, [list]: prev[list].filter((_, i) => i !== index) } : prev
+    );
+
+  // ===== Строки таблицы сравнения =====
+  const addComparisonItem = () =>
+    setSettingsForm((prev) =>
+      prev
+        ? { ...prev, comparisonItems: [...prev.comparisonItems, { ...EMPTY_COMPARISON_ITEM }] }
+        : prev
+    );
+  const updateComparisonItem = (
+    index: number,
+    field: ComparisonTextField | 'isStretch',
+    value: string | boolean
+  ) =>
+    setSettingsForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            comparisonItems: prev.comparisonItems.map((item, i) =>
+              i === index ? { ...item, [field]: value } : item
+            ),
+          }
+        : prev
+    );
+  const removeComparisonItem = (index: number) =>
+    setSettingsForm((prev) =>
+      prev ? { ...prev, comparisonItems: prev.comparisonItems.filter((_, i) => i !== index) } : prev
+    );
+
   const handleToggleManufacturerActive = async (manufacturer: AdminCeilingManufacturer) => {
     try {
       await updateCeilingManufacturer(manufacturer.id, { isActive: !manufacturer.isActive });
@@ -317,6 +430,12 @@ export function useStretchCeilingsPage() {
     addFaqItem,
     updateFaqItem,
     removeFaqItem,
+    addInfoCard,
+    updateInfoCard,
+    removeInfoCard,
+    addComparisonItem,
+    updateComparisonItem,
+    removeComparisonItem,
     loading,
     message,
     deleteTarget,

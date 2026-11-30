@@ -30,6 +30,12 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
     addFaqItem,
     updateFaqItem,
     removeFaqItem,
+    addInfoCard,
+    updateInfoCard,
+    removeInfoCard,
+    addComparisonItem,
+    updateComparisonItem,
+    removeComparisonItem,
     loading,
     message,
     deleteTarget,
@@ -42,6 +48,49 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
 
   const manufacturerNameById = new Map(manufacturers.map((m) => [m.id, m.name]));
 
+  /** Редактор списка карточек «заголовок + текст» (преимущества, конструкции, свет). */
+  const renderInfoCards = (list: 'advantages' | 'constructions' | 'lighting', addLabel: string) =>
+    settingsForm ? (
+      <>
+        {settingsForm[list].map((item, index) => (
+          <div key={index} className={styles.itemBlock}>
+            <div className={styles.itemBlockHeader}>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок карточки {index + 1}</label>
+                <input
+                  type="text"
+                  value={item.title}
+                  onChange={(e) => updateInfoCard(list, index, 'title', e.target.value)}
+                  placeholder="Например: Парящие потолки"
+                  className={styles.input}
+                />
+              </div>
+              <button
+                type="button"
+                className={styles.removeRowBtn}
+                onClick={() => removeInfoCard(list, index)}
+              >
+                Удалить
+              </button>
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label}>Текст карточки</label>
+              <textarea
+                value={item.text}
+                onChange={(e) => updateInfoCard(list, index, 'text', e.target.value)}
+                placeholder="Короткое описание (2–3 предложения)"
+                className={styles.textarea}
+                rows={3}
+              />
+            </div>
+          </div>
+        ))}
+        <button type="button" className={styles.addRowBtn} onClick={() => addInfoCard(list)}>
+          {addLabel}
+        </button>
+      </>
+    ) : null;
+
   return (
     <div className={styles.page}>
       <div className={styles.header}>
@@ -52,14 +101,14 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
             href="/admin/content/stretch-ceilings/manufacturers/new"
             className={styles.createButton}
           >
-            + Добавить производителя
+            + Добавить группировку
           </Link>
           <Link
             data-admin-mutation
             href="/admin/content/stretch-ceilings/fabrics/new"
             className={styles.createButton}
           >
-            + Добавить фактуру
+            + Добавить вид полотна
           </Link>
           <Link
             href="/stretch-ceilings"
@@ -98,7 +147,7 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
                     type="text"
                     value={settingsForm.subtitle}
                     onChange={(e) => updateSettingsField('subtitle', e.target.value)}
-                    placeholder="Полотна MSD, Bauf, Pongs, Descor и Cerutti"
+                    placeholder="Глянец, сатин и матовый — подберём фактуру под ваш интерьер"
                     className={styles.input}
                   />
                 </div>
@@ -181,7 +230,35 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
             <div className={styles.subformDivider} />
 
             <div className={styles.form}>
-              <h3 className={styles.subformTitle}>Таблица сравнения фактур</h3>
+              <h3 className={styles.subformTitle}>Преимущества натяжных потолков</h3>
+              <div className={styles.field}>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.advantagesShow}
+                    onChange={(e) => updateSettingsField('advantagesShow', e.target.checked)}
+                    className={styles.checkbox}
+                  />
+                  Показывать блок преимуществ на странице
+                </label>
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок блока</label>
+                <input
+                  type="text"
+                  value={settingsForm.advantagesTitle}
+                  onChange={(e) => updateSettingsField('advantagesTitle', e.target.value)}
+                  placeholder="Преимущества натяжных потолков"
+                  className={styles.input}
+                />
+              </div>
+              {renderInfoCards('advantages', '+ Добавить преимущество')}
+            </div>
+
+            <div className={styles.subformDivider} />
+
+            <div className={styles.form}>
+              <h3 className={styles.subformTitle}>Таблица сравнения с другими видами отделки</h3>
               <div className={styles.field}>
                 <label className={styles.checkboxLabel}>
                   <input
@@ -200,7 +277,7 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
                     type="text"
                     value={settingsForm.comparisonTitle}
                     onChange={(e) => updateSettingsField('comparisonTitle', e.target.value)}
-                    placeholder="Сравнение фактур полотен"
+                    placeholder="Сравнение натяжных потолков с другими видами отделки"
                     className={styles.input}
                   />
                 </div>
@@ -210,56 +287,217 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
                     type="text"
                     value={settingsForm.comparisonNote}
                     onChange={(e) => updateSettingsField('comparisonNote', e.target.value)}
-                    placeholder="Цены указаны за квадратный метр «под ключ»…"
+                    placeholder="Сравниваем технические и эксплуатационные параметры…"
                     className={styles.input}
                   />
                 </div>
               </div>
-              <div className={styles.field}>
-                <span className={styles.label}>Колонки таблицы</span>
-                <div className={styles.checkboxGrid}>
-                  <label className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.comparisonShowTexture}
-                      onChange={(e) =>
-                        updateSettingsField('comparisonShowTexture', e.target.checked)
-                      }
-                      className={styles.checkbox}
-                    />
-                    Тип фактуры
-                  </label>
-                  <label className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.comparisonShowWidth}
-                      onChange={(e) => updateSettingsField('comparisonShowWidth', e.target.checked)}
-                      className={styles.checkbox}
-                    />
-                    Ширина полотна
-                  </label>
-                  <label className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.comparisonShowPrice}
-                      onChange={(e) => updateSettingsField('comparisonShowPrice', e.target.checked)}
-                      className={styles.checkbox}
-                    />
-                    Цена за м²
-                  </label>
-                  <label className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.comparisonShowCountry}
-                      onChange={(e) =>
-                        updateSettingsField('comparisonShowCountry', e.target.checked)
-                      }
-                      className={styles.checkbox}
-                    />
-                    Страна производителя
-                  </label>
+              {settingsForm.comparisonItems.map((item, index) => (
+                <div key={index} className={styles.itemBlock}>
+                  <div className={styles.itemBlockHeader}>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Вид отделки {index + 1}</label>
+                      <input
+                        type="text"
+                        value={item.name}
+                        onChange={(e) => updateComparisonItem(index, 'name', e.target.value)}
+                        placeholder="Натяжной — глянец / Гипсокартон (ГКЛ)"
+                        className={styles.input}
+                      />
+                    </div>
+                    <label className={styles.checkboxLabel}>
+                      <input
+                        type="checkbox"
+                        checked={item.isStretch}
+                        onChange={(e) => updateComparisonItem(index, 'isStretch', e.target.checked)}
+                        className={styles.checkbox}
+                      />
+                      Натяжной потолок
+                    </label>
+                    <button
+                      type="button"
+                      className={styles.removeRowBtn}
+                      onClick={() => removeComparisonItem(index)}
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                  <div className={styles.fieldRow}>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Срок монтажа</label>
+                      <input
+                        type="text"
+                        value={item.installTime}
+                        onChange={(e) => updateComparisonItem(index, 'installTime', e.target.value)}
+                        placeholder="2–4 часа на комнату"
+                        className={styles.input}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Трудозатраты и чистота монтажа</label>
+                      <input
+                        type="text"
+                        value={item.labor}
+                        onChange={(e) => updateComparisonItem(index, 'labor', e.target.value)}
+                        placeholder="Минимальные: без пыли и мусора"
+                        className={styles.input}
+                      />
+                    </div>
+                  </div>
+                  <div className={styles.fieldRow}>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Подготовка основания</label>
+                      <input
+                        type="text"
+                        value={item.basePrep}
+                        onChange={(e) => updateComparisonItem(index, 'basePrep', e.target.value)}
+                        placeholder="Не требуется"
+                        className={styles.input}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Потеря высоты</label>
+                      <input
+                        type="text"
+                        value={item.heightLoss}
+                        onChange={(e) => updateComparisonItem(index, 'heightLoss', e.target.value)}
+                        placeholder="от 3–5 см"
+                        className={styles.input}
+                      />
+                    </div>
+                  </div>
+                  <div className={styles.fieldRow}>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Поведение при протечке</label>
+                      <input
+                        type="text"
+                        value={item.moisture}
+                        onChange={(e) => updateComparisonItem(index, 'moisture', e.target.value)}
+                        placeholder="Держит воду при затоплении"
+                        className={styles.input}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Ровность поверхности</label>
+                      <input
+                        type="text"
+                        value={item.surface}
+                        onChange={(e) => updateComparisonItem(index, 'surface', e.target.value)}
+                        placeholder="Идеально ровная"
+                        className={styles.input}
+                      />
+                    </div>
+                  </div>
+                  <div className={styles.fieldRow}>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Коммуникации и встроенный свет</label>
+                      <input
+                        type="text"
+                        value={item.communications}
+                        onChange={(e) =>
+                          updateComparisonItem(index, 'communications', e.target.value)
+                        }
+                        placeholder="Прячет проводку, любой встроенный свет"
+                        className={styles.input}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Ремонтопригодность</label>
+                      <input
+                        type="text"
+                        value={item.repair}
+                        onChange={(e) => updateComparisonItem(index, 'repair', e.target.value)}
+                        placeholder="Частичный демонтаж с обратной установкой"
+                        className={styles.input}
+                      />
+                    </div>
+                  </div>
+                  <div className={styles.fieldRow}>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Срок службы</label>
+                      <input
+                        type="text"
+                        value={item.lifespan}
+                        onChange={(e) => updateComparisonItem(index, 'lifespan', e.target.value)}
+                        placeholder="15–25 лет без обновления"
+                        className={styles.input}
+                      />
+                    </div>
+                    <div className={styles.field}>
+                      <label className={styles.label}>Относительная стоимость</label>
+                      <input
+                        type="text"
+                        value={item.costLevel}
+                        onChange={(e) => updateComparisonItem(index, 'costLevel', e.target.value)}
+                        placeholder="Бюджетно / Средне / Дорого"
+                        className={styles.input}
+                      />
+                      <span className={styles.hint}>
+                        Абсолютные цены не указываем — только относительные уровни.
+                      </span>
+                    </div>
+                  </div>
                 </div>
+              ))}
+              <button type="button" className={styles.addRowBtn} onClick={addComparisonItem}>
+                + Добавить вид отделки
+              </button>
+            </div>
+
+            <div className={styles.subformDivider} />
+
+            <div className={styles.form}>
+              <h3 className={styles.subformTitle}>Конструкции и профильные системы</h3>
+              <div className={styles.field}>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.constructionsShow}
+                    onChange={(e) => updateSettingsField('constructionsShow', e.target.checked)}
+                    className={styles.checkbox}
+                  />
+                  Показывать блок конструкций на странице
+                </label>
               </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок блока</label>
+                <input
+                  type="text"
+                  value={settingsForm.constructionsTitle}
+                  onChange={(e) => updateSettingsField('constructionsTitle', e.target.value)}
+                  placeholder="Современные конструкции и профильные системы"
+                  className={styles.input}
+                />
+              </div>
+              {renderInfoCards('constructions', '+ Добавить конструкцию')}
+            </div>
+
+            <div className={styles.subformDivider} />
+
+            <div className={styles.form}>
+              <h3 className={styles.subformTitle}>Световые решения</h3>
+              <div className={styles.field}>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.lightingShow}
+                    onChange={(e) => updateSettingsField('lightingShow', e.target.checked)}
+                    className={styles.checkbox}
+                  />
+                  Показывать блок световых решений на странице
+                </label>
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок блока</label>
+                <input
+                  type="text"
+                  value={settingsForm.lightingTitle}
+                  onChange={(e) => updateSettingsField('lightingTitle', e.target.value)}
+                  placeholder="Современные световые решения"
+                  className={styles.input}
+                />
+              </div>
+              {renderInfoCards('lighting', '+ Добавить решение')}
             </div>
 
             <div className={styles.subformDivider} />
@@ -276,6 +514,10 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
                   />
                   Показывать калькулятор на странице
                 </label>
+                <span className={styles.hint}>
+                  По умолчанию выключен: раздел не привязан к конкретным ценам. Калькулятор
+                  отображается, только если у активных видов полотен заполнено поле «Цена от, ₽/м²».
+                </span>
               </div>
               <div className={styles.fieldRow}>
                 <div className={styles.field}>
@@ -387,7 +629,8 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
                   className={styles.input}
                 />
                 <span className={styles.hint}>
-                  Цена полотен для калькулятора берётся из поля «Цена от, ₽/м²» активных фактур.
+                  Цена полотен для калькулятора берётся из поля «Цена от, ₽/м²» активных видов
+                  полотен.
                 </span>
               </div>
             </div>
@@ -609,10 +852,14 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
           </section>
 
           <section className={styles.section}>
-            <h2 className={styles.sectionTitle}>Производители полотен</h2>
+            <h2 className={styles.sectionTitle}>Группировки полотен</h2>
+            <p className={styles.hint}>
+              На сайте показываются только виды полотен (глянец, сатин, матовый) — группировки
+              производителей служат для внутренней организации каталога.
+            </p>
             {manufacturers.length === 0 ? (
               <p className={styles.empty}>
-                Производителей пока нет. Добавьте первого производителя (например, MSD).
+                Группировок пока нет. Добавьте первую группировку (например, «Базовая коллекция»).
               </p>
             ) : (
               <div className={styles.tableScroll}>
@@ -674,7 +921,7 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
                                   kind: 'manufacturer',
                                   id: manufacturer.id,
                                   name: manufacturer.name,
-                                  note: `Вместе с производителем будут удалены все его фактуры (${
+                                  note: `Вместе с группировкой будут удалены все её виды полотен (${
                                     manufacturer._count?.fabrics ?? 0
                                   } шт.).`,
                                 })
@@ -693,18 +940,18 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
           </section>
 
           <section className={styles.section}>
-            <h2 className={styles.sectionTitle}>Фактуры полотен</h2>
+            <h2 className={styles.sectionTitle}>Виды полотен</h2>
             {fabrics.length === 0 ? (
               <p className={styles.empty}>
-                Фактур пока нет. Добавьте первую фактуру (например, MSD Classic Mat).
+                Видов полотен пока нет. Добавьте первый вид (например, «Глянец»).
               </p>
             ) : (
               <div className={styles.tableScroll}>
                 <table className={styles.table}>
                   <thead>
                     <tr>
-                      <th>Фактура</th>
-                      <th>Производитель</th>
+                      <th>Вид полотна</th>
+                      <th>Группировка</th>
                       <th>Тип</th>
                       <th>Ширина</th>
                       <th>Цена от, ₽/м²</th>
@@ -780,8 +1027,8 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
           isOpen
           title={
             deleteTarget.kind === 'manufacturer'
-              ? 'Удалить производителя?'
-              : 'Удалить фактуру полотна?'
+              ? 'Удалить группировку полотен?'
+              : 'Удалить вид полотна?'
           }
           message={`Вы уверены, что хотите удалить «${deleteTarget.name}»?${
             deleteTarget.kind === 'manufacturer' && deleteTarget.note ? ` ${deleteTarget.note}` : ''

@@ -1773,8 +1773,8 @@ model WindowsPageBlock {
   @@map("windows_page_block")
 }
 
-// --- Натяжные потолки (производители полотен: MSD, Bauf, Pongs, Descor, Cerutti) ---
-/// Производитель полотен натяжных потолков (вкладка на публичной странице «Натяжные потолки»).
+// --- Натяжные потолки (виды полотен: глянец, сатин, матовый) ---
+/// Служебная группировка полотен натяжных потолков (на публичной странице не показывается).
 model CeilingManufacturer {
   id          String          @id @default(cuid())
   name        String // MSD, Bauf, Pongs, Descor, Cerutti
@@ -1791,7 +1791,7 @@ model CeilingManufacturer {
   @@map("ceiling_manufacturers")
 }
 
-/// Фактура/коллекция полотна производителя (матовая, глянцевая, сатиновая, тканевая и т.д.).
+/// Вид полотна натяжного потолка (глянец, сатин, матовый) — карточка на публичной странице.
 model CeilingFabric {
   id              String              @id @default(cuid())
   manufacturerId  String
@@ -1831,17 +1831,33 @@ model StretchCeilingsPageBlock {
   seoTitle       String?
   seoDescription String? @db.Text
 
-  // Таблица сравнения фактур
-  comparisonShow        Boolean @default(true)
-  comparisonTitle       String?
-  comparisonNote        String? @db.Text
-  comparisonShowTexture Boolean @default(true)
-  comparisonShowWidth   Boolean @default(true)
-  comparisonShowPrice   Boolean @default(true)
-  comparisonShowCountry Boolean @default(true)
+  // Преимущества натяжных потолков
+  advantagesShow  Boolean @default(true)
+  advantagesTitle String?
+  /// Преимущества ([{ title, text }])
+  advantages      Json?
 
-  // Калькулятор стоимости
-  calcShow               Boolean @default(true)
+  // Таблица сравнения с альтернативами (ГКЛ, штукатурка и т.д.)
+  comparisonShow  Boolean @default(true)
+  comparisonTitle String?
+  comparisonNote  String? @db.Text
+  /// Строки сравнения ([{ name, isStretch, installTime, labor, basePrep, heightLoss, moisture, surface, communications, repair, lifespan, costLevel }])
+  comparisonItems Json?
+
+  // Конструкции и профильные системы (парящие, теневой шов, ниши и т.д.)
+  constructionsShow  Boolean @default(true)
+  constructionsTitle String?
+  /// Конструкции ([{ title, text }])
+  constructions      Json?
+
+  // Световые решения (треки, световые линии, умный свет и т.д.)
+  lightingShow  Boolean @default(true)
+  lightingTitle String?
+  /// Световые решения ([{ title, text }])
+  lighting      Json?
+
+  // Калькулятор стоимости (по умолчанию выключен: страница не привязана к конкретным ценам)
+  calcShow               Boolean @default(false)
   calcTitle              String?
   calcNote               String? @db.Text
   /// Цена багета за м.п. периметра, ₽

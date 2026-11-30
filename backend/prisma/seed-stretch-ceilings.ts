@@ -1,19 +1,20 @@
 /**
- * Наполнение раздела «Натяжные потолки»: настройки страницы (hero, калькулятор,
- * этапы, FAQ), производители полотен (MSD, Bauf, Pongs, Descor, Cerutti)
- * и их фактуры. Контент — в prisma/data/stretch-ceilings-section.json
- * (источники: 5element-potolki.ru, натяжные-потолки24.рф, fis51.ru).
+ * Наполнение раздела «Натяжные потолки»: настройки страницы (hero, преимущества,
+ * сравнение с альтернативами, конструкции, световые решения, калькулятор,
+ * этапы, FAQ) и виды полотен (глянец, сатин, матовый) в служебной группировке.
+ * Контент — в prisma/data/stretch-ceilings-section.json.
  *
  * Запуск из каталога backend:
  *   npm run prisma:seed-stretch-ceilings-section
  *
  * Режимы:
- *   по умолчанию — только создаёт недостающее (производители/фактуры/настройки),
+ *   по умолчанию — только создаёт недостающее (виды полотен/настройки),
  *                  существующие записи НЕ трогает (защита правок, сделанных в админке);
- *                  пункты меню/футера при этом обновляет на /stretch-ceilings;
- *   STRETCH_CEILINGS_FORCE=1 — дополнительно обновляет контент существующих
- *                  производителей и фактур данными из JSON (настройки страницы
- *                  всё равно не перезаписывает).
+ *                  производители, отсутствующие в JSON, скрываются с сайта (isActive=false)
+ *                  вместе со своими полотнами; пункты меню/футера обновляются на /stretch-ceilings;
+ *   STRETCH_CEILINGS_FORCE=1 — дополнительно обновляет контент существующих видов
+ *                  полотен и настройки страницы данными из JSON (загруженные в админке
+ *                  изображения и переключатели блоков сохраняются).
  *
  * Идемпотентно: повторный запуск безопасен.
  */
@@ -69,8 +70,30 @@ const { settings: seedSettings, manufacturers } = data as {
     description: string;
     seoTitle: string;
     seoDescription: string;
+    advantagesTitle: string | null;
+    comparisonTitle: string;
+    comparisonNote: string;
+    constructionsTitle: string | null;
+    lightingTitle: string | null;
     calcTitle: string;
     calcNote: string;
+    advantages: { title: string; text: string }[];
+    comparisonItems: {
+      name: string;
+      isStretch: boolean;
+      installTime: string;
+      labor: string;
+      basePrep: string;
+      heightLoss: string;
+      moisture: string;
+      surface: string;
+      communications: string;
+      repair: string;
+      lifespan: string;
+      costLevel: string;
+    }[];
+    constructions: { title: string; text: string }[];
+    lighting: { title: string; text: string }[];
     steps: { title: string; description: string }[];
     faq: { question: string; answer: string }[];
   };
@@ -81,25 +104,50 @@ async function seedPageSettings() {
   const existing = await prisma.stretchCeilingsPageBlock.findUnique({
     where: { id: 'main' },
   });
-  if (existing) {
+  if (existing && !FORCE) {
     console.log('ℹ️ Потолки: настройки страницы уже существуют — не трогаем (правки админки)');
     return;
   }
+
+  const content = {
+    title: seedSettings.title,
+    subtitle: seedSettings.subtitle,
+    description: seedSettings.description,
+    seoTitle: seedSettings.seoTitle,
+    seoDescription: seedSettings.seoDescription,
+    advantagesTitle: seedSettings.advantagesTitle,
+    comparisonTitle: seedSettings.comparisonTitle,
+    comparisonNote: seedSettings.comparisonNote,
+    constructionsTitle: seedSettings.constructionsTitle,
+    lightingTitle: seedSettings.lightingTitle,
+    calcTitle: seedSettings.calcTitle,
+    calcNote: seedSettings.calcNote,
+    advantages: seedSettings.advantages,
+    comparisonItems: seedSettings.comparisonItems,
+    constructions: seedSettings.constructions,
+    lighting: seedSettings.lighting,
+    steps: seedSettings.steps,
+    faq: seedSettings.faq,
+  };
+
+  if (existing) {
+    // FORCE: обновляем тексты и JSON-контент, но сохраняем изображения и переключатели,
+    // выставленные в админке (hero, CTA-фон, calcShow и т.д.)
+    await prisma.stretchCeilingsPageBlock.update({
+      where: { id: 'main' },
+      data: content,
+    });
+    console.log('✅ Потолки: настройки страницы обновлены контентом из JSON (FORCE)');
+    return;
+  }
+
   await prisma.stretchCeilingsPageBlock.create({
     data: {
       id: 'main',
-      title: seedSettings.title,
-      subtitle: seedSettings.subtitle,
-      description: seedSettings.description,
-      seoTitle: seedSettings.seoTitle,
-      seoDescription: seedSettings.seoDescription,
-      calcTitle: seedSettings.calcTitle,
-      calcNote: seedSettings.calcNote,
-      steps: seedSettings.steps,
-      faq: seedSettings.faq,
+      ...content,
     },
   });
-  console.log('✅ Потолки: созданы настройки страницы (hero, калькулятор, этапы, FAQ)');
+  console.log('✅ Потолки: созданы настройки страницы (hero, блоки, этапы, FAQ)');
 }
 
 async function seedManufacturersWithFabrics() {
@@ -168,16 +216,30 @@ async function seedManufacturersWithFabrics() {
       }
     }
     console.log(
-      `✅ Потолки: производитель ${manufacturer.name} — фактур: ${manufacturer.fabrics.length}` +
-        (FORCE ? '' : ' (существующие записи не менялись)')
+      `✅ Потолки: группировка ${manufacturer.name} — видов полотен: ${manufacturer.fabrics.length}` +
+        (FORCE ? '' : ' (существующие записи не менялись)'),
     );
   }
 
+  // Публичная страница показывает только виды полотен из актуального набора:
+  // скрываем группировки, которых больше нет в JSON (вместе с их полотнами).
+  const seedSlugs = manufacturers.map((m) => m.slug);
+  const stale = await prisma.ceilingManufacturer.findMany({
+    where: { slug: { notIn: seedSlugs }, isActive: true },
+  });
+  for (const manufacturer of stale) {
+    await prisma.ceilingManufacturer.update({
+      where: { id: manufacturer.id },
+      data: { isActive: false },
+    });
+    console.log(`🙈 Потолки: группировка «${manufacturer.name}» скрыта с сайта (не в JSON)`);
+  }
+
   console.log(
-    `📊 Потолки: создано производителей ${createdManufacturers}, фактур ${createdFabrics}` +
+    `📊 Потолки: создано группировок ${createdManufacturers}, видов полотен ${createdFabrics}` +
       (FORCE
-        ? `, обновлено производителей ${updatedManufacturers}, фактур ${updatedFabrics}`
-        : '')
+        ? `, обновлено группировок ${updatedManufacturers}, видов полотен ${updatedFabrics}`
+        : ''),
   );
 }
 
@@ -192,7 +254,12 @@ async function seedNavigationItem() {
     if (alt) {
       await prisma.navigationItem.update({
         where: { id: alt.id },
-        data: { name: 'Натяжные потолки', href: '/stretch-ceilings', hasDropdown: false, isActive: true },
+        data: {
+          name: 'Натяжные потолки',
+          href: '/stretch-ceilings',
+          hasDropdown: false,
+          isActive: true,
+        },
       });
       console.log('✅ Потолки: пункт меню «Потолки» переименован и ведёт на /stretch-ceilings');
       return;
@@ -234,7 +301,9 @@ async function seedFooterLink() {
         where: { id: link.id },
         data: { href: '/stretch-ceilings' },
       });
-      console.log(`✅ Потолки: ссылка футера «${link.name}» обновлена: ${link.href} → /stretch-ceilings`);
+      console.log(
+        `✅ Потолки: ссылка футера «${link.name}» обновлена: ${link.href} → /stretch-ceilings`,
+      );
     }
   }
 }
@@ -243,7 +312,7 @@ async function main() {
   console.log(
     FORCE
       ? '⚡ Режим: STRETCH_CEILINGS_FORCE=1 (обновление контента)'
-      : '🛡️ Режим: только недостающее (правки админки не трогаем)'
+      : '🛡️ Режим: только недостающее (правки админки не трогаем)',
   );
   await seedPageSettings();
   await seedManufacturersWithFabrics();
@@ -254,7 +323,7 @@ async function main() {
     prisma.ceilingFabric.count(),
   ]);
   console.log(
-    `✅ Потолки: итого в БД производителей ${manufacturerCount}, фактур ${fabricCount}`
+    `✅ Потолки: итого в БД группировок ${manufacturerCount}, видов полотен ${fabricCount}`,
   );
 }
 

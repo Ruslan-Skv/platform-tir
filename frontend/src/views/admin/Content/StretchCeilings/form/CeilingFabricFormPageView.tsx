@@ -6,7 +6,8 @@ import styles from './StretchCeilingsFormPage.module.css';
 import type { CeilingFabricFormPageModel } from './hooks/useCeilingFabricFormPage';
 import { getStretchCeilingsImageUrl } from './stretch-ceilings-form.utils';
 
-const TEXTURE_TYPES = ['Матовая', 'Глянцевая', 'Сатиновая', 'Тканевая', 'Металлик', 'Прозрачная'];
+// Тканевые потолки не устанавливаем — в списке не предлагаем
+const TEXTURE_TYPES = ['Матовая', 'Глянцевая', 'Сатиновая', 'Металлик', 'Прозрачная'];
 
 type CeilingFabricFormPageViewProps = {
   model: CeilingFabricFormPageModel;
@@ -70,7 +71,7 @@ export function CeilingFabricFormPageView({ model }: CeilingFabricFormPageViewPr
           ← К разделу «Натяжные потолки»
         </Link>
         <h1 className={styles.title}>
-          {fabricId ? 'Редактировать фактуру полотна' : 'Новая фактура полотна'}
+          {fabricId ? 'Редактировать вид полотна' : 'Новый вид полотна'}
         </h1>
       </div>
 
@@ -79,14 +80,14 @@ export function CeilingFabricFormPageView({ model }: CeilingFabricFormPageViewPr
       <div className={styles.form}>
         <div className={styles.fieldRow}>
           <div className={styles.field}>
-            <label className={styles.label}>Производитель *</label>
+            <label className={styles.label}>Группировка *</label>
             <select
               value={manufacturerId}
               onChange={(e) => setManufacturerId(e.target.value)}
               className={styles.input}
             >
               <option value="" disabled>
-                Выберите производителя
+                Выберите группировку
               </option>
               {manufacturers.map((manufacturer) => (
                 <option key={manufacturer.id} value={manufacturer.id}>
@@ -96,7 +97,7 @@ export function CeilingFabricFormPageView({ model }: CeilingFabricFormPageViewPr
             </select>
             {manufacturers.length === 0 && (
               <span className={styles.hint}>
-                Сначала создайте производителя —{' '}
+                Сначала создайте группировку —{' '}
                 <Link
                   href="/admin/content/stretch-ceilings/manufacturers/new"
                   className={styles.inlineLink}
@@ -107,12 +108,12 @@ export function CeilingFabricFormPageView({ model }: CeilingFabricFormPageViewPr
             )}
           </div>
           <div className={styles.field}>
-            <label className={styles.label}>Название фактуры *</label>
+            <label className={styles.label}>Название вида полотна *</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="MSD Classic Mat"
+              placeholder="Глянец"
               className={styles.input}
             />
           </div>
@@ -174,14 +175,14 @@ export function CeilingFabricFormPageView({ model }: CeilingFabricFormPageViewPr
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Описание фактуры полотна для карточки..."
+            placeholder="Описание вида полотна для карточки..."
             className={styles.textarea}
             rows={4}
           />
         </div>
 
         <div className={styles.field}>
-          <label className={styles.label}>Изображение фактуры</label>
+          <label className={styles.label}>Изображение вида полотна</label>
           <div className={styles.imageBlock}>
             <input
               ref={fileInputRef}
@@ -227,7 +228,7 @@ export function CeilingFabricFormPageView({ model }: CeilingFabricFormPageViewPr
         </div>
 
         <div className={styles.field}>
-          <label className={styles.label}>Видео о фактуре</label>
+          <label className={styles.label}>Видео о виде полотна</label>
           <input
             type="text"
             value={videoUrl}
@@ -237,7 +238,7 @@ export function CeilingFabricFormPageView({ model }: CeilingFabricFormPageViewPr
           />
           <span className={styles.hint}>
             Например, ссылку на ролик из карточки поставщика (rutube.ru/video/…). Вставляется на
-            страницу «Натяжные потолки» под преимуществами фактуры.
+            страницу «Натяжные потолки» под преимуществами вида полотна.
           </span>
         </div>
 
@@ -245,17 +246,18 @@ export function CeilingFabricFormPageView({ model }: CeilingFabricFormPageViewPr
           <legend className={styles.legend}>Характеристики</legend>
           <div className={styles.fieldRow}>
             <div className={styles.field}>
-              <label className={styles.label}>Цена «от», ₽/м²</label>
+              <label className={styles.label}>Цена «от», ₽/м² (необязательно)</label>
               <input
                 type="number"
                 min={0}
                 value={priceFrom}
                 onChange={(e) => setPriceFrom(e.target.value)}
-                placeholder="290"
+                placeholder="—"
                 className={styles.input}
               />
               <span className={styles.hint}>
-                Используется в карточке, таблице сравнения и калькуляторе стоимости.
+                В карточке и таблице сравнения не показывается. Используется только калькулятором
+                стоимости, если он включён в настройках раздела.
               </span>
             </div>
             <div className={styles.field}>

@@ -2,12 +2,13 @@
  * Прод-версия сида раздела «Натяжные потолки» (CommonJS, без ts-node).
  * Контент — в prisma/data/stretch-ceilings-section.json.
  *
- * Создаёт недостающее: настройки страницы (hero, калькулятор, этапы, FAQ),
- * производителей полотен (MSD/Bauf/Pongs/Descor/Cerutti), фактуры,
- * пункт меню «Натяжные потолки» → /stretch-ceilings и ссылку футера.
- * Существующие записи не трогает (правки админки сохраняются).
- * STRETCH_CEILINGS_FORCE=1 — обновить контент существующих
- * производителей/фактур из JSON (настройки страницы не перезаписывает).
+ * Создаёт недостающее: настройки страницы (hero, преимущества, сравнение,
+ * конструкции, световые решения, этапы, FAQ), виды полотен (глянец, сатин,
+ * матовый), пункт меню «Натяжные потолки» → /stretch-ceilings и ссылку футера.
+ * Существующие записи не трогает (правки админки сохраняются), но группировки,
+ * отсутствующие в JSON, скрывает с сайта (isActive=false).
+ * STRETCH_CEILINGS_FORCE=1 — обновить контент существующих видов полотен
+ * и настройки страницы из JSON (изображения и переключатели админки сохраняются).
  *
  * Usage:
  *   локально:  cd backend && node prisma/seed-stretch-ceilings.cjs
@@ -33,25 +34,47 @@ const prisma = new PrismaClient();
 
 async function seedPageSettings() {
   const existing = await prisma.stretchCeilingsPageBlock.findUnique({ where: { id: 'main' } });
-  if (existing) {
+  if (existing && !FORCE) {
     console.log('ℹ️ Потолки: настройки страницы уже существуют — не трогаем (правки админки)');
     return;
   }
+
+  const content = {
+    title: data.settings.title,
+    subtitle: data.settings.subtitle,
+    description: data.settings.description,
+    seoTitle: data.settings.seoTitle,
+    seoDescription: data.settings.seoDescription,
+    advantagesTitle: data.settings.advantagesTitle,
+    comparisonTitle: data.settings.comparisonTitle,
+    comparisonNote: data.settings.comparisonNote,
+    constructionsTitle: data.settings.constructionsTitle,
+    lightingTitle: data.settings.lightingTitle,
+    calcTitle: data.settings.calcTitle,
+    calcNote: data.settings.calcNote,
+    advantages: data.settings.advantages,
+    comparisonItems: data.settings.comparisonItems,
+    constructions: data.settings.constructions,
+    lighting: data.settings.lighting,
+    steps: data.settings.steps,
+    faq: data.settings.faq,
+  };
+
+  if (existing) {
+    // FORCE: обновляем тексты и JSON-контент, но сохраняем изображения и переключатели,
+    // выставленные в админке (hero, CTA-фон, calcShow и т.д.)
+    await prisma.stretchCeilingsPageBlock.update({ where: { id: 'main' }, data: content });
+    console.log('✅ Потолки: настройки страницы обновлены контентом из JSON (FORCE)');
+    return;
+  }
+
   await prisma.stretchCeilingsPageBlock.create({
     data: {
       id: 'main',
-      title: data.settings.title,
-      subtitle: data.settings.subtitle,
-      description: data.settings.description,
-      seoTitle: data.settings.seoTitle,
-      seoDescription: data.settings.seoDescription,
-      calcTitle: data.settings.calcTitle,
-      calcNote: data.settings.calcNote,
-      steps: data.settings.steps,
-      faq: data.settings.faq,
+      ...content,
     },
   });
-  console.log('✅ Потолки: созданы настройки страницы (hero, калькулятор, этапы, FAQ)');
+  console.log('✅ Потолки: созданы настройки страницы (hero, блоки, этапы, FAQ)');
 }
 
 async function seedManufacturersWithFabrics() {
@@ -120,16 +143,30 @@ async function seedManufacturersWithFabrics() {
       }
     }
     console.log(
-      `✅ Потолки: производитель ${manufacturer.name} — фактур: ${manufacturer.fabrics.length}` +
-        (FORCE ? '' : ' (существующие записи не менялись)')
+      `✅ Потолки: группировка ${manufacturer.name} — видов полотен: ${manufacturer.fabrics.length}` +
+        (FORCE ? '' : ' (существующие записи не менялись)'),
     );
   }
 
+  // Публичная страница показывает только виды полотен из актуального набора:
+  // скрываем группировки, которых больше нет в JSON (вместе с их полотнами).
+  const seedSlugs = data.manufacturers.map((m) => m.slug);
+  const stale = await prisma.ceilingManufacturer.findMany({
+    where: { slug: { notIn: seedSlugs }, isActive: true },
+  });
+  for (const manufacturer of stale) {
+    await prisma.ceilingManufacturer.update({
+      where: { id: manufacturer.id },
+      data: { isActive: false },
+    });
+    console.log(`🙈 Потолки: группировка «${manufacturer.name}» скрыта с сайта (не в JSON)`);
+  }
+
   console.log(
-    `📊 Потолки: создано производителей ${createdManufacturers}, фактур ${createdFabrics}` +
+    `📊 Потолки: создано группировок ${createdManufacturers}, видов полотен ${createdFabrics}` +
       (FORCE
-        ? `, обновлено производителей ${updatedManufacturers}, фактур ${updatedFabrics}`
-        : '')
+        ? `, обновлено группировок ${updatedManufacturers}, видов полотен ${updatedFabrics}`
+        : ''),
   );
 }
 
@@ -152,7 +189,12 @@ async function seedNavigationItem() {
   if (alt) {
     await prisma.navigationItem.update({
       where: { id: alt.id },
-      data: { name: 'Натяжные потолки', href: '/stretch-ceilings', hasDropdown: false, isActive: true },
+      data: {
+        name: 'Натяжные потолки',
+        href: '/stretch-ceilings',
+        hasDropdown: false,
+        isActive: true,
+      },
     });
     console.log('✅ Потолки: пункт меню «Потолки» переименован и ведёт на /stretch-ceilings');
     return;
@@ -184,7 +226,9 @@ async function seedFooterLink() {
         where: { id: link.id },
         data: { href: '/stretch-ceilings' },
       });
-      console.log(`✅ Потолки: ссылка футера «${link.name}» обновлена: ${link.href} → /stretch-ceilings`);
+      console.log(
+        `✅ Потолки: ссылка футера «${link.name}» обновлена: ${link.href} → /stretch-ceilings`,
+      );
     }
   }
 }
@@ -196,7 +240,7 @@ async function main() {
   console.log(
     FORCE
       ? '⚡ Режим: STRETCH_CEILINGS_FORCE=1 (обновление контента)'
-      : '🛡️ Режим: только недостающее (правки админки не трогаем)'
+      : '🛡️ Режим: только недостающее (правки админки не трогаем)',
   );
   await seedPageSettings();
   await seedManufacturersWithFabrics();
@@ -207,7 +251,7 @@ async function main() {
     prisma.ceilingFabric.count(),
   ]);
   console.log(
-    `✅ Потолки: итого в БД производителей ${manufacturerCount}, фактур ${fabricCount}`
+    `✅ Потолки: итого в БД группировок ${manufacturerCount}, видов полотен ${fabricCount}`,
   );
 }
 

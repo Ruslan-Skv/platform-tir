@@ -11,7 +11,12 @@ import { UpdateCeilingFabricDto } from './dto/update-ceiling-fabric.dto';
 import { UpdateStretchCeilingsSettingsDto } from './dto/update-stretch-ceilings-settings.dto';
 import { uploadsBaseUrl } from '../../common/utils/uploads-url';
 import { FabricCharacteristicItemDto } from './dto/create-ceiling-fabric.dto';
-import { FaqItemDto, StepItemDto } from './dto/update-stretch-ceilings-settings.dto';
+import {
+  ComparisonItemDto,
+  FaqItemDto,
+  InfoCardItemDto,
+  StepItemDto,
+} from './dto/update-stretch-ceilings-settings.dto';
 
 /** Приводит DTO-классы к plain-объектам для Json-поля Prisma. */
 function toCharacteristicJson(
@@ -29,6 +34,29 @@ function toFaqJson(items?: FaqItemDto[]): Prisma.InputJsonValue | undefined {
 function toStepsJson(items?: StepItemDto[]): Prisma.InputJsonValue | undefined {
   if (!items) return undefined;
   return items.map((item) => ({ title: item.title, description: item.description }));
+}
+
+function toInfoCardsJson(items?: InfoCardItemDto[]): Prisma.InputJsonValue | undefined {
+  if (!items) return undefined;
+  return items.map((item) => ({ title: item.title, text: item.text }));
+}
+
+function toComparisonJson(items?: ComparisonItemDto[]): Prisma.InputJsonValue | undefined {
+  if (!items) return undefined;
+  return items.map((item) => ({
+    name: item.name,
+    isStretch: item.isStretch,
+    installTime: item.installTime ?? '',
+    labor: item.labor ?? '',
+    basePrep: item.basePrep ?? '',
+    heightLoss: item.heightLoss ?? '',
+    moisture: item.moisture ?? '',
+    surface: item.surface ?? '',
+    communications: item.communications ?? '',
+    repair: item.repair ?? '',
+    lifespan: item.lifespan ?? '',
+    costLevel: item.costLevel ?? '',
+  }));
 }
 
 /**
@@ -251,14 +279,20 @@ export class StretchCeilingsService {
         heroImageUrl: null,
         seoTitle: null,
         seoDescription: null,
+        advantagesShow: true,
+        advantagesTitle: null,
+        advantages: null,
         comparisonShow: true,
         comparisonTitle: null,
         comparisonNote: null,
-        comparisonShowTexture: true,
-        comparisonShowWidth: true,
-        comparisonShowPrice: true,
-        comparisonShowCountry: true,
-        calcShow: true,
+        comparisonItems: null,
+        constructionsShow: true,
+        constructionsTitle: null,
+        constructions: null,
+        lightingShow: true,
+        lightingTitle: null,
+        lighting: null,
+        calcShow: false,
         calcTitle: null,
         calcNote: null,
         calcPricePerMeterBaget: 180,
@@ -292,14 +326,20 @@ export class StretchCeilingsService {
         heroImageUrl: emptyToNull(dto.heroImageUrl) ?? null,
         seoTitle: emptyToNull(dto.seoTitle) ?? null,
         seoDescription: emptyToNull(dto.seoDescription) ?? null,
+        advantagesShow: dto.advantagesShow ?? true,
+        advantagesTitle: emptyToNull(dto.advantagesTitle) ?? null,
+        advantages: toInfoCardsJson(dto.advantages),
         comparisonShow: dto.comparisonShow ?? true,
         comparisonTitle: emptyToNull(dto.comparisonTitle) ?? null,
         comparisonNote: emptyToNull(dto.comparisonNote) ?? null,
-        comparisonShowTexture: dto.comparisonShowTexture ?? true,
-        comparisonShowWidth: dto.comparisonShowWidth ?? true,
-        comparisonShowPrice: dto.comparisonShowPrice ?? true,
-        comparisonShowCountry: dto.comparisonShowCountry ?? true,
-        calcShow: dto.calcShow ?? true,
+        comparisonItems: toComparisonJson(dto.comparisonItems),
+        constructionsShow: dto.constructionsShow ?? true,
+        constructionsTitle: emptyToNull(dto.constructionsTitle) ?? null,
+        constructions: toInfoCardsJson(dto.constructions),
+        lightingShow: dto.lightingShow ?? true,
+        lightingTitle: emptyToNull(dto.lightingTitle) ?? null,
+        lighting: toInfoCardsJson(dto.lighting),
+        calcShow: dto.calcShow ?? false,
         calcTitle: emptyToNull(dto.calcTitle) ?? null,
         calcNote: emptyToNull(dto.calcNote) ?? null,
         calcPricePerMeterBaget: dto.calcPricePerMeterBaget ?? 180,
@@ -327,6 +367,11 @@ export class StretchCeilingsService {
         ...(dto.seoDescription !== undefined && {
           seoDescription: emptyToNull(dto.seoDescription),
         }),
+        ...(dto.advantagesShow !== undefined && { advantagesShow: dto.advantagesShow }),
+        ...(dto.advantagesTitle !== undefined && {
+          advantagesTitle: emptyToNull(dto.advantagesTitle),
+        }),
+        ...(dto.advantages !== undefined && { advantages: toInfoCardsJson(dto.advantages) }),
         ...(dto.comparisonShow !== undefined && { comparisonShow: dto.comparisonShow }),
         ...(dto.comparisonTitle !== undefined && {
           comparisonTitle: emptyToNull(dto.comparisonTitle),
@@ -334,18 +379,21 @@ export class StretchCeilingsService {
         ...(dto.comparisonNote !== undefined && {
           comparisonNote: emptyToNull(dto.comparisonNote),
         }),
-        ...(dto.comparisonShowTexture !== undefined && {
-          comparisonShowTexture: dto.comparisonShowTexture,
+        ...(dto.comparisonItems !== undefined && {
+          comparisonItems: toComparisonJson(dto.comparisonItems),
         }),
-        ...(dto.comparisonShowWidth !== undefined && {
-          comparisonShowWidth: dto.comparisonShowWidth,
+        ...(dto.constructionsShow !== undefined && { constructionsShow: dto.constructionsShow }),
+        ...(dto.constructionsTitle !== undefined && {
+          constructionsTitle: emptyToNull(dto.constructionsTitle),
         }),
-        ...(dto.comparisonShowPrice !== undefined && {
-          comparisonShowPrice: dto.comparisonShowPrice,
+        ...(dto.constructions !== undefined && {
+          constructions: toInfoCardsJson(dto.constructions),
         }),
-        ...(dto.comparisonShowCountry !== undefined && {
-          comparisonShowCountry: dto.comparisonShowCountry,
+        ...(dto.lightingShow !== undefined && { lightingShow: dto.lightingShow }),
+        ...(dto.lightingTitle !== undefined && {
+          lightingTitle: emptyToNull(dto.lightingTitle),
         }),
+        ...(dto.lighting !== undefined && { lighting: toInfoCardsJson(dto.lighting) }),
         ...(dto.calcShow !== undefined && { calcShow: dto.calcShow }),
         ...(dto.calcTitle !== undefined && { calcTitle: emptyToNull(dto.calcTitle) }),
         ...(dto.calcNote !== undefined && { calcNote: emptyToNull(dto.calcNote) }),

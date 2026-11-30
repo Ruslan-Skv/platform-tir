@@ -47,7 +47,7 @@ export function CeilingManufacturerFormPageView({ model }: CeilingManufacturerFo
           ← К разделу «Натяжные потолки»
         </Link>
         <h1 className={styles.title}>
-          {manufacturerId ? 'Редактировать производителя' : 'Новый производитель полотен'}
+          {manufacturerId ? 'Редактировать группировку' : 'Новая группировка полотен'}
         </h1>
       </div>
 
@@ -56,22 +56,22 @@ export function CeilingManufacturerFormPageView({ model }: CeilingManufacturerFo
       <div className={styles.form}>
         <div className={styles.fieldRow}>
           <div className={styles.field}>
-            <label className={styles.label}>Название производителя *</label>
+            <label className={styles.label}>Название группировки *</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="MSD"
+              placeholder="Базовая коллекция"
               className={styles.input}
             />
           </div>
           <div className={styles.field}>
-            <label className={styles.label}>Slug (вкладка на сайте: /stretch-ceilings#…) *</label>
+            <label className={styles.label}>Slug (латиницей, без пробелов) *</label>
             <input
               type="text"
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
-              placeholder="msd"
+              placeholder="basic"
               className={styles.input}
             />
           </div>
@@ -125,12 +125,12 @@ export function CeilingManufacturerFormPageView({ model }: CeilingManufacturerFo
 
         <div className={styles.fieldRow}>
           <div className={styles.field}>
-            <label className={styles.label}>Страна производителя</label>
+            <label className={styles.label}>Страна (на сайте не показывается)</label>
             <input
               type="text"
               value={country}
               onChange={(e) => setCountry(e.target.value)}
-              placeholder="Германия"
+              placeholder="—"
               className={styles.input}
             />
           </div>
@@ -146,11 +146,11 @@ export function CeilingManufacturerFormPageView({ model }: CeilingManufacturerFo
         </div>
 
         <div className={styles.field}>
-          <label className={styles.label}>Описание производителя</label>
+          <label className={styles.label}>Описание (служебное, на сайте не показывается)</label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Короткий текст о производителе полотен для вкладки..."
+            placeholder="Внутреннее описание группировки полотен..."
             className={styles.textarea}
             rows={4}
           />
@@ -164,7 +164,7 @@ export function CeilingManufacturerFormPageView({ model }: CeilingManufacturerFo
               onChange={(e) => setIsActive(e.target.checked)}
               className={styles.checkbox}
             />
-            Производитель активен (вкладка видна на сайте)
+            Группировка активна (её виды полотен показываются на сайте)
           </label>
         </div>
 
