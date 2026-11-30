@@ -12,6 +12,10 @@ export type UsePackageEditorHubCallbacksOptions = {
   workOrdersHubListSurface: boolean;
   onWorkOrdersHubListClose?: () => void;
   setWorkOrdersHubOpen: (open: boolean) => void;
+  questionnairesHubListSurface: boolean;
+  onQuestionnairesHubListClose?: () => void;
+  onQuestionnairesHubListUpdated?: () => void;
+  setQuestionnairesHubOpen: (open: boolean) => void;
 };
 
 export function usePackageEditorHubCallbacks({
@@ -24,6 +28,10 @@ export function usePackageEditorHubCallbacks({
   workOrdersHubListSurface,
   onWorkOrdersHubListClose,
   setWorkOrdersHubOpen,
+  questionnairesHubListSurface,
+  onQuestionnairesHubListClose,
+  onQuestionnairesHubListUpdated,
+  setQuestionnairesHubOpen,
 }: UsePackageEditorHubCallbacksOptions) {
   const getLiveFormForHub = useCallback(() => formRef.current, [formRef]);
 
@@ -55,11 +63,39 @@ export function usePackageEditorHubCallbacks({
     setWorkOrdersHubOpen(false);
   }, [workOrdersHubListSurface, onWorkOrdersHubListClose, setWorkOrdersHubOpen]);
 
+  /**
+   * Закрытие «Анкет» из списка: сначала сбрасываем отложенное сохранение анкет
+   * (иначе правки за последние 300 мс теряются при анмаунте), затем уведомляем
+   * список (перезагрузка — чтобы обновились цвета заполненности анкет).
+   */
+  const closeQuestionnairesHub = useCallback(() => {
+    if (questionnairesHubListSurface) {
+      void flushPersistDebounced()
+        .catch((e) => {
+          setError(e instanceof Error ? e.message : 'Не удалось сохранить данные пакета');
+        })
+        .finally(() => {
+          onQuestionnairesHubListUpdated?.();
+        });
+      onQuestionnairesHubListClose?.();
+      return;
+    }
+    setQuestionnairesHubOpen(false);
+  }, [
+    questionnairesHubListSurface,
+    flushPersistDebounced,
+    onQuestionnairesHubListClose,
+    onQuestionnairesHubListUpdated,
+    setError,
+    setQuestionnairesHubOpen,
+  ]);
+
   return {
     getLiveFormForHub,
     getLivePersistOptionsForHub,
     openPackageHub,
     handlePackageHubUpdated,
     closeWorkOrdersHub,
+    closeQuestionnairesHub,
   };
 }

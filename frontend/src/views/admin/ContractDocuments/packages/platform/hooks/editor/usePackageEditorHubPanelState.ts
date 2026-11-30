@@ -8,6 +8,8 @@ export type UsePackageEditorHubPanelStateOptions = {
   workOrdersHubListSurfaceOpen?: boolean;
   invoicesHubListSurface?: boolean;
   invoicesHubListSurfaceOpen?: boolean;
+  questionnairesHubListSurface?: boolean;
+  questionnairesHubListSurfaceOpen?: boolean;
 };
 
 export function usePackageEditorHubPanelState({
@@ -15,6 +17,8 @@ export function usePackageEditorHubPanelState({
   workOrdersHubListSurfaceOpen = false,
   invoicesHubListSurface = false,
   invoicesHubListSurfaceOpen = false,
+  questionnairesHubListSurface = false,
+  questionnairesHubListSurfaceOpen = false,
 }: UsePackageEditorHubPanelStateOptions = {}) {
   const [packageHubOpen, setPackageHubOpen] = useState(false);
   const [invoicesHubOpen, setInvoicesHubOpen] = useState(
@@ -26,7 +30,9 @@ export function usePackageEditorHubPanelState({
   );
   const [workOrdersHubPanelTab, setWorkOrdersHubPanelTab] =
     useState<PackageWorkOrderHubTabId>('workOrder');
-  const [questionnairesHubOpen, setQuestionnairesHubOpen] = useState(false);
+  const [questionnairesHubOpen, setQuestionnairesHubOpen] = useState(
+    questionnairesHubListSurface ? questionnairesHubListSurfaceOpen : false
+  );
   const [questionnairesHubPanelTab, setQuestionnairesHubPanelTab] =
     useState<PackageQuestionnaireHubTabId>('questionnaire1');
   const [customerShareOpen, setCustomerShareOpen] = useState(false);
@@ -41,6 +47,11 @@ export function usePackageEditorHubPanelState({
     if (!workOrdersHubListSurface) return;
     setWorkOrdersHubOpen(workOrdersHubListSurfaceOpen);
   }, [workOrdersHubListSurface, workOrdersHubListSurfaceOpen]);
+
+  useEffect(() => {
+    if (!questionnairesHubListSurface) return;
+    setQuestionnairesHubOpen(questionnairesHubListSurfaceOpen);
+  }, [questionnairesHubListSurface, questionnairesHubListSurfaceOpen]);
 
   return {
     packageHubOpen,

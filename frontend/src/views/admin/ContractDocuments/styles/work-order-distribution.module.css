@@ -1,20 +1,22 @@
-/* Фон иконки «Заказ-наряд» в списках: зелёный — все позиции заказ-наряда
+/* Фон иконки «Заказ-наряд» в списках: салатовый — все позиции заказ-наряда
    распределены мастерам, жёлтый — распределена часть позиций.
    Тройной класс перебивает фон .button из AdminTableIconButton и синий
    акцент .packageEditorHubPrimaryBtn (двойные классы) в шапке редактора
    договора при любом порядке стилей в бандле.
-   Фон и рамка полупрозрачные (50%), чтобы зелёный/жёлтый не выглядели
-   слишком ярко; при наведении прозрачность лишь немного усиливается (70%). */
+   Фон и рамка полупрозрачные (50%), чтобы салатовый/жёлтый не выглядели
+   слишком ярко; при наведении прозрачность лишь немного усиливается (70%).
+   Салатовая гамма именно для иконок списков (теплее «ядовитого» зелёного
+   --admin-success-*), на остальные элементы админки не влияет. */
 .workOrderDistributedFull.workOrderDistributedFull.workOrderDistributedFull {
-  background: color-mix(in srgb, var(--admin-success-strong, #16a34a) 50%, transparent);
-  border-color: color-mix(in srgb, var(--admin-success-deep, #15803d) 50%, transparent);
-  color: var(--admin-success-text-strong, #166534);
+  background: color-mix(in srgb, #84cc16 50%, transparent);
+  border-color: color-mix(in srgb, #65a30d 50%, transparent);
+  color: #3f6212;
 }
 
 .workOrderDistributedFull.workOrderDistributedFull.workOrderDistributedFull:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--admin-success-strong, #16a34a) 70%, transparent);
-  border-color: color-mix(in srgb, var(--admin-success-deep, #15803d) 70%, transparent);
-  color: var(--admin-success-text-strong, #166534);
+  background: color-mix(in srgb, #84cc16 70%, transparent);
+  border-color: color-mix(in srgb, #65a30d 70%, transparent);
+  color: #3f6212;
 }
 
 .workOrderDistributedPartial.workOrderDistributedPartial.workOrderDistributedPartial {

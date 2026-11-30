@@ -15,6 +15,7 @@ import { trashContractEstimatePreset } from '@/shared/api/contract-documents/adm
 import { isProductDirectionPackageKind } from '../../../config/productDirectionPackageKind';
 import { DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT } from '../../../families/product-like/print/productWorkOrder';
 import { type PackageContractObjectBlockFieldId, executePackageDocumentPrint } from '../../editor';
+import type { PackageDocumentEditorQuestionnairesListSurfaceProps } from '../../editor/chrome/PackageDocumentEditorQuestionnairesListSurface';
 import { recomputePackageEstimateSnapshots } from '../../estimates/applyEstimatePresetIds';
 import { pinPackageEstimatePreviewGroupMode } from '../../estimates/estimatePreviewGrouping';
 import {
@@ -70,6 +71,10 @@ export type UsePackageDocumentEditorControllerOptions = {
   invoicesHubListSurfaceOpen?: boolean;
   onInvoicesHubListClose?: () => void;
   onInvoicesHubListUpdated?: () => void;
+  questionnairesHubListSurface?: boolean;
+  questionnairesHubListSurfaceOpen?: boolean;
+  onQuestionnairesHubListClose?: () => void;
+  onQuestionnairesHubListUpdated?: () => void;
 };
 
 export type PackageDocumentEditorControllerResult = {
@@ -95,6 +100,8 @@ export type PackageDocumentEditorControllerResult = {
     templateOverrides: Partial<Record<PackageDocumentTemplateTabId, string>>;
     selectedTemplateIds: Partial<Record<PackageDocumentTemplateTabId, string>>;
   };
+  questionnairesHubListSurface: boolean;
+  questionnairesListSurfaceProps: PackageDocumentEditorQuestionnairesListSurfaceProps;
   mainViewProps: PackageDocumentEditorMainViewProps;
 };
 
@@ -108,6 +115,10 @@ export function usePackageDocumentEditorController({
   invoicesHubListSurfaceOpen = false,
   onInvoicesHubListClose,
   onInvoicesHubListUpdated,
+  questionnairesHubListSurface = false,
+  questionnairesHubListSurfaceOpen = false,
+  onQuestionnairesHubListClose,
+  onQuestionnairesHubListUpdated,
 }: UsePackageDocumentEditorControllerOptions) {
   const { canEdit: isSuperAdmin } = useAdminSectionCanEdit();
   const [packageKind, setPackageKind] = useState<ContractDocumentPackageKind>('REPAIR');
@@ -143,6 +154,8 @@ export function usePackageDocumentEditorController({
     workOrdersHubListSurfaceOpen,
     invoicesHubListSurface,
     invoicesHubListSurfaceOpen,
+    questionnairesHubListSurface,
+    questionnairesHubListSurfaceOpen,
   });
   const [activeFinalWorkOrderDocId, setActiveFinalWorkOrderDocId] = useState<string>('common');
   const activeAddendumSlot = useMemo(() => {
@@ -363,6 +376,7 @@ export function usePackageDocumentEditorController({
     openPackageHub,
     handlePackageHubUpdated,
     closeWorkOrdersHub,
+    closeQuestionnairesHub,
   } = usePackageEditorHubCallbacks({
     formRef,
     linkedCrmCustomerIdRef,
@@ -373,6 +387,10 @@ export function usePackageDocumentEditorController({
     workOrdersHubListSurface,
     onWorkOrdersHubListClose,
     setWorkOrdersHubOpen,
+    questionnairesHubListSurface,
+    onQuestionnairesHubListClose,
+    onQuestionnairesHubListUpdated,
+    setQuestionnairesHubOpen,
   });
 
   useEffect(() => {
@@ -918,6 +936,7 @@ export function usePackageDocumentEditorController({
     loading,
     workOrdersHubListSurface,
     invoicesHubListSurface,
+    questionnairesHubListSurface,
     workOrdersListSurfaceProps: {
       ...workOrdersListSurfaceProps,
       workOrdersHubOpen: workOrdersHubOpen && !loading,
@@ -937,6 +956,23 @@ export function usePackageDocumentEditorController({
       contractTemplatePresets,
       templateOverrides,
       selectedTemplateIds,
+    },
+    questionnairesListSurfaceProps: {
+      loading,
+      questionnairesHubOpen,
+      questionnairesHubPanelTab,
+      onQuestionnairesHubPanelTabChange: setQuestionnairesHubPanelTab,
+      onCloseQuestionnairesHub: closeQuestionnairesHub,
+      form,
+      packageKind,
+      linkedCrmCustomerId,
+      headerContractNumberLabel,
+      headerContractConcludedDateLabel,
+      onPatchManagerQuestionnaire1: patchManagerQuestionnaire1,
+      onToggleManagerQuestionnaire1Traffic: toggleManagerQuestionnaire1Traffic,
+      onToggleManagerQuestionnaire1WhyChosen: toggleManagerQuestionnaire1WhyChosen,
+      onToggleManagerQuestionnaire1Need: toggleManagerQuestionnaire1Need,
+      onPatchPostWorkQuestionnaire2: patchPostWorkQuestionnaire2,
     },
     mainViewProps,
   };

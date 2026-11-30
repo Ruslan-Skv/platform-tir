@@ -50,6 +50,7 @@ type ContractsListTableProps = {
   onOpenHub: (packageId: string) => void;
   onOpenInvoicesHub: (packageId: string) => void;
   onOpenWorkOrdersHub: (packageId: string) => void;
+  onOpenQuestionnairesHub: (packageId: string) => void;
   onOpenCustomerShare: (packageId: string) => void;
   onOpenRemoteSigning: (packageId: string) => void;
   onOpenActPhotos: (payload: { items: ContractsListActPhotoItem[]; contractLabel: string }) => void;
@@ -86,6 +87,7 @@ export function ContractsListTable({
   onOpenHub,
   onOpenInvoicesHub,
   onOpenWorkOrdersHub,
+  onOpenQuestionnairesHub,
   onOpenCustomerShare,
   onOpenRemoteSigning,
   onOpenActPhotos,
@@ -262,6 +264,7 @@ export function ContractsListTable({
                       onOpenHub={onOpenHub}
                       onOpenInvoicesHub={onOpenInvoicesHub}
                       onOpenWorkOrdersHub={onOpenWorkOrdersHub}
+                      onOpenQuestionnairesHub={onOpenQuestionnairesHub}
                       onOpenCustomerShare={onOpenCustomerShare}
                       onOpenRemoteSigning={onOpenRemoteSigning}
                       onOpenActPhotos={onOpenActPhotos}
@@ -289,6 +292,7 @@ export function ContractsListTable({
         onOpenHub={onOpenHub}
         onOpenInvoicesHub={onOpenInvoicesHub}
         onOpenWorkOrdersHub={onOpenWorkOrdersHub}
+        onOpenQuestionnairesHub={onOpenQuestionnairesHub}
         onOpenCustomerShare={onOpenCustomerShare}
         onOpenRemoteSigning={onOpenRemoteSigning}
         onRevertSigning={onRevertSigning}

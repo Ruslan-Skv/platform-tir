@@ -4,6 +4,7 @@ import cdBase from '../../styles/base.module.css';
 import cdTemplates from '../../styles/templates-library.module.css';
 import { PackageDocumentEditorWorkOrdersListSurface } from '../platform/editor';
 import { PackageDocumentEditorInvoicesListSurface } from '../platform/editor/chrome/PackageDocumentEditorInvoicesListSurface';
+import { PackageDocumentEditorQuestionnairesListSurface } from '../platform/editor/chrome/PackageDocumentEditorQuestionnairesListSurface';
 import { usePackageDocumentEditorController } from '../platform/hooks/editor/usePackageDocumentEditorController';
 import { PackageDocumentEditorMainView } from '../platform/hub/hubModal/PackageDocumentEditorMainView';
 
@@ -19,31 +20,24 @@ export interface PackageDocumentEditorPageProps {
   invoicesHubListSurfaceOpen?: boolean;
   onInvoicesHubListClose?: () => void;
   onInvoicesHubListUpdated?: () => void;
+  /** Только модалка «Анкеты» (вызов из списка договоров). */
+  questionnairesHubListSurface?: boolean;
+  questionnairesHubListSurfaceOpen?: boolean;
+  onQuestionnairesHubListClose?: () => void;
+  onQuestionnairesHubListUpdated?: () => void;
 }
 
-export function PackageDocumentEditorPage({
-  packageId,
-  workOrdersHubListSurface = false,
-  workOrdersHubListSurfaceOpen = false,
-  onWorkOrdersHubListClose,
-  onWorkOrdersHubListUpdated,
-  invoicesHubListSurface = false,
-  invoicesHubListSurfaceOpen = false,
-  onInvoicesHubListClose,
-  onInvoicesHubListUpdated,
-}: PackageDocumentEditorPageProps) {
-  const { loading, workOrdersListSurfaceProps, invoicesListSurfaceProps, mainViewProps } =
-    usePackageDocumentEditorController({
-      packageId,
-      workOrdersHubListSurface,
-      workOrdersHubListSurfaceOpen,
-      onWorkOrdersHubListClose,
-      onWorkOrdersHubListUpdated,
-      invoicesHubListSurface,
-      invoicesHubListSurfaceOpen,
-      onInvoicesHubListClose,
-      onInvoicesHubListUpdated,
-    });
+export function PackageDocumentEditorPage(props: PackageDocumentEditorPageProps) {
+  const {
+    loading,
+    workOrdersHubListSurface,
+    invoicesHubListSurface,
+    questionnairesHubListSurface,
+    workOrdersListSurfaceProps,
+    invoicesListSurfaceProps,
+    questionnairesListSurfaceProps,
+    mainViewProps,
+  } = usePackageDocumentEditorController(props);
 
   if (workOrdersHubListSurface) {
     return (
@@ -56,6 +50,10 @@ export function PackageDocumentEditorPage({
 
   if (invoicesHubListSurface) {
     return <PackageDocumentEditorInvoicesListSurface {...invoicesListSurfaceProps} />;
+  }
+
+  if (questionnairesHubListSurface) {
+    return <PackageDocumentEditorQuestionnairesListSurface {...questionnairesListSurfaceProps} />;
   }
 
   if (loading) {

@@ -10,6 +10,7 @@ import cdHubModals from '../../../../styles/hub-modals.module.css';
 import { packageKindUiLabel, packageKindsWithCreateEnabled } from '../../../config';
 import { PackageHubModal } from '../../../platform/hub/hubModal/PackageHubModal';
 import { PackageInvoicesHubListModal } from '../../../platform/hub/invoices/PackageInvoicesHubListModal';
+import { PackageQuestionnairesHubListModal } from '../../../platform/hub/questionnaires/PackageQuestionnairesHubListModal';
 import { PackageWorkOrdersHubListModal } from '../../../platform/hub/workOrders/PackageWorkOrdersHubListModal';
 import { PackageCustomerDocumentsShareModal } from '../../../platform/share/PackageCustomerDocumentsShareModal';
 import { PackageRemoteSigningModal } from '../../../platform/share/PackageRemoteSigningModal';
@@ -46,6 +47,9 @@ type ContractsListModalsProps = {
   workOrdersHubPackageId: string | null;
   onCloseWorkOrdersHub: () => void;
   onWorkOrdersHubUpdated: () => void;
+  questionnairesHubPackageId: string | null;
+  onCloseQuestionnairesHub: () => void;
+  onQuestionnairesHubUpdated: () => void;
   customerSharePackageId: string | null;
   onCloseCustomerShare: () => void;
   remoteSigningPackageId: string | null;
@@ -81,6 +85,9 @@ export function ContractsListModals({
   workOrdersHubPackageId,
   onCloseWorkOrdersHub,
   onWorkOrdersHubUpdated,
+  questionnairesHubPackageId,
+  onCloseQuestionnairesHub,
+  onQuestionnairesHubUpdated,
   customerSharePackageId,
   onCloseCustomerShare,
   remoteSigningPackageId,
@@ -90,6 +97,7 @@ export function ContractsListModals({
   const packageHub = useListModalPresence(packageHubPackageId);
   const invoicesHub = useListModalPresence(invoicesHubPackageId);
   const workOrdersHub = useListModalPresence(workOrdersHubPackageId);
+  const questionnairesHub = useListModalPresence(questionnairesHubPackageId);
 
   return (
     <>
@@ -250,6 +258,15 @@ export function ContractsListModals({
           isOpen={invoicesHub.open}
           onClose={onCloseInvoicesHub}
           onUpdated={onInvoicesHubUpdated}
+        />
+      ) : null}
+
+      {questionnairesHub.mountedId ? (
+        <PackageQuestionnairesHubListModal
+          packageId={questionnairesHub.mountedId}
+          isOpen={questionnairesHub.open}
+          onClose={onCloseQuestionnairesHub}
+          onUpdated={onQuestionnairesHubUpdated}
         />
       ) : null}
 

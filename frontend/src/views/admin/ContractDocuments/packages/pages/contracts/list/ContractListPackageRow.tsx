@@ -1,15 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-
 import type { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 
-import { useAuth } from '@/features/auth';
 import type { ContractDocumentPackage } from '@/shared/api/admin-contract-document-packages';
-import {
-  type ContractDocumentPackageDiagnosticExport,
-  getContractDocumentPackageDiagnosticExport,
-} from '@/shared/api/admin-contract-document-packages';
 import type { CrmUser } from '@/shared/api/admin-crm';
 import { publicUploadUrl } from '@/shared/lib/public-upload-url';
 import { AdminTableIconButton } from '@/shared/ui/admin/AdminTableIconButton';
@@ -26,6 +19,13 @@ import { PACKAGE_HUB_MODAL_TITLE } from '@/views/admin/ContractDocuments/package
 import { PackageInvoicesHubIcon } from '@/views/admin/ContractDocuments/packages/platform/hub/invoices/PackageInvoicesHubIcon';
 import { PACKAGE_INVOICES_MODAL_TITLE } from '@/views/admin/ContractDocuments/packages/platform/hub/invoices/PackageInvoicesModal';
 import { packageListPipelineStatusLabel } from '@/views/admin/ContractDocuments/packages/platform/hub/pipeline/packagePipeline';
+import { PackageQuestionnairesHubIcon } from '@/views/admin/ContractDocuments/packages/platform/hub/questionnaires/PackageQuestionnairesHubIcon';
+import { formatPackageQuestionnaireHubModalTitle } from '@/views/admin/ContractDocuments/packages/platform/hub/questionnaires/packageQuestionnaireHubTabs';
+import {
+  getPackageQuestionnairesFillInfo,
+  packageQuestionnairesFillClassName,
+  packageQuestionnairesFillTitleSuffix,
+} from '@/views/admin/ContractDocuments/packages/platform/hub/questionnaires/packageQuestionnairesFill';
 import { PackageWorkOrdersHubIcon } from '@/views/admin/ContractDocuments/packages/platform/hub/workOrders/PackageWorkOrdersHubIcon';
 import {
   getPackageWorkOrderDistributionInfo,
@@ -45,6 +45,12 @@ import {
   contractsListContractCloseActDateCell,
   contractsListWorkStartActDateCell,
 } from './contractsListActPhotos';
+import {
+  contractsListActPhotosAttachClassName,
+  contractsListActPhotosAttachTitleSuffix,
+  contractsListActPhotosEmptyTitle,
+  getContractsListActPhotosAttachInfo,
+} from './contractsListActPhotosStatus';
 import { type ContractsListColumnKey, isContractsListColumnVisible } from './contractsListColumns';
 import {
   ellipsizeContractsListOneLine,
@@ -72,27 +78,6 @@ import {
   sumPackagePaymentsRub,
 } from './contractsListUtils';
 
-function downloadPackageDiagnosticFile(
-  payload: ContractDocumentPackageDiagnosticExport,
-  contractLabel: string
-) {
-  const safeTitle =
-    contractLabel
-      .trim()
-      .replace(/[^\p{L}\p{N}_-]+/gu, '_')
-      .slice(0, 60) || 'договор';
-  const day = new Date().toISOString().slice(0, 10);
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `договор-${safeTitle}-диагностика-${day}.json`;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-}
-
 export type ContractListPackageRowProps = {
   pkg: ContractDocumentPackage;
   childOfObject?: boolean;
@@ -116,6 +101,7 @@ export type ContractListPackageRowProps = {
   onOpenHub: (packageId: string) => void;
   onOpenInvoicesHub: (packageId: string) => void;
   onOpenWorkOrdersHub: (packageId: string) => void;
+  onOpenQuestionnairesHub: (packageId: string) => void;
   onOpenCustomerShare: (packageId: string) => void;
   onOpenRemoteSigning: (packageId: string) => void;
   onOpenActPhotos: (payload: { items: ContractsListActPhotoItem[]; contractLabel: string }) => void;
@@ -141,6 +127,7 @@ export function ContractListPackageRow({
   onOpenHub,
   onOpenInvoicesHub,
   onOpenWorkOrdersHub,
+  onOpenQuestionnairesHub,
   onOpenCustomerShare,
   onOpenRemoteSigning,
   onOpenActPhotos,
@@ -164,31 +151,18 @@ export function ContractListPackageRow({
   const copyBusy = copyingPackageId === pkg.id;
   const deleteBusy = deletingPackageId === pkg.id;
   const canDeleteDraft = isPackageDraftDeletionAllowed(pkg);
-  const { user } = useAuth();
-  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
   // Порог оплаты «В работе» по ремонту — глобальная настройка супер-админа.
   const workStartMinPayPct = useWorkStartMinPayPct();
-  const [diagnosticExporting, setDiagnosticExporting] = useState(false);
-
-  const handleDiagnosticExport = async () => {
-    setDiagnosticExporting(true);
-    try {
-      const payload = await getContractDocumentPackageDiagnosticExport(pkg.id);
-      downloadPackageDiagnosticFile(payload, num);
-    } catch (e) {
-      window.alert(e instanceof Error ? e.message : 'Не удалось выгрузить договор');
-    } finally {
-      setDiagnosticExporting(false);
-    }
-  };
   const {
     status: pipelineStatus,
     signedPaymentDue,
     signedPaymentDuePaidPct,
   } = contractsListPipelineStatusInfo(pkg, workStartMinPayPct);
   const actPhotoItems = contractsListAttachedActPhotosFromForm(form, publicUploadUrl);
+  const actPhotosAttach = getContractsListActPhotosAttachInfo(actPhotoItems, pkg.kind);
   const packageHref = adminContractDocumentsContractsPackageHref(pkg.id);
   const workOrderDistribution = getPackageWorkOrderDistributionInfo(fd);
+  const questionnairesFill = getPackageQuestionnairesFillInfo(fd);
   const rowClass = childOfObject
     ? `${dataTableStyles.row} ${cdHub.contractsListClickableRow} ${cdBase.contractsListChildRow}${
         lastObjectChild ? ` ${cdHub.contractsListChildRowLast}` : ''
@@ -331,6 +305,25 @@ export function ContractListPackageRow({
               disabled={
                 loading || creating || copyingPackageId !== null || deletingPackageId !== null
               }
+              className={packageQuestionnairesFillClassName(questionnairesFill.status)}
+              title={
+                formatPackageQuestionnaireHubModalTitle(num) +
+                packageQuestionnairesFillTitleSuffix(questionnairesFill)
+              }
+              aria-label={
+                `Открыть ${formatPackageQuestionnaireHubModalTitle(num)}` +
+                packageQuestionnairesFillTitleSuffix(questionnairesFill)
+              }
+              onClick={() => onOpenQuestionnairesHub(pkg.id)}
+            >
+              <PackageQuestionnairesHubIcon />
+            </AdminTableIconButton>
+          </div>
+          <div className={cdEstimatesList.contractsListActionsSlot}>
+            <AdminTableIconButton
+              disabled={
+                loading || creating || copyingPackageId !== null || deletingPackageId !== null
+              }
               title="Отправить заказчику (Telegram, WhatsApp, MAX, почта)"
               aria-label={`Отправить документы заказчику (договор ${num})`}
               onClick={() => onOpenCustomerShare(pkg.id)}
@@ -432,64 +425,35 @@ export function ContractListPackageRow({
             )}
           </div>
           <div className={cdEstimatesList.contractsListActionsSlot}>
-            {actPhotoItems.length > 0 ? (
-              <AdminTableIconButton
-                disabled={
-                  loading || creating || copyingPackageId !== null || deletingPackageId !== null
-                }
-                title="Просмотр загруженных фото актов (статусы «В работе», «Договор закрыт»)"
-                aria-label={`Просмотр фото актов договора ${num}`}
-                onClick={() =>
-                  onOpenActPhotos({
-                    items: actPhotoItems,
-                    contractLabel: num,
-                  })
-                }
-              >
-                <ContractsListActPhotosTriggerIcon />
-              </AdminTableIconButton>
-            ) : (
-              <span className={cdEstimatesList.contractsListActionsIconPlaceholder} aria-hidden />
-            )}
+            <AdminTableIconButton
+              disabled={
+                actPhotoItems.length === 0 ||
+                loading ||
+                creating ||
+                copyingPackageId !== null ||
+                deletingPackageId !== null
+              }
+              className={contractsListActPhotosAttachClassName(actPhotosAttach.status)}
+              title={
+                actPhotoItems.length > 0
+                  ? 'Просмотр загруженных фото актов (статусы «В работе», «Договор закрыт»)' +
+                    contractsListActPhotosAttachTitleSuffix(actPhotosAttach)
+                  : contractsListActPhotosEmptyTitle(actPhotosAttach)
+              }
+              aria-label={
+                `Просмотр фото актов договора ${num}` +
+                contractsListActPhotosAttachTitleSuffix(actPhotosAttach)
+              }
+              onClick={() =>
+                onOpenActPhotos({
+                  items: actPhotoItems,
+                  contractLabel: num,
+                })
+              }
+            >
+              <ContractsListActPhotosTriggerIcon />
+            </AdminTableIconButton>
           </div>
-          {isSuperAdmin ? (
-            <div className={cdEstimatesList.contractsListActionsSlot}>
-              <AdminTableIconButton
-                disabled={
-                  loading ||
-                  creating ||
-                  copyingPackageId !== null ||
-                  deletingPackageId !== null ||
-                  diagnosticExporting
-                }
-                aria-busy={diagnosticExporting}
-                aria-label={
-                  diagnosticExporting
-                    ? 'Выгрузка диагностики договора…'
-                    : `Выгрузить диагностику договора ${num} в JSON`
-                }
-                title="Выгрузить договор в JSON: formData, оплаты, монтажи и расчёт статусов (реестр, план-график ОДПЖ) — только для супер-админа"
-                onClick={() => void handleDiagnosticExport()}
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width={14}
-                  height={14}
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden
-                >
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
-                </svg>
-              </AdminTableIconButton>
-            </div>
-          ) : null}
         </div>
       </td>
     </tr>

@@ -18,6 +18,13 @@ import { PACKAGE_HUB_MODAL_TITLE } from '@/views/admin/ContractDocuments/package
 import { PackageInvoicesHubIcon } from '@/views/admin/ContractDocuments/packages/platform/hub/invoices/PackageInvoicesHubIcon';
 import { PACKAGE_INVOICES_MODAL_TITLE } from '@/views/admin/ContractDocuments/packages/platform/hub/invoices/PackageInvoicesModal';
 import { packageListPipelineStatusLabel } from '@/views/admin/ContractDocuments/packages/platform/hub/pipeline/packagePipeline';
+import { PackageQuestionnairesHubIcon } from '@/views/admin/ContractDocuments/packages/platform/hub/questionnaires/PackageQuestionnairesHubIcon';
+import { formatPackageQuestionnaireHubModalTitle } from '@/views/admin/ContractDocuments/packages/platform/hub/questionnaires/packageQuestionnaireHubTabs';
+import {
+  getPackageQuestionnairesFillInfo,
+  packageQuestionnairesFillClassName,
+  packageQuestionnairesFillTitleSuffix,
+} from '@/views/admin/ContractDocuments/packages/platform/hub/questionnaires/packageQuestionnairesFill';
 import { PackageWorkOrdersHubIcon } from '@/views/admin/ContractDocuments/packages/platform/hub/workOrders/PackageWorkOrdersHubIcon';
 import {
   getPackageWorkOrderDistributionInfo,
@@ -93,6 +100,7 @@ type ContractsListMobileCardsProps = {
   onOpenHub: (packageId: string) => void;
   onOpenInvoicesHub: (packageId: string) => void;
   onOpenWorkOrdersHub: (packageId: string) => void;
+  onOpenQuestionnairesHub: (packageId: string) => void;
   onOpenCustomerShare: (packageId: string) => void;
   onOpenRemoteSigning: (packageId: string) => void;
   /** Супер-админ: отмена подписания; кнопка видна только для подписанных договоров. */
@@ -109,6 +117,7 @@ function PackageMobileCard({
   onOpenHub,
   onOpenInvoicesHub,
   onOpenWorkOrdersHub,
+  onOpenQuestionnairesHub,
   onOpenCustomerShare,
   onOpenRemoteSigning,
   onRevertSigning,
@@ -122,6 +131,7 @@ function PackageMobileCard({
   onOpenHub: (packageId: string) => void;
   onOpenInvoicesHub: (packageId: string) => void;
   onOpenWorkOrdersHub: (packageId: string) => void;
+  onOpenQuestionnairesHub: (packageId: string) => void;
   onOpenCustomerShare: (packageId: string) => void;
   onOpenRemoteSigning: (packageId: string) => void;
   onRevertSigning?: (pkg: ContractDocumentPackage) => void;
@@ -151,6 +161,7 @@ function PackageMobileCard({
   // Пока идёт отмена подписания — все действия карточки заблокированы (как в строке на десктопе).
   const actionsDisabled = creating || (revertSigningBusy ?? false);
   const workOrderDistribution = getPackageWorkOrderDistributionInfo(fd);
+  const questionnairesFill = getPackageQuestionnairesFillInfo(fd);
 
   return (
     <article
@@ -234,6 +245,21 @@ function PackageMobileCard({
         </AdminTableIconButton>
         <AdminTableIconButton
           disabled={actionsDisabled}
+          className={packageQuestionnairesFillClassName(questionnairesFill.status)}
+          title={
+            formatPackageQuestionnaireHubModalTitle(num) +
+            packageQuestionnairesFillTitleSuffix(questionnairesFill)
+          }
+          aria-label={
+            `Открыть ${formatPackageQuestionnaireHubModalTitle(num)}` +
+            packageQuestionnairesFillTitleSuffix(questionnairesFill)
+          }
+          onClick={() => onOpenQuestionnairesHub(pkg.id)}
+        >
+          <PackageQuestionnairesHubIcon />
+        </AdminTableIconButton>
+        <AdminTableIconButton
+          disabled={actionsDisabled}
           title="Отправить заказчику (Telegram, WhatsApp, MAX, почта)"
           aria-label={`Отправить документы заказчику (договор ${num})`}
           onClick={() => onOpenCustomerShare(pkg.id)}
@@ -298,6 +324,7 @@ export function ContractsListMobileCards({
   onOpenHub,
   onOpenInvoicesHub,
   onOpenWorkOrdersHub,
+  onOpenQuestionnairesHub,
   onOpenCustomerShare,
   onOpenRemoteSigning,
   onRevertSigning,
@@ -390,6 +417,7 @@ export function ContractsListMobileCards({
                       onOpenHub={onOpenHub}
                       onOpenInvoicesHub={onOpenInvoicesHub}
                       onOpenWorkOrdersHub={onOpenWorkOrdersHub}
+                      onOpenQuestionnairesHub={onOpenQuestionnairesHub}
                       onOpenCustomerShare={onOpenCustomerShare}
                       onOpenRemoteSigning={onOpenRemoteSigning}
                       onRevertSigning={onRevertSigning}
@@ -416,6 +444,7 @@ export function ContractsListMobileCards({
             onOpenHub={onOpenHub}
             onOpenInvoicesHub={onOpenInvoicesHub}
             onOpenWorkOrdersHub={onOpenWorkOrdersHub}
+            onOpenQuestionnairesHub={onOpenQuestionnairesHub}
             onOpenCustomerShare={onOpenCustomerShare}
             onOpenRemoteSigning={onOpenRemoteSigning}
             onRevertSigning={onRevertSigning}

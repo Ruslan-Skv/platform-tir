@@ -1,0 +1,49 @@
+/* Фон иконки «Анкеты» в списках: салатовый — заполнены обе анкеты (опросник
+   и оценки), жёлтый — заполнена только одна из них.
+   Тройной класс перебивает фон .button из AdminTableIconButton при любом
+   порядке стилей в бандле (как у .workOrderDistributedFull/Partial).
+   Фон и рамка полупрозрачные (50%), чтобы салатовый/жёлтый не выглядели
+   слишком ярко; при наведении прозрачность лишь немного усиливается (70%). */
+.questionnairesFilledFull.questionnairesFilledFull.questionnairesFilledFull {
+  background: color-mix(in srgb, #84cc16 50%, transparent);
+  border-color: color-mix(in srgb, #65a30d 50%, transparent);
+  color: #3f6212;
+}
+
+.questionnairesFilledFull.questionnairesFilledFull.questionnairesFilledFull:hover:not(:disabled) {
+  background: color-mix(in srgb, #84cc16 70%, transparent);
+  border-color: color-mix(in srgb, #65a30d 70%, transparent);
+  color: #3f6212;
+}
+
+.questionnairesFilledPartial.questionnairesFilledPartial.questionnairesFilledPartial {
+  background: color-mix(in srgb, var(--admin-warning, #f59e0b) 50%, transparent);
+  border-color: color-mix(in srgb, var(--admin-warning-mustard, #ca8a04) 50%, transparent);
+  color: #3a2b04;
+}
+
+.questionnairesFilledPartial.questionnairesFilledPartial.questionnairesFilledPartial:hover:not(
+    :disabled
+  ) {
+  background: color-mix(in srgb, var(--admin-warning, #f59e0b) 70%, transparent);
+  border-color: color-mix(in srgb, var(--admin-warning-mustard, #ca8a04) 70%, transparent);
+  color: #3a2b04;
+}
+
+/* Тёмная тема: полупрозрачный цвет смешивается с тёмной поверхностью строки,
+   поэтому иконка делается светлой, чтобы не теряться на фоне. */
+:where(html[data-theme='dark'], [data-app-theme='dark'])
+  .questionnairesFilledFull.questionnairesFilledFull.questionnairesFilledFull,
+:where(html[data-theme='dark'], [data-app-theme='dark'])
+  .questionnairesFilledFull.questionnairesFilledFull.questionnairesFilledFull:hover:not(:disabled) {
+  color: #fff;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark'])
+  .questionnairesFilledPartial.questionnairesFilledPartial.questionnairesFilledPartial,
+:where(html[data-theme='dark'], [data-app-theme='dark'])
+  .questionnairesFilledPartial.questionnairesFilledPartial.questionnairesFilledPartial:hover:not(
+    :disabled
+  ) {
+  color: #fde68a;
+}

@@ -1427,10 +1427,16 @@ a.primaryBtn.estimatesCompactPrimaryLink {
   color: var(--admin-icon-action-disabled);
 }
 
-/* Список договоров: копировать / удалить / фото актов (слот фото всегда) */
+/* Список договоров: действия с договором — ровно 10 слотов (5 колонок × 2 ряда):
+   счета, hub, заказ-наряды, анкеты, отправка / ЭП, копия, корзина,
+   отмена подписания (или заглушка), фото актов (всегда видна: без актов —
+   неокрашенная и неактивная; цвет — act-photos-attached.module.css).
+   Редкие действия (напр., выгрузка JSON-диагностики супер-админом) живут
+   в модалке «Оплаты и Управление договором», а не в строке. */
 .contractsListActionsGrid.estimatesCardActions {
   display: grid;
   grid-template-columns: repeat(5, 24px);
+  grid-template-rows: repeat(2, 24px);
   column-gap: 2px;
   row-gap: 0;
   justify-content: end;

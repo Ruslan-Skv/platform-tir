@@ -1,5 +1,8 @@
 'use client';
 
+import { useState } from 'react';
+
+import { useAuth } from '@/features/auth';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { Modal } from '@/shared/ui/Modal';
 import crmFormStyles from '@/views/admin/CRM/Customers/modals/AddCrmCustomerModal.module.css';
@@ -16,9 +19,12 @@ import hubStyles from './PackageHubModal.module.css';
 import { PackageHubPaymentProofsModal } from './PackageHubPaymentProofsModal';
 import { PackageHubRefusalModal } from './PackageHubRefusalModal';
 import { PackageHubWorkStartModal } from './PackageHubWorkStartModal';
+import { exportPackageDiagnosticJson } from './packageHubDiagnosticExport';
 import {
   HUB_BTN,
   HUB_BTN_DANGER,
+  HUB_BTN_ICON,
+  HUB_BTN_SECONDARY,
   HUB_CARD,
   HUB_FORM_GRID,
   HUB_ROOT,
@@ -48,6 +54,21 @@ export function PackageHubModalView({
   contractCloseFileInputRef,
   contractCloseFilePreview,
 }: PackageHubModalModel) {
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const [diagnosticExporting, setDiagnosticExporting] = useState(false);
+
+  const handleDiagnosticExport = async () => {
+    setDiagnosticExporting(true);
+    try {
+      await exportPackageDiagnosticJson(packageId, hub.form.contract.number || 'договор');
+    } catch (e) {
+      hub.setError(e instanceof Error ? e.message : 'Не удалось выгрузить договор');
+    } finally {
+      setDiagnosticExporting(false);
+    }
+  };
+
   return (
     <>
       <Modal
@@ -79,8 +100,40 @@ export function PackageHubModalView({
                   <div className={HUB_SECTION}>
                     <div className={HUB_SECTION_HEAD}>
                       <h3 className={HUB_SECTION_TITLE}>Этапы и статусы договора</h3>
-                      {!hub.loading && !hub.pipeline.isRefused ? (
-                        <div className={PACKAGE_TAB_HEAD_ROW_ACTIONS}>
+                      <div className={PACKAGE_TAB_HEAD_ROW_ACTIONS}>
+                        {isSuperAdmin ? (
+                          <button
+                            type="button"
+                            className={`${HUB_BTN} ${HUB_BTN_SECONDARY} ${HUB_BTN_ICON}`}
+                            disabled={diagnosticExporting || hub.loading}
+                            aria-busy={diagnosticExporting}
+                            aria-label={
+                              diagnosticExporting
+                                ? 'Выгрузка диагностики договора…'
+                                : 'Выгрузить диагностику договора в JSON'
+                            }
+                            title="Выгрузить договор в JSON: formData, оплаты, монтажи и расчёт статусов (реестр, план-график ОДПЖ) — только для супер-админа"
+                            onClick={() => void handleDiagnosticExport()}
+                          >
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              width={14}
+                              height={14}
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth={2}
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden
+                            >
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                              <polyline points="7 10 12 15 17 10" />
+                              <line x1="12" y1="15" x2="12" y2="3" />
+                            </svg>
+                          </button>
+                        ) : null}
+                        {!hub.loading && !hub.pipeline.isRefused ? (
                           <button
                             type="button"
                             className={`${HUB_BTN} ${HUB_BTN_DANGER}`}
@@ -100,8 +153,8 @@ export function PackageHubModalView({
                           >
                             Отказ по проекту
                           </button>
-                        </div>
-                      ) : null}
+                        ) : null}
+                      </div>
                     </div>
                     <p className={HUB_SECTION_HINT}>
                       {isProductDirectionPackageKind(hub.packageKind) ? (

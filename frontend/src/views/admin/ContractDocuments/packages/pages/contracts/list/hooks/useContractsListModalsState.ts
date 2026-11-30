@@ -25,6 +25,7 @@ export function useContractsListModalsState() {
   const [packageHubPackageId, setPackageHubPackageId] = useState<string | null>(null);
   const [invoicesHubPackageId, setInvoicesHubPackageId] = useState<string | null>(null);
   const [workOrdersHubPackageId, setWorkOrdersHubPackageId] = useState<string | null>(null);
+  const [questionnairesHubPackageId, setQuestionnairesHubPackageId] = useState<string | null>(null);
   const [customerSharePackageId, setCustomerSharePackageId] = useState<string | null>(null);
   const [remoteSigningPackageId, setRemoteSigningPackageId] = useState<string | null>(null);
   const [actPhotosModal, setActPhotosModal] = useState<{
@@ -66,6 +67,8 @@ export function useContractsListModalsState() {
     setInvoicesHubPackageId,
     workOrdersHubPackageId,
     setWorkOrdersHubPackageId,
+    questionnairesHubPackageId,
+    setQuestionnairesHubPackageId,
     customerSharePackageId,
     setCustomerSharePackageId,
     remoteSigningPackageId,

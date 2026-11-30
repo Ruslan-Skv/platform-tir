@@ -131,6 +131,7 @@ export function ContractsListPageView({
         onOpenHub={modals.setPackageHubPackageId}
         onOpenInvoicesHub={modals.setInvoicesHubPackageId}
         onOpenWorkOrdersHub={modals.setWorkOrdersHubPackageId}
+        onOpenQuestionnairesHub={modals.setQuestionnairesHubPackageId}
         onOpenCustomerShare={modals.setCustomerSharePackageId}
         onOpenRemoteSigning={modals.setRemoteSigningPackageId}
         onOpenActPhotos={modals.setActPhotosModal}
@@ -170,6 +171,9 @@ export function ContractsListPageView({
         workOrdersHubPackageId={modals.workOrdersHubPackageId}
         onCloseWorkOrdersHub={() => modals.setWorkOrdersHubPackageId(null)}
         onWorkOrdersHubUpdated={() => void load.load()}
+        questionnairesHubPackageId={modals.questionnairesHubPackageId}
+        onCloseQuestionnairesHub={() => modals.setQuestionnairesHubPackageId(null)}
+        onQuestionnairesHubUpdated={() => void load.load()}
         customerSharePackageId={modals.customerSharePackageId}
         onCloseCustomerShare={() => modals.setCustomerSharePackageId(null)}
         remoteSigningPackageId={modals.remoteSigningPackageId}
