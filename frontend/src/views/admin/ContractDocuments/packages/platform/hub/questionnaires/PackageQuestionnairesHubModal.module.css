@@ -1,0 +1,28 @@
+/* Co-located: модалка «Анкеты договора».
+
+   Шапка (вкладки + «Сохранить»/«Печать») закреплена — скролл переносится
+   с общего контента модалки в .panelsScroll (как уже сделано на мобиле,
+   но и на десктопе). Двойные классы перебирают общие правила Modal .content
+   и workOrders .modalBody/.panelsScroll независимо от порядка стилей. */
+
+.modalContent.modalContent {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modalBody.modalBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.panelsScroll.panelsScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+}

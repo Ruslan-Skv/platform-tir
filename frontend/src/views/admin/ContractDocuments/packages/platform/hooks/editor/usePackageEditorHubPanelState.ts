@@ -10,6 +10,8 @@ export type UsePackageEditorHubPanelStateOptions = {
   invoicesHubListSurfaceOpen?: boolean;
   questionnairesHubListSurface?: boolean;
   questionnairesHubListSurfaceOpen?: boolean;
+  /** Вкладка «Анкет» при вызове из списка (напоминание из таймлайна хаба). */
+  questionnairesHubListSurfaceTab?: PackageQuestionnaireHubTabId;
 };
 
 export function usePackageEditorHubPanelState({
@@ -19,6 +21,7 @@ export function usePackageEditorHubPanelState({
   invoicesHubListSurfaceOpen = false,
   questionnairesHubListSurface = false,
   questionnairesHubListSurfaceOpen = false,
+  questionnairesHubListSurfaceTab,
 }: UsePackageEditorHubPanelStateOptions = {}) {
   const [packageHubOpen, setPackageHubOpen] = useState(false);
   const [invoicesHubOpen, setInvoicesHubOpen] = useState(
@@ -34,7 +37,7 @@ export function usePackageEditorHubPanelState({
     questionnairesHubListSurface ? questionnairesHubListSurfaceOpen : false
   );
   const [questionnairesHubPanelTab, setQuestionnairesHubPanelTab] =
-    useState<PackageQuestionnaireHubTabId>('questionnaire1');
+    useState<PackageQuestionnaireHubTabId>(questionnairesHubListSurfaceTab ?? 'questionnaire1');
   const [customerShareOpen, setCustomerShareOpen] = useState(false);
   const [remoteSigningOpen, setRemoteSigningOpen] = useState(false);
 
@@ -52,6 +55,11 @@ export function usePackageEditorHubPanelState({
     if (!questionnairesHubListSurface) return;
     setQuestionnairesHubOpen(questionnairesHubListSurfaceOpen);
   }, [questionnairesHubListSurface, questionnairesHubListSurfaceOpen]);
+
+  useEffect(() => {
+    if (!questionnairesHubListSurface || !questionnairesHubListSurfaceTab) return;
+    setQuestionnairesHubPanelTab(questionnairesHubListSurfaceTab);
+  }, [questionnairesHubListSurface, questionnairesHubListSurfaceTab]);
 
   return {
     packageHubOpen,

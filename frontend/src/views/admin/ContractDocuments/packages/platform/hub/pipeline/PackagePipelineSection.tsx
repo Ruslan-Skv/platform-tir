@@ -1,6 +1,7 @@
 'use client';
 
 import type { PackageHubState } from '../hubModal/usePackageHub';
+import type { PackageQuestionnaireHubTabId } from '../questionnaires/packageQuestionnaireHubTabs';
 import { PackagePipelineTimeline } from './PackagePipelineTimeline';
 
 type PackagePipelineSectionProps = {
@@ -9,6 +10,8 @@ type PackagePipelineSectionProps = {
   blockPipelineReason?: string;
   onOpenPaymentsJournal?: () => void;
   onScrollToConductPayment?: () => void;
+  /** Открыть «Анкеты договора» на вкладке — для напоминаний об анкетах в таймлайне. */
+  onOpenQuestionnairesHub?: (tab: PackageQuestionnaireHubTabId) => void;
 };
 
 export function PackagePipelineSection({
@@ -17,6 +20,7 @@ export function PackagePipelineSection({
   blockPipelineReason,
   onOpenPaymentsJournal,
   onScrollToConductPayment,
+  onOpenQuestionnairesHub,
 }: PackagePipelineSectionProps) {
   return (
     <PackagePipelineTimeline
@@ -26,6 +30,7 @@ export function PackagePipelineSection({
       blockPipelineReason={blockPipelineReason}
       onOpenPaymentsJournal={onOpenPaymentsJournal}
       onScrollToConductPayment={onScrollToConductPayment}
+      onOpenQuestionnairesHub={onOpenQuestionnairesHub}
     />
   );
 }

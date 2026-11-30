@@ -406,6 +406,58 @@
   margin: var(--admin-space-sm) 0 0;
 }
 
+/* ——— Напоминания об анкетах в таймлайне (опросник после подписания, оценки после закрытия) ——— */
+
+/* Не заполнена: янтарный маркер с мягким свечением — как «текущий» этап, но предупреждение. */
+.pipelineQuestionnairePending .pipelineStepMarker {
+  background: var(--admin-warning, #f59e0b);
+  box-shadow: 0 0 0 3px rgb(245 158 11 / 20%);
+}
+
+.pipelineQuestionnaireFilled .pipelineStepMarker {
+  background: var(--admin-success);
+}
+
+/* Карточка анкеты на рельсе таймлайна: приглушённый блок, рамка — по состоянию. */
+.pipelineQuestionnaireCard {
+  background: var(--admin-surface-muted);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--admin-space-xs);
+  padding: var(--admin-space-sm) var(--admin-space-md);
+}
+
+.pipelineQuestionnaireCardPending {
+  border-color: rgb(245 158 11 / 55%);
+  box-shadow: 0 0 0 1px rgb(245 158 11 / 15%);
+}
+
+.pipelineQuestionnaireCardFilled {
+  border-color: rgb(22 163 74 / 35%);
+}
+
+.pipelineQuestionnaireBadge {
+  border-radius: var(--admin-radius-pill);
+  font-size: var(--admin-font-size-2xs);
+  font-weight: 600;
+  line-height: var(--admin-line-height-sm);
+  padding: 2px var(--admin-space-sm);
+  white-space: nowrap;
+}
+
+.pipelineQuestionnaireBadgePending {
+  background: var(--admin-warning-bg);
+  color: var(--admin-warning-text);
+}
+
+.pipelineQuestionnaireBadgeFilled {
+  background: var(--admin-success-bg);
+  color: var(--admin-success-text-strong);
+}
+
 .pipelineJournalBtn {
   align-items: center;
   display: inline-flex;

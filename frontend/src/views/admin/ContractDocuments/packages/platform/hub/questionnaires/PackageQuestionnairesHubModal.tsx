@@ -19,6 +19,7 @@ import { printPackageQuestionnaireHubTab } from '../../questionnaires/packageQue
 import { buildPostWorkQuestionnaire2PrintHtml } from '../../questionnaires/postWorkQuestionnaire2Print';
 import hubStyles from '../workOrders/PackageWorkOrdersHubModal.module.css';
 import { WO_SUB_TAB_BAR } from '../workOrders/packageWorkOrdersHubPanelStyles';
+import modalStyles from './PackageQuestionnairesHubModal.module.css';
 import { PackageQuestionnairesHubPanels } from './PackageQuestionnairesHubPanels';
 import {
   PACKAGE_QUESTIONNAIRE_HUB_TAB_IDS,
@@ -42,6 +43,12 @@ export type PackageQuestionnairesHubModalProps = {
   onToggleManagerQuestionnaire1WhyChosen: (id: string) => void;
   onToggleManagerQuestionnaire1Need: (id: string) => void;
   onPatchPostWorkQuestionnaire2: (patch: Partial<PackagePostWorkQuestionnaire2Block>) => void;
+  /** Есть несохранённые изменения — кнопка «Сохранить» активна. */
+  unsavedChanges?: boolean;
+  /** Идёт сохранение по кнопке «Сохранить». */
+  saving?: boolean;
+  /** Немедленно сохранить изменения, не дожидаясь отложенного автосохранения. */
+  onSave?: () => void;
 };
 
 export function PackageQuestionnairesHubModal({
@@ -59,6 +66,9 @@ export function PackageQuestionnairesHubModal({
   onToggleManagerQuestionnaire1WhyChosen,
   onToggleManagerQuestionnaire1Need,
   onPatchPostWorkQuestionnaire2,
+  unsavedChanges = false,
+  saving = false,
+  onSave,
 }: PackageQuestionnairesHubModalProps) {
   const previewHtml = useMemo(() => {
     return panelTab === 'questionnaire1'
@@ -98,9 +108,12 @@ export function PackageQuestionnairesHubModal({
       compactOnMobile
       alignTop
       className={hubStyles.modalPanel}
-      contentClassName={hubStyles.modalContent}
+      contentClassName={`${hubStyles.modalContent} ${modalStyles.modalContent}`}
     >
-      <div className={hubStyles.modalBody} data-repair-questionnaires-hub-modal>
+      <div
+        className={`${hubStyles.modalBody} ${modalStyles.modalBody}`}
+        data-repair-questionnaires-hub-modal
+      >
         <div className={hubStyles.hubToolbar}>
           <div className={`${WO_SUB_TAB_BAR} ${hubStyles.hubTabBar}`} role="tablist">
             {PACKAGE_QUESTIONNAIRE_HUB_TAB_IDS.map((id) => (
@@ -120,6 +133,24 @@ export function PackageQuestionnairesHubModal({
             ))}
           </div>
           <div className={hubStyles.hubToolbarActions}>
+            {onSave ? (
+              <button
+                data-admin-mutation
+                type="button"
+                className={`${cdChrome.packageTabBtn} ${cdChrome.packageTabBtnPrimary}`}
+                disabled={!unsavedChanges || saving}
+                title={
+                  saving
+                    ? 'Сохранение…'
+                    : unsavedChanges
+                      ? 'Сохранить изменения, не дожидаясь автосохранения'
+                      : 'Нет несохранённых изменений'
+                }
+                onClick={onSave}
+              >
+                {saving ? 'Сохранение…' : 'Сохранить'}
+              </button>
+            ) : null}
             <button
               type="button"
               className={hubStyles.headerIconBtn}
@@ -131,7 +162,7 @@ export function PackageQuestionnairesHubModal({
             </button>
           </div>
         </div>
-        <div className={hubStyles.panelsScroll}>
+        <div className={`${hubStyles.panelsScroll} ${modalStyles.panelsScroll}`}>
           <PackageQuestionnairesHubPanels
             panelTab={panelTab}
             form={form}

@@ -7,6 +7,7 @@ import { PackageDocumentEditorInvoicesListSurface } from '../platform/editor/chr
 import { PackageDocumentEditorQuestionnairesListSurface } from '../platform/editor/chrome/PackageDocumentEditorQuestionnairesListSurface';
 import { usePackageDocumentEditorController } from '../platform/hooks/editor/usePackageDocumentEditorController';
 import { PackageDocumentEditorMainView } from '../platform/hub/hubModal/PackageDocumentEditorMainView';
+import type { PackageQuestionnaireHubTabId } from '../platform/hub/questionnaires/packageQuestionnaireHubTabs';
 
 export interface PackageDocumentEditorPageProps {
   packageId: string;
@@ -25,6 +26,8 @@ export interface PackageDocumentEditorPageProps {
   questionnairesHubListSurfaceOpen?: boolean;
   onQuestionnairesHubListClose?: () => void;
   onQuestionnairesHubListUpdated?: () => void;
+  /** Вкладка «Анкет» при вызове из списка (напоминание из таймлайна хаба). */
+  questionnairesHubListSurfaceTab?: PackageQuestionnaireHubTabId;
 }
 
 export function PackageDocumentEditorPage(props: PackageDocumentEditorPageProps) {

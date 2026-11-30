@@ -1,5 +1,7 @@
 'use client';
 
+import { useRef } from 'react';
+
 import type { ContractDocumentPackageKind } from '@/shared/api/admin-contract-document-packages';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { Modal } from '@/shared/ui/Modal';
@@ -11,6 +13,7 @@ import { packageKindUiLabel, packageKindsWithCreateEnabled } from '../../../conf
 import { PackageHubModal } from '../../../platform/hub/hubModal/PackageHubModal';
 import { PackageInvoicesHubListModal } from '../../../platform/hub/invoices/PackageInvoicesHubListModal';
 import { PackageQuestionnairesHubListModal } from '../../../platform/hub/questionnaires/PackageQuestionnairesHubListModal';
+import type { PackageQuestionnaireHubTabId } from '../../../platform/hub/questionnaires/packageQuestionnaireHubTabs';
 import { PackageWorkOrdersHubListModal } from '../../../platform/hub/workOrders/PackageWorkOrdersHubListModal';
 import { PackageCustomerDocumentsShareModal } from '../../../platform/share/PackageCustomerDocumentsShareModal';
 import { PackageRemoteSigningModal } from '../../../platform/share/PackageRemoteSigningModal';
@@ -50,6 +53,15 @@ type ContractsListModalsProps = {
   questionnairesHubPackageId: string | null;
   onCloseQuestionnairesHub: () => void;
   onQuestionnairesHubUpdated: () => void;
+  /**
+   * Открыть «Анкеты договора» пакета на вкладке — напоминания об анкетах
+   * в таймлайне хаба (хаб при этом закрывается).
+   */
+  onOpenQuestionnairesHub: (packageId: string, tab: PackageQuestionnaireHubTabId) => void;
+  /** Вкладка «Анкет» для следующего открытия из списка. */
+  questionnairesHubPreferredTab: PackageQuestionnaireHubTabId;
+  /** Вернуться в хаб «Оплаты и Управление договором» (анкеты открыты из его таймлайна). */
+  onReturnToPackageHub: (packageId: string) => void;
   customerSharePackageId: string | null;
   onCloseCustomerShare: () => void;
   remoteSigningPackageId: string | null;
@@ -88,6 +100,9 @@ export function ContractsListModals({
   questionnairesHubPackageId,
   onCloseQuestionnairesHub,
   onQuestionnairesHubUpdated,
+  onOpenQuestionnairesHub,
+  questionnairesHubPreferredTab,
+  onReturnToPackageHub,
   customerSharePackageId,
   onCloseCustomerShare,
   remoteSigningPackageId,
@@ -98,6 +113,18 @@ export function ContractsListModals({
   const invoicesHub = useListModalPresence(invoicesHubPackageId);
   const workOrdersHub = useListModalPresence(workOrdersHubPackageId);
   const questionnairesHub = useListModalPresence(questionnairesHubPackageId);
+  /**
+   * Пакет, из хаба которого открыты анкеты: при закрытии анкет вернуться
+   * в хаб «Оплаты и Управление договором».
+   */
+  const questionnairesFromPackageHubRef = useRef<string | null>(null);
+
+  const handleCloseQuestionnairesHub = () => {
+    const returnToPackageHubId = questionnairesFromPackageHubRef.current;
+    questionnairesFromPackageHubRef.current = null;
+    onCloseQuestionnairesHub();
+    if (returnToPackageHubId) onReturnToPackageHub(returnToPackageHubId);
+  };
 
   return (
     <>
@@ -240,6 +267,16 @@ export function ContractsListModals({
           isOpen={packageHub.open}
           onClose={onClosePackageHub}
           onUpdated={onPackageHubUpdated}
+          onOpenQuestionnairesHub={(tab) => {
+            // Хаб закрывается, «Анкеты договора» открываются на нужной вкладке;
+            // при закрытии анкет вернёмся в этот же хаб.
+            const id = packageHub.mountedId;
+            onClosePackageHub();
+            if (id) {
+              questionnairesFromPackageHubRef.current = id;
+              onOpenQuestionnairesHub(id, tab);
+            }
+          }}
         />
       ) : null}
 
@@ -265,8 +302,9 @@ export function ContractsListModals({
         <PackageQuestionnairesHubListModal
           packageId={questionnairesHub.mountedId}
           isOpen={questionnairesHub.open}
-          onClose={onCloseQuestionnairesHub}
+          onClose={handleCloseQuestionnairesHub}
           onUpdated={onQuestionnairesHubUpdated}
+          preferredTab={questionnairesHubPreferredTab}
         />
       ) : null}
 

@@ -21,6 +21,12 @@ export type PackageDocumentEditorQuestionnairesListSurfaceProps = {
   linkedCrmCustomerId: string | null;
   headerContractNumberLabel: string;
   headerContractConcludedDateLabel: string | null;
+  /** Есть несохранённые изменения анкет — кнопка «Сохранить» активна. */
+  unsavedChanges: boolean;
+  /** Идёт сохранение по кнопке «Сохранить» анкет. */
+  saving: boolean;
+  /** Немедленно сохранить анкеты, не дожидаясь автосохранения. */
+  onSaveQuestionnaires: () => void;
   onPatchManagerQuestionnaire1: (patch: Partial<PackageManagerQuestionnaire1Block>) => void;
   onToggleManagerQuestionnaire1Traffic: (id: string) => void;
   onToggleManagerQuestionnaire1WhyChosen: (id: string) => void;
@@ -40,6 +46,9 @@ export function PackageDocumentEditorQuestionnairesListSurface({
   linkedCrmCustomerId,
   headerContractNumberLabel,
   headerContractConcludedDateLabel,
+  unsavedChanges,
+  saving,
+  onSaveQuestionnaires,
   onPatchManagerQuestionnaire1,
   onToggleManagerQuestionnaire1Traffic,
   onToggleManagerQuestionnaire1WhyChosen,
@@ -57,6 +66,9 @@ export function PackageDocumentEditorQuestionnairesListSurface({
       headerContractNumberLabel={headerContractNumberLabel}
       headerContractDateLabel={headerContractConcludedDateLabel ?? undefined}
       linkedCrmCustomerId={linkedCrmCustomerId}
+      unsavedChanges={unsavedChanges}
+      saving={saving}
+      onSave={onSaveQuestionnaires}
       onPatchManagerQuestionnaire1={onPatchManagerQuestionnaire1}
       onToggleManagerQuestionnaire1Traffic={onToggleManagerQuestionnaire1Traffic}
       onToggleManagerQuestionnaire1WhyChosen={onToggleManagerQuestionnaire1WhyChosen}

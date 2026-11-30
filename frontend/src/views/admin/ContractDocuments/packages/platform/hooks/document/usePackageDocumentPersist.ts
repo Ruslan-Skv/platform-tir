@@ -34,6 +34,12 @@ export type UsePackageDocumentPersistOptions = {
   refreshPackageVersionsRef: React.MutableRefObject<
     (opts?: { skipSpinner?: boolean }) => Promise<void>
   >;
+  /**
+   * Вызывается после каждого успешного сохранения формы пакета (автосохранение
+   * полей, сброс дебаунса, кнопка «Сохранить» анкет) — например, чтобы сбросить
+   * признак несохранённых анкет и синхронизировать опросник с карточкой клиента.
+   */
+  onPersisted?: () => void;
 };
 
 function resolveResponsibleManagerIdForPersist(
@@ -60,6 +66,7 @@ export function usePackageDocumentPersist({
   setWorkspacePackages,
   isVersionsHistoryOpenRef,
   refreshPackageVersionsRef,
+  onPersisted,
 }: UsePackageDocumentPersistOptions) {
   const persistDebounceRef = useRef<number | null>(null);
   const journalSchedulerRef = useRef<PackageJournalScheduler | null>(null);
@@ -133,6 +140,7 @@ export function usePackageDocumentPersist({
       setWorkspacePackages((prev) =>
         prev.map((p) => (p.id === packageId ? { ...p, formData } : p))
       );
+      onPersisted?.();
     },
     [
       packageId,
@@ -145,6 +153,7 @@ export function usePackageDocumentPersist({
       setDirty,
       setForm,
       setWorkspacePackages,
+      onPersisted,
     ]
   );
 
@@ -171,6 +180,7 @@ export function usePackageDocumentPersist({
     journalSchedulerRef.current?.schedule();
     setDirty(false);
     setWorkspacePackages((prev) => prev.map((p) => (p.id === packageId ? { ...p, formData } : p)));
+    onPersisted?.();
   }, [
     loading,
     packageId,
@@ -182,6 +192,7 @@ export function usePackageDocumentPersist({
     responsibleManagerIdRef,
     setDirty,
     setWorkspacePackages,
+    onPersisted,
   ]);
 
   const schedulePersistDebounced = useCallback(() => {

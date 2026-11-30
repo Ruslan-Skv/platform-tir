@@ -42,6 +42,14 @@ export type PackageDocumentEditorModalsProps = {
   questionnairesHubPanelTab: PackageQuestionnaireHubTabId;
   onQuestionnairesHubPanelTabChange: (tab: PackageQuestionnaireHubTabId) => void;
   onCloseQuestionnairesHub: () => void;
+  /** Открыть «Анкеты договора» на вкладке — напоминания об анкетах в таймлайне хаба. */
+  onOpenQuestionnairesHub: (tab: PackageQuestionnaireHubTabId) => void;
+  /** Есть несохранённые изменения анкет — кнопка «Сохранить» активна. */
+  questionnairesUnsavedChanges: boolean;
+  /** Идёт сохранение по кнопке «Сохранить» анкет. */
+  questionnairesSaving: boolean;
+  /** Немедленно сохранить анкеты, не дожидаясь автосохранения. */
+  onSaveQuestionnaires: () => void;
   packageHubOpen: boolean;
   onClosePackageHub: () => void;
   onPackageHubUpdated: () => void;
@@ -88,6 +96,10 @@ export function PackageDocumentEditorModals({
   questionnairesHubPanelTab,
   onQuestionnairesHubPanelTabChange,
   onCloseQuestionnairesHub,
+  onOpenQuestionnairesHub,
+  questionnairesUnsavedChanges,
+  questionnairesSaving,
+  onSaveQuestionnaires,
   packageHubOpen,
   onClosePackageHub,
   onPackageHubUpdated,
@@ -138,6 +150,9 @@ export function PackageDocumentEditorModals({
         headerContractNumberLabel={headerContractNumberLabel}
         headerContractDateLabel={headerContractConcludedDateLabel ?? undefined}
         linkedCrmCustomerId={linkedCrmCustomerId}
+        unsavedChanges={questionnairesUnsavedChanges}
+        saving={questionnairesSaving}
+        onSave={onSaveQuestionnaires}
         onPatchManagerQuestionnaire1={onPatchManagerQuestionnaire1}
         onToggleManagerQuestionnaire1Traffic={onToggleManagerQuestionnaire1Traffic}
         onToggleManagerQuestionnaire1WhyChosen={onToggleManagerQuestionnaire1WhyChosen}
@@ -162,6 +177,7 @@ export function PackageDocumentEditorModals({
         headerConcludedDateLabel={headerContractConcludedDateLabel}
         getLiveForm={getLiveFormForHub}
         getLivePersistOptions={getLivePersistOptionsForHub}
+        onOpenQuestionnairesHub={onOpenQuestionnairesHub}
         blockPipelineActions={activeTab === 'data' && dirty}
         blockPipelineReason={
           activeTab === 'data' && dirty

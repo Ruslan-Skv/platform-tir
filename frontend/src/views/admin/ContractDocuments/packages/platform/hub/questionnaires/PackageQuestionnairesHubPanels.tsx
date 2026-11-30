@@ -11,7 +11,13 @@ import type {
 } from '../../form/packageForm';
 import { PackageManagerQuestionnaire1Tab } from './PackageManagerQuestionnaire1Tab';
 import { PackagePostWorkQuestionnaire2Tab } from './PackagePostWorkQuestionnaire2Tab';
-import { Q_A4_WRAP, Q_CARD, Q_FORM_GRID, Q_ROOT } from './managerQuestionnairePanelStyles';
+import {
+  Q_A4_SHEET,
+  Q_A4_WRAP,
+  Q_CARD,
+  Q_FORM_GRID,
+  Q_ROOT,
+} from './managerQuestionnairePanelStyles';
 import type { PackageQuestionnaireHubTabId } from './packageQuestionnaireHubTabs';
 
 export type PackageQuestionnairesHubPanelsProps = {
@@ -61,7 +67,7 @@ export function PackageQuestionnairesHubPanels({
             />
           )}
           <div className={Q_A4_WRAP}>
-            <article className={cdDocPreview.estimateA4Sheet}>
+            <article className={`${cdDocPreview.estimateA4Sheet} ${Q_A4_SHEET}`}>
               <div
                 className={`${cdDocPreview.contractA4Preview} ${cdProduct.contractA4Preview}`}
                 dangerouslySetInnerHTML={{ __html: previewHtml }}

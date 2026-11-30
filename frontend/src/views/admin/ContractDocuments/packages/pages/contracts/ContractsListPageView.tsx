@@ -174,6 +174,12 @@ export function ContractsListPageView({
         questionnairesHubPackageId={modals.questionnairesHubPackageId}
         onCloseQuestionnairesHub={() => modals.setQuestionnairesHubPackageId(null)}
         onQuestionnairesHubUpdated={() => void load.load()}
+        onOpenQuestionnairesHub={(id, tab) => {
+          modals.setQuestionnairesHubPreferredTab(tab);
+          modals.setQuestionnairesHubPackageId(id);
+        }}
+        questionnairesHubPreferredTab={modals.questionnairesHubPreferredTab}
+        onReturnToPackageHub={(id) => modals.setPackageHubPackageId(id)}
         customerSharePackageId={modals.customerSharePackageId}
         onCloseCustomerShare={() => modals.setCustomerSharePackageId(null)}
         remoteSigningPackageId={modals.remoteSigningPackageId}

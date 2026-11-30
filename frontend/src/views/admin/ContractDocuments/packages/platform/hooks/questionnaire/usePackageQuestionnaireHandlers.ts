@@ -11,28 +11,32 @@ import type {
 export type UsePackageQuestionnaireHandlersOptions = {
   setForm: React.Dispatch<React.SetStateAction<PackageFormData>>;
   formRef: React.MutableRefObject<PackageFormData>;
-  touchPackageData: () => void;
-  scheduleManagerQuestionnaire1CrmSync: (block: PackageManagerQuestionnaire1Block) => void;
+  /**
+   * Правки анкет не автосохраняются: только помечают несохранённость
+   * (кнопка «Сохранить»), без планирования дебаунс-сохранения формы.
+   */
+  touchQuestionnaires: () => void;
+  captureManagerQuestionnaire1ForCrmSync: (block: PackageManagerQuestionnaire1Block) => void;
 };
 
 export function usePackageQuestionnaireHandlers({
   setForm,
   formRef,
-  touchPackageData,
-  scheduleManagerQuestionnaire1CrmSync,
+  touchQuestionnaires,
+  captureManagerQuestionnaire1ForCrmSync,
 }: UsePackageQuestionnaireHandlersOptions) {
   const patchManagerQuestionnaire1 = useCallback(
     (patch: Partial<PackageManagerQuestionnaire1Block>) => {
       setForm((p) => {
         const nextBlock = { ...p.managerQuestionnaire1, ...patch };
-        scheduleManagerQuestionnaire1CrmSync(nextBlock);
+        captureManagerQuestionnaire1ForCrmSync(nextBlock);
         const next = { ...p, managerQuestionnaire1: nextBlock };
         formRef.current = next;
         return next;
       });
-      touchPackageData();
+      touchQuestionnaires();
     },
-    [scheduleManagerQuestionnaire1CrmSync, formRef, setForm, touchPackageData]
+    [captureManagerQuestionnaire1ForCrmSync, formRef, setForm, touchQuestionnaires]
   );
 
   const patchPostWorkQuestionnaire2 = useCallback(
@@ -48,9 +52,9 @@ export function usePackageQuestionnaireHandlers({
         };
         return { ...p, postWorkQuestionnaire2: next };
       });
-      touchPackageData();
+      touchQuestionnaires();
     },
-    [setForm, touchPackageData]
+    [setForm, touchQuestionnaires]
   );
 
   const toggleManagerQuestionnaire1Need = useCallback(
@@ -61,14 +65,14 @@ export function usePackageQuestionnaireHandlers({
         if (idx >= 0) ids.splice(idx, 1);
         else ids.push(id);
         const nextBlock = { ...p.managerQuestionnaire1, clientNeedsCheckedIds: ids };
-        scheduleManagerQuestionnaire1CrmSync(nextBlock);
+        captureManagerQuestionnaire1ForCrmSync(nextBlock);
         const next = { ...p, managerQuestionnaire1: nextBlock };
         formRef.current = next;
         return next;
       });
-      touchPackageData();
+      touchQuestionnaires();
     },
-    [scheduleManagerQuestionnaire1CrmSync, formRef, setForm, touchPackageData]
+    [captureManagerQuestionnaire1ForCrmSync, formRef, setForm, touchQuestionnaires]
   );
 
   const toggleManagerQuestionnaire1Traffic = useCallback(
@@ -79,14 +83,14 @@ export function usePackageQuestionnaireHandlers({
         if (idx >= 0) ids.splice(idx, 1);
         else ids.push(id);
         const nextBlock = { ...p.managerQuestionnaire1, trafficSourceCheckedIds: ids };
-        scheduleManagerQuestionnaire1CrmSync(nextBlock);
+        captureManagerQuestionnaire1ForCrmSync(nextBlock);
         const next = { ...p, managerQuestionnaire1: nextBlock };
         formRef.current = next;
         return next;
       });
-      touchPackageData();
+      touchQuestionnaires();
     },
-    [scheduleManagerQuestionnaire1CrmSync, formRef, setForm, touchPackageData]
+    [captureManagerQuestionnaire1ForCrmSync, formRef, setForm, touchQuestionnaires]
   );
 
   const toggleManagerQuestionnaire1WhyChosen = useCallback(
@@ -97,14 +101,14 @@ export function usePackageQuestionnaireHandlers({
         if (idx >= 0) ids.splice(idx, 1);
         else ids.push(id);
         const nextBlock = { ...p.managerQuestionnaire1, whyChosenCheckedIds: ids };
-        scheduleManagerQuestionnaire1CrmSync(nextBlock);
+        captureManagerQuestionnaire1ForCrmSync(nextBlock);
         const next = { ...p, managerQuestionnaire1: nextBlock };
         formRef.current = next;
         return next;
       });
-      touchPackageData();
+      touchQuestionnaires();
     },
-    [scheduleManagerQuestionnaire1CrmSync, formRef, setForm, touchPackageData]
+    [captureManagerQuestionnaire1ForCrmSync, formRef, setForm, touchQuestionnaires]
   );
 
   return {

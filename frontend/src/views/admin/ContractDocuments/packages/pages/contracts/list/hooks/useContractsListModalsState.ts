@@ -5,6 +5,7 @@ import type {
   ContractDocumentPackageKind,
 } from '@/shared/api/admin-contract-document-packages';
 
+import type { PackageQuestionnaireHubTabId } from '../../../../platform/hub/questionnaires/packageQuestionnaireHubTabs';
 import type { ContractsListActPhotoItem } from '../contractsListActPhotos';
 
 export function useContractsListModalsState() {
@@ -26,6 +27,9 @@ export function useContractsListModalsState() {
   const [invoicesHubPackageId, setInvoicesHubPackageId] = useState<string | null>(null);
   const [workOrdersHubPackageId, setWorkOrdersHubPackageId] = useState<string | null>(null);
   const [questionnairesHubPackageId, setQuestionnairesHubPackageId] = useState<string | null>(null);
+  /** Вкладка «Анкет» для следующего открытия из списка (напоминание из таймлайна хаба). */
+  const [questionnairesHubPreferredTab, setQuestionnairesHubPreferredTab] =
+    useState<PackageQuestionnaireHubTabId>('questionnaire1');
   const [customerSharePackageId, setCustomerSharePackageId] = useState<string | null>(null);
   const [remoteSigningPackageId, setRemoteSigningPackageId] = useState<string | null>(null);
   const [actPhotosModal, setActPhotosModal] = useState<{
@@ -69,6 +73,8 @@ export function useContractsListModalsState() {
     setWorkOrdersHubPackageId,
     questionnairesHubPackageId,
     setQuestionnairesHubPackageId,
+    questionnairesHubPreferredTab,
+    setQuestionnairesHubPreferredTab,
     customerSharePackageId,
     setCustomerSharePackageId,
     remoteSigningPackageId,

@@ -33,7 +33,10 @@ export const Q_FORM_GRID = PACKAGE_FORM_GRID;
 export const Q_CARD = `${PACKAGE_SECTION_CARD} ${PACKAGE_TAB_CARD} ${styles.questionnaireCard}`;
 
 /** Лист предпросмотра анкеты внутри карточки — без второй рамки. */
-export const Q_A4_WRAP = `${PACKAGE_A4_WRAP} ${PACKAGE_TAB_A4}`;
+export const Q_A4_WRAP = `${PACKAGE_A4_WRAP} ${PACKAGE_TAB_A4} ${styles.a4WrapFit}`;
+
+/** Лист предпросмотра анкеты: вписывается в ширину панели, без горизонтального скролла. */
+export const Q_A4_SHEET = styles.a4SheetFit;
 
 export const Q_HEAD = PACKAGE_TAB_HEAD;
 export const Q_TITLE = PACKAGE_TAB_TITLE;

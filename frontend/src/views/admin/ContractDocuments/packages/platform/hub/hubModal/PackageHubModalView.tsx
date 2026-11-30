@@ -40,6 +40,7 @@ export function PackageHubModalView({
   isOpen,
   blockPipelineActions,
   blockPipelineReason,
+  onOpenQuestionnairesHub,
   hub,
   conductPanelRef,
   paymentsJournalOpen,
@@ -211,6 +212,7 @@ export function PackageHubModalView({
                       blockPipelineReason={blockPipelineReason}
                       onOpenPaymentsJournal={() => setPaymentsJournalOpen(true)}
                       onScrollToConductPayment={scrollToConductPayment}
+                      onOpenQuestionnairesHub={onOpenQuestionnairesHub}
                     />
                     <PackageRemoteSigningTimeline
                       packageId={packageId}

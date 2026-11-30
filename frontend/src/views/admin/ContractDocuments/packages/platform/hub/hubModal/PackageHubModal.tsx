@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 
 import type { BuildPersistedFormDataOptions } from '../../form/formDataTemplateStorage';
 import type { PackageFormData } from '../../form/packageForm';
+import type { PackageQuestionnaireHubTabId } from '../questionnaires/packageQuestionnaireHubTabs';
 import { PackageHubModalView } from './PackageHubModalView';
 import { usePackageHubModal } from './usePackageHubModal';
 
@@ -20,6 +21,12 @@ export type PackageHubModalProps = {
   /** Блокировать этапы (например, несохранённые «Данные» в редакторе). */
   blockPipelineActions?: boolean;
   blockPipelineReason?: string;
+  /**
+   * Открыть «Анкеты договора» на вкладке — напоминания об анкетах в таймлайне
+   * (опросник после подписания, оценки после закрытия). Поверхность решает,
+   * как переключиться на модалку анкет (хаб при этом закрывается).
+   */
+  onOpenQuestionnairesHub?: (tab: PackageQuestionnaireHubTabId) => void;
 };
 
 export function PackageHubModal(props: PackageHubModalProps) {

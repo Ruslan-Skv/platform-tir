@@ -20,6 +20,7 @@ export function usePackageHubModal({
   getLivePersistOptions,
   blockPipelineActions = false,
   blockPipelineReason,
+  onOpenQuestionnairesHub,
 }: PackageHubModalProps) {
   const hub = usePackageHub({
     packageId,
@@ -128,6 +129,7 @@ export function usePackageHubModal({
     isOpen,
     blockPipelineActions,
     blockPipelineReason,
+    onOpenQuestionnairesHub,
     hub,
     workStartFileInputRef,
     contractCloseFileInputRef,

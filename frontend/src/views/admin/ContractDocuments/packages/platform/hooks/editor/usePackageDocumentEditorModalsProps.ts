@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import type {
   ContractDocumentPackageKind,
@@ -23,6 +23,8 @@ export type UsePackageDocumentEditorModalsPropsOptions = {
   activeTab: PackageDocumentTabId;
   form: PackageFormData;
   dirty: boolean;
+  /** Несохранённые правки анкет (автосохранения нет — только кнопка «Сохранить»). */
+  questionnairesDirty: boolean;
   linkedCrmCustomerId: string | null;
   headerContractNumberLabel: string;
   headerContractConcludedDateLabel: string | null;
@@ -35,6 +37,10 @@ export type UsePackageDocumentEditorModalsPropsOptions = {
   questionnairesHubPanelTab: PackageQuestionnaireHubTabId;
   setQuestionnairesHubPanelTab: React.Dispatch<React.SetStateAction<PackageQuestionnaireHubTabId>>;
   setQuestionnairesHubOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  /** «Сохранить» в модалке «Анкеты договора»: немедленный сброс автосохранения. */
+  saveQuestionnaires: () => void;
+  /** Идёт сохранение по кнопке «Сохранить» анкет. */
+  questionnairesSaving: boolean;
   packageHubOpen: boolean;
   setPackageHubOpen: React.Dispatch<React.SetStateAction<boolean>>;
   handlePackageHubUpdated: () => void;
@@ -69,6 +75,7 @@ export function usePackageDocumentEditorModalsProps({
   activeTab,
   form,
   dirty,
+  questionnairesDirty,
   linkedCrmCustomerId,
   headerContractNumberLabel,
   headerContractConcludedDateLabel,
@@ -81,6 +88,8 @@ export function usePackageDocumentEditorModalsProps({
   questionnairesHubPanelTab,
   setQuestionnairesHubPanelTab,
   setQuestionnairesHubOpen,
+  saveQuestionnaires,
+  questionnairesSaving,
   packageHubOpen,
   setPackageHubOpen,
   handlePackageHubUpdated,
@@ -108,9 +117,35 @@ export function usePackageDocumentEditorModalsProps({
   toggleManagerQuestionnaire1Need,
   patchPostWorkQuestionnaire2,
 }: UsePackageDocumentEditorModalsPropsOptions): PackageDocumentEditorModalsProps {
+  /**
+   * Анкеты открыты из таймлайна хаба «Оплаты и Управление договором»:
+   * при закрытии анкет вернуться обратно в хаб.
+   */
+  const [questionnairesOpenedFromPackageHub, setQuestionnairesOpenedFromPackageHub] =
+    useState(false);
+
   const onCloseQuestionnairesHub = useCallback(() => {
     setQuestionnairesHubOpen(false);
-  }, [setQuestionnairesHubOpen]);
+    if (questionnairesOpenedFromPackageHub) {
+      setQuestionnairesOpenedFromPackageHub(false);
+      setPackageHubOpen(true);
+    }
+  }, [questionnairesOpenedFromPackageHub, setQuestionnairesHubOpen, setPackageHubOpen]);
+
+  /**
+   * Напоминание об анкете из таймлайна хаба: открыть «Анкеты договора» на нужной
+   * вкладке и закрыть хаб (в DOM хаб рендерится после модалки анкет и перекрыл бы её);
+   * при закрытии анкет хаб откроется снова.
+   */
+  const onOpenQuestionnairesHub = useCallback(
+    (tab: PackageQuestionnaireHubTabId) => {
+      setQuestionnairesHubPanelTab(tab);
+      setQuestionnairesHubOpen(true);
+      setPackageHubOpen(false);
+      setQuestionnairesOpenedFromPackageHub(true);
+    },
+    [setQuestionnairesHubPanelTab, setQuestionnairesHubOpen, setPackageHubOpen]
+  );
 
   const onClosePackageHub = useCallback(() => {
     setPackageHubOpen(false);
@@ -155,6 +190,10 @@ export function usePackageDocumentEditorModalsProps({
       questionnairesHubPanelTab,
       onQuestionnairesHubPanelTabChange: setQuestionnairesHubPanelTab,
       onCloseQuestionnairesHub,
+      onOpenQuestionnairesHub,
+      questionnairesUnsavedChanges: dirty || questionnairesDirty,
+      questionnairesSaving,
+      onSaveQuestionnaires: saveQuestionnaires,
       packageHubOpen,
       onClosePackageHub,
       onPackageHubUpdated: handlePackageHubUpdated,
@@ -188,6 +227,7 @@ export function usePackageDocumentEditorModalsProps({
       activeTab,
       form,
       dirty,
+      questionnairesDirty,
       linkedCrmCustomerId,
       headerContractNumberLabel,
       headerContractConcludedDateLabel,
@@ -200,6 +240,9 @@ export function usePackageDocumentEditorModalsProps({
       questionnairesHubPanelTab,
       setQuestionnairesHubPanelTab,
       onCloseQuestionnairesHub,
+      onOpenQuestionnairesHub,
+      saveQuestionnaires,
+      questionnairesSaving,
       packageHubOpen,
       onClosePackageHub,
       handlePackageHubUpdated,

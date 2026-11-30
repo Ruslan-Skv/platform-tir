@@ -8,6 +8,8 @@ export type UsePackageManagerQuestionnaire1CrmHydrateOptions = {
   linkedCrmCustomerId: string | null;
   formRef: React.MutableRefObject<PackageFormData>;
   setForm: React.Dispatch<React.SetStateAction<PackageFormData>>;
+  /** Есть несохранённые правки анкет — копия из CRM не должна их затирать. */
+  questionnairesDirtyRef: React.MutableRefObject<boolean>;
 };
 
 /** Refreshes manager questionnaire 1 from CRM when the questionnaires hub opens. */
@@ -16,9 +18,13 @@ export function usePackageManagerQuestionnaire1CrmHydrate({
   linkedCrmCustomerId,
   formRef,
   setForm,
+  questionnairesDirtyRef,
 }: UsePackageManagerQuestionnaire1CrmHydrateOptions): void {
   useEffect(() => {
     if (!questionnairesHubOpen || !linkedCrmCustomerId) return;
+    // Несохранённые правки анкет живут только в форме — гидратация из CRM
+    // (автосохранения больше нет) перезаписала бы их устаревшей копией.
+    if (questionnairesDirtyRef.current) return;
     void (async () => {
       try {
         const hydrated = await hydrateManagerQuestionnaire1FromLinkedCrmCustomer(
@@ -40,5 +46,5 @@ export function usePackageManagerQuestionnaire1CrmHydrate({
         /* keep local copy */
       }
     })();
-  }, [questionnairesHubOpen, linkedCrmCustomerId, formRef, setForm]);
+  }, [questionnairesHubOpen, linkedCrmCustomerId, formRef, setForm, questionnairesDirtyRef]);
 }

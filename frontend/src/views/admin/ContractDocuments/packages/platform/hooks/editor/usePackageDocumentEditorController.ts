@@ -24,6 +24,7 @@ import {
 } from '../../form/formDataTemplateStorage';
 import { type PackageFormData, mergePackageFormData } from '../../form/packageForm';
 import type { PackageDocumentEditorMainViewProps } from '../../hub/hubModal/PackageDocumentEditorMainView';
+import type { PackageQuestionnaireHubTabId } from '../../hub/questionnaires/packageQuestionnaireHubTabs';
 import { type PackageDocumentTabId } from '../../tabs/packageDocumentTabs';
 import { usePackageAddendumEditor } from '../addendum/usePackageAddendumEditor';
 import { usePackageContractFieldHandlers } from '../contract/usePackageContractFieldHandlers';
@@ -75,6 +76,8 @@ export type UsePackageDocumentEditorControllerOptions = {
   questionnairesHubListSurfaceOpen?: boolean;
   onQuestionnairesHubListClose?: () => void;
   onQuestionnairesHubListUpdated?: () => void;
+  /** Вкладка «Анкет» при вызове из списка (напоминание из таймлайна хаба). */
+  questionnairesHubListSurfaceTab?: PackageQuestionnaireHubTabId;
 };
 
 export type PackageDocumentEditorControllerResult = {
@@ -119,6 +122,7 @@ export function usePackageDocumentEditorController({
   questionnairesHubListSurfaceOpen = false,
   onQuestionnairesHubListClose,
   onQuestionnairesHubListUpdated,
+  questionnairesHubListSurfaceTab,
 }: UsePackageDocumentEditorControllerOptions) {
   const { canEdit: isSuperAdmin } = useAdminSectionCanEdit();
   const [packageKind, setPackageKind] = useState<ContractDocumentPackageKind>('REPAIR');
@@ -156,6 +160,7 @@ export function usePackageDocumentEditorController({
     invoicesHubListSurfaceOpen,
     questionnairesHubListSurface,
     questionnairesHubListSurfaceOpen,
+    questionnairesHubListSurfaceTab,
   });
   const [activeFinalWorkOrderDocId, setActiveFinalWorkOrderDocId] = useState<string>('common');
   const activeAddendumSlot = useMemo(() => {
@@ -178,6 +183,9 @@ export function usePackageDocumentEditorController({
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
+  /** Несохранённые правки анкет: автосохранения нет — только кнопка «Сохранить». */
+  const [questionnairesDirty, setQuestionnairesDirty] = useState(false);
+  const questionnairesDirtyRef = useRef(false);
   const [linkedCrmCustomerId, setLinkedCrmCustomerId] = useState<string | null>(null);
   const [responsibleManagerId, setResponsibleManagerId] = useState<string | null>(null);
   const responsibleManagerIdRef = useRef<string | null>(null);
@@ -288,6 +296,37 @@ export function usePackageDocumentEditorController({
   }, []);
 
   const {
+    captureManagerQuestionnaire1ForCrmSync,
+    flushManagerQuestionnaire1CrmSync,
+    resetManagerQuestionnaire1CrmSync,
+  } = usePackageManagerQuestionnaire1CrmSync({
+    linkedCrmCustomerIdRef,
+  });
+
+  /**
+   * Правки анкет не автосохраняются: только помечают несохранённость
+   * (кнопка «Сохранить»), дебаунс-сохранение формы не планируется.
+   */
+  const touchQuestionnaires = useCallback(() => {
+    if (packageFlowStatusRef.current === 'REFUSED') return;
+    questionnairesDirtyRef.current = true;
+    setQuestionnairesDirty(true);
+  }, [packageFlowStatusRef, setQuestionnairesDirty]);
+
+  /**
+   * После любого успешного сохранения формы: анкеты сохранены вместе с ней —
+   * сбросить признак несохранённости и отправить опросник в карточку клиента.
+   */
+  const handlePackageFormPersisted = useCallback(() => {
+    questionnairesDirtyRef.current = false;
+    setQuestionnairesDirty(false);
+    void flushManagerQuestionnaire1CrmSync().catch((e) => {
+      setError(e instanceof Error ? e.message : 'Не удалось сохранить анкету в карточке клиента');
+    });
+  }, [flushManagerQuestionnaire1CrmSync, setQuestionnairesDirty, setError]);
+
+  const {
+    persistPackageForm,
     flushPersistDebounced: flushPersistPackageDebounced,
     schedulePersistDebounced: schedulePersistPackageDebounced,
     touchPackageData,
@@ -306,12 +345,19 @@ export function usePackageDocumentEditorController({
     setWorkspacePackages,
     isVersionsHistoryOpenRef,
     refreshPackageVersionsRef,
+    onPersisted: handlePackageFormPersisted,
   });
 
-  const { scheduleManagerQuestionnaire1CrmSync } = usePackageManagerQuestionnaire1CrmSync({
-    linkedCrmCustomerIdRef,
-    setError,
-  });
+  /*
+   * Форма перезагружена с сервера (первичная загрузка или обновление) —
+   * несохранённых правок анкет больше нет, накопленный для CRM опросник сбрасываем.
+   */
+  useEffect(() => {
+    if (loading || packageRefreshing) return;
+    questionnairesDirtyRef.current = false;
+    setQuestionnairesDirty(false);
+    resetManagerQuestionnaire1CrmSync();
+  }, [loading, packageRefreshing, resetManagerQuestionnaire1CrmSync, setQuestionnairesDirty]);
 
   usePackageEditorActiveTabGuards({
     activeTab,
@@ -393,6 +439,25 @@ export function usePackageDocumentEditorController({
     setQuestionnairesHubOpen,
   });
 
+  const [questionnairesSaving, setQuestionnairesSaving] = useState(false);
+
+  /**
+   * «Сохранить» в модалке «Анкеты договора»: безусловное сохранение формы
+   * (включая анкеты — автосохранения у них нет). onPersisted внутри сбросит
+   * questionnairesDirty и синхронизирует опросник с карточкой клиента.
+   */
+  const saveQuestionnaires = useCallback(async () => {
+    if (!(dirtyRef.current || questionnairesDirtyRef.current) || questionnairesSaving) return;
+    setQuestionnairesSaving(true);
+    try {
+      await persistPackageForm(formRef.current);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось сохранить данные пакета');
+    } finally {
+      setQuestionnairesSaving(false);
+    }
+  }, [persistPackageForm, formRef, dirtyRef, questionnairesSaving, setError]);
+
   useEffect(() => {
     void load();
   }, [load]);
@@ -408,6 +473,7 @@ export function usePackageDocumentEditorController({
     linkedCrmCustomerId,
     formRef,
     setForm,
+    questionnairesDirtyRef,
   });
 
   const {
@@ -445,8 +511,8 @@ export function usePackageDocumentEditorController({
   } = usePackageQuestionnaireHandlers({
     setForm,
     formRef,
-    touchPackageData,
-    scheduleManagerQuestionnaire1CrmSync,
+    touchQuestionnaires,
+    captureManagerQuestionnaire1ForCrmSync,
   });
 
   const {
@@ -821,6 +887,7 @@ export function usePackageDocumentEditorController({
         activeTab,
         form,
         dirty,
+        questionnairesDirty,
         linkedCrmCustomerId,
         headerContractNumberLabel,
         headerContractConcludedDateLabel,
@@ -833,6 +900,8 @@ export function usePackageDocumentEditorController({
         questionnairesHubPanelTab,
         setQuestionnairesHubPanelTab,
         setQuestionnairesHubOpen,
+        saveQuestionnaires,
+        questionnairesSaving,
         packageHubOpen,
         setPackageHubOpen,
         handlePackageHubUpdated,
@@ -968,6 +1037,9 @@ export function usePackageDocumentEditorController({
       linkedCrmCustomerId,
       headerContractNumberLabel,
       headerContractConcludedDateLabel,
+      unsavedChanges: dirty || questionnairesDirty,
+      saving: questionnairesSaving,
+      onSaveQuestionnaires: saveQuestionnaires,
       onPatchManagerQuestionnaire1: patchManagerQuestionnaire1,
       onToggleManagerQuestionnaire1Traffic: toggleManagerQuestionnaire1Traffic,
       onToggleManagerQuestionnaire1WhyChosen: toggleManagerQuestionnaire1WhyChosen,
