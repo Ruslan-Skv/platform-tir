@@ -1,12 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type {
   ReconciliationEntry,
   ReconciliationMovement,
+  ReconciliationSuggestion,
 } from '@/shared/api/accounting/admin-bank-reconciliation';
 import { Modal } from '@/shared/ui/Modal';
+import { DP_PAYMENT_FORM_LABELS } from '@/views/admin/CRM/MoneyMovements/money-movements-page.constants';
 
 import { formatDateRu, formatMoneyRub } from '../../accounting-invoices-page.utils';
 import { BANK_ENTRY_TYPE_LABELS, BANK_LABELS } from '../bank-page.constants';
@@ -16,8 +18,12 @@ type MatchEntryModalProps = {
   isOpen: boolean;
   onClose: () => void;
   entry: ReconciliationEntry | null;
-  /** Непокрытые оплаты того же способа (кандидаты на привязку). */
+  /** Непокрытые оплаты того же способа, что и зачисление (кандидаты на привязку). */
   candidates: ReconciliationMovement[];
+  /** Непокрытые оплаты других способов — способ зачисления в записи банка мог
+   *  определиться при импорте неверно (например, оплата по счёту от организации
+   *  отмечена как «Терминал + QR»). */
+  otherCandidates: ReconciliationMovement[];
   busy: boolean;
   canEdit: boolean;
   canDelete: boolean;
@@ -26,15 +32,79 @@ type MatchEntryModalProps = {
   onUnlinkAll: (bankEntryId: string) => void;
 };
 
+const SUGGESTION_REASON_LABELS: Record<ReconciliationSuggestion['reason'], string> = {
+  exact: 'точное совпадение суммы',
+  day: 'все оплаты одного дня',
+  window: 'все оплаты за окно зачисления',
+  counterparty: 'оплаты контрагента за окно зачисления',
+  subset: 'часть оплат одного дня',
+};
+
+function paymentFormLabel(paymentForm: string): string {
+  return DP_PAYMENT_FORM_LABELS[paymentForm] ?? paymentForm;
+}
+
+/** Строка оплаты-кандидата: чекбокс, дата, менеджер, договор, заказчик, сумма. */
+function CandidateRow({
+  movement,
+  checked,
+  counterpartyMatch,
+  showPaymentForm,
+  disabled,
+  onToggle,
+}: {
+  movement: ReconciliationMovement;
+  checked: boolean;
+  /** Заказчик оплаты совпадает с контрагентом зачисления. */
+  counterpartyMatch: boolean;
+  /** Показывать способ оплаты — в списке оплат других способов. */
+  showPaymentForm: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <li className={styles.movementRow}>
+      <label className={styles.candidateLabel}>
+        <input type="checkbox" checked={checked} onChange={onToggle} disabled={disabled} />
+        <span className={styles.movementDate}>{formatDateRu(movement.paymentDate)}</span>
+        <span className={styles.movementTitle}>
+          {movement.managerName || '—'}
+          {movement.contractNumber ? ` · №${movement.contractNumber}` : ''}
+          {movement.customerName ? ` · ${movement.customerName}` : ''}
+        </span>
+        {showPaymentForm ? (
+          <span className={styles.movementForm}>{paymentFormLabel(movement.paymentForm)}</span>
+        ) : null}
+        {counterpartyMatch ? (
+          <span
+            className={styles.partyMatch}
+            title="Заказчик оплаты совпадает с контрагентом зачисления"
+          >
+            контрагент
+          </span>
+        ) : null}
+        {movement.executorName ? (
+          <span className={styles.movementExecutor}>{movement.executorName}</span>
+        ) : null}
+        <span className={styles.movementAmount}>
+          {formatMoneyRub(String(Math.min(Number(movement.amount), Number(movement.remainder))))}
+        </span>
+      </label>
+    </li>
+  );
+}
+
 /**
  * Модалка сопоставления поступления: зафиксированные оплаты (с возможностью
- * отвязки), предложение автоматики и ручной выбор кандидатов-оплат.
+ * отвязки), предложение автоматики и ручной выбор кандидатов-оплат — того же
+ * способа и (когда способ зачисления определён неверно) других способов.
  */
 export function MatchEntryModal({
   isOpen,
   onClose,
   entry,
   candidates,
+  otherCandidates,
   busy,
   canEdit,
   canDelete,
@@ -53,24 +123,43 @@ export function MatchEntryModal({
   }, [isOpen, entry]);
 
   const remaining = entry ? Number(entry.remainingAmount) : 0;
+  const counterpartyMatchIds = useMemo(() => new Set(entry?.counterpartyMatchIds ?? []), [entry]);
 
-  const filteredCandidates = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return candidates;
-    return candidates.filter((m) =>
-      [m.paymentDate, m.customerName, m.managerName, m.contractNumber]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(q))
-    );
-  }, [candidates, search]);
+  /** Совпавший контрагент — первым: с него начинается ручная привязка. */
+  const visibleCandidates = useCallback(
+    (list: ReconciliationMovement[]) => {
+      const q = search.trim().toLowerCase();
+      return list
+        .filter((m) => {
+          if (!q) return true;
+          return [m.paymentDate, m.customerName, m.managerName, m.contractNumber]
+            .filter(Boolean)
+            .some((value) => String(value).toLowerCase().includes(q));
+        })
+        .sort(
+          (a, b) => Number(counterpartyMatchIds.has(b.id)) - Number(counterpartyMatchIds.has(a.id))
+        );
+    },
+    [search, counterpartyMatchIds]
+  );
+
+  const sameTypeCandidates = useMemo(
+    () => visibleCandidates(candidates),
+    [candidates, visibleCandidates]
+  );
+  const otherTypeCandidates = useMemo(
+    () => visibleCandidates(otherCandidates),
+    [otherCandidates, visibleCandidates]
+  );
 
   const selectedSum = useMemo(
     () =>
-      candidates
+      [...candidates, ...otherCandidates]
         .filter((m) => selected.has(m.id))
         .reduce((acc, m) => acc + Math.min(Number(m.amount), Number(m.remainder)), 0),
-    [candidates, selected]
+    [candidates, otherCandidates, selected]
   );
+  const crossTypeSelected = otherCandidates.some((m) => selected.has(m.id));
 
   const over = selectedSum > remaining + 0.005;
   // Расхождение (например, из-за округления) не блокирует сверку: зафиксируется
@@ -89,6 +178,11 @@ export function MatchEntryModal({
 
   if (!entry) return null;
 
+  const suggestion = entry.suggestion;
+  const suggestionForms = [
+    ...new Set((suggestion?.movements ?? []).map((m) => paymentFormLabel(m.paymentForm))),
+  ];
+
   return (
     <Modal
       isOpen={isOpen}
@@ -102,8 +196,9 @@ export function MatchEntryModal({
         <p data-modal-form-hint>
           {BANK_ENTRY_TYPE_LABELS[entry.entryType]} · Зачислено {formatMoneyRub(entry.amount)}
           {Number(entry.fee) > 0 ? ` · комиссия ${formatMoneyRub(entry.fee)}` : ''}
-          {Number(entry.refund) > 0 ? ` · возврат ${formatMoneyRub(entry.refund)}` : ''}.
-          Зафиксированные суммы не участвуют в дальнейших сверках.
+          {Number(entry.refund) > 0 ? ` · возврат ${formatMoneyRub(entry.refund)}` : ''}
+          {entry.counterparty ? ` · Контрагент: ${entry.counterparty}` : ''}. Зафиксированные суммы
+          не участвуют в дальнейших сверках.
         </p>
 
         {entry.links.length > 0 ? (
@@ -167,22 +262,25 @@ export function MatchEntryModal({
                 Остаток зачисления: <strong>{formatMoneyRub(entry.remainingAmount)}</strong>
               </span>
             </div>
-            {entry.suggestion ? (
+            {suggestion ? (
               <p className={styles.suggestionHint}>
-                Автоматика предлагает (
-                {entry.suggestion.reason === 'exact'
-                  ? 'точное совпадение суммы'
-                  : entry.suggestion.reason === 'day'
-                    ? 'все оплаты одного дня'
-                    : 'все оплаты за окно зачисления'}
-                ): {formatMoneyRub(entry.suggestion.amount)} — выбраны по умолчанию.
-                {entry.suggestion.mismatchAmount && Number(entry.suggestion.mismatchAmount) > 0 ? (
+                Автоматика предлагает ({SUGGESTION_REASON_LABELS[suggestion.reason]}):{' '}
+                {formatMoneyRub(suggestion.amount)} — выбраны по умолчанию.
+                {suggestion.mismatchAmount && Number(suggestion.mismatchAmount) > 0 ? (
                   <span className={styles.overWarn}>
                     {' '}
-                    Расхождение {formatMoneyRub(entry.suggestion.mismatchAmount)} (округление):
+                    Расхождение {formatMoneyRub(suggestion.mismatchAmount)} (округление):
                     зафиксируется {formatMoneyRub(entry.remainingAmount)} с пометкой о разнице.
                   </span>
                 ) : null}
+              </p>
+            ) : null}
+            {suggestion?.crossType ? (
+              <p className={styles.crossTypeHint}>
+                Способ оплат в ДП — {suggestionForms.join(', ')}, а зачисление отмечено как «
+                {BANK_ENTRY_TYPE_LABELS[entry.entryType]}»: похоже, способ зачисления определился
+                неверно при импорте. Проверьте состав, а после фиксации исправьте способ записи в
+                разделе «Банк».
               </p>
             ) : null}
             <input
@@ -194,42 +292,57 @@ export function MatchEntryModal({
               disabled={busy}
               aria-label="Поиск оплат для привязки"
             />
-            {filteredCandidates.length === 0 ? (
+            {sameTypeCandidates.length === 0 && otherTypeCandidates.length === 0 ? (
               <p className={styles.emptyHint}>
-                Непокрытых оплат этого способа за период не найдено — расхождение требует проверки
-                вручную.
+                Непокрытых оплат за период не найдено — расхождение требует проверки вручную.
               </p>
             ) : (
-              <ul className={styles.movementList}>
-                {filteredCandidates.map((movement) => (
-                  <li key={movement.id} className={styles.movementRow}>
-                    <label className={styles.candidateLabel}>
-                      <input
-                        type="checkbox"
+              <>
+                {otherTypeCandidates.length > 0 ? (
+                  <p className={styles.subsectionTitle}>
+                    Тот же способ, что и зачисление
+                    {sameTypeCandidates.length === 0 ? ' — таких оплат не найдено' : ''}
+                  </p>
+                ) : null}
+                {sameTypeCandidates.length > 0 ? (
+                  <ul className={styles.movementList}>
+                    {sameTypeCandidates.map((movement) => (
+                      <CandidateRow
+                        key={movement.id}
+                        movement={movement}
                         checked={selected.has(movement.id)}
-                        onChange={() => toggle(movement.id)}
+                        counterpartyMatch={counterpartyMatchIds.has(movement.id)}
+                        showPaymentForm={false}
                         disabled={busy}
+                        onToggle={() => toggle(movement.id)}
                       />
-                      <span className={styles.movementDate}>
-                        {formatDateRu(movement.paymentDate)}
+                    ))}
+                  </ul>
+                ) : null}
+                {otherTypeCandidates.length > 0 ? (
+                  <>
+                    <p className={styles.subsectionTitle}>
+                      Другие способы оплаты
+                      <span className={styles.sectionHint}>
+                        способ зачисления в записи банка мог определиться неверно
                       </span>
-                      <span className={styles.movementTitle}>
-                        {movement.managerName || '—'}
-                        {movement.contractNumber ? ` · №${movement.contractNumber}` : ''}
-                        {movement.customerName ? ` · ${movement.customerName}` : ''}
-                      </span>
-                      {movement.executorName ? (
-                        <span className={styles.movementExecutor}>{movement.executorName}</span>
-                      ) : null}
-                      <span className={styles.movementAmount}>
-                        {formatMoneyRub(
-                          String(Math.min(Number(movement.amount), Number(movement.remainder)))
-                        )}
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
+                    </p>
+                    <ul className={styles.movementList}>
+                      {otherTypeCandidates.map((movement) => (
+                        <CandidateRow
+                          key={movement.id}
+                          movement={movement}
+                          checked={selected.has(movement.id)}
+                          counterpartyMatch={counterpartyMatchIds.has(movement.id)}
+                          showPaymentForm
+                          disabled={busy}
+                          onToggle={() => toggle(movement.id)}
+                        />
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+              </>
             )}
             <div className={styles.selectionRow}>
               <span>
@@ -239,6 +352,13 @@ export function MatchEntryModal({
                     {' '}
                     — расхождение {formatMoneyRub(String(overAmount))}: будет зафиксировано{' '}
                     {formatMoneyRub(String(cappedSum))} с пометкой о разнице
+                  </span>
+                ) : null}
+                {crossTypeSelected ? (
+                  <span className={styles.overWarn}>
+                    {' '}
+                    — способ оплаты отличается от зачисления: после фиксации проверьте способ записи
+                    в разделе «Банк»
                   </span>
                 ) : null}
               </span>

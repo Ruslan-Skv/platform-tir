@@ -2,6 +2,8 @@ import * as XLSX from 'xlsx';
 
 import { BankEntryType } from '@prisma/client';
 
+import { detectEntryType } from './statement-entry-type';
+
 /** Распознанная строка кредитовой операции выписки Сбербизнеса. */
 export type ParsedSberEntry = {
   /** Дата зачисления (YYYY-MM-DD). */
@@ -54,13 +56,12 @@ function parseStatementDate(raw: string): string | null {
 
 /**
  * Разбирает назначение платежа: комиссии («Комиссия 616.23», «усл.банка 76.69»),
- * возврат («Возврат покупки 150.00/2.30»), мерчант эквайринга и способ оплаты.
+ * возврат («Возврат покупки 150.00/2.30») и мерчант эквайринга.
  */
 function parsePurpose(purpose: string): {
   fee: number;
   refund: number;
   merchant: string | null;
-  entryType: BankEntryType;
 } {
   let fee = 0;
   let refund = 0;
@@ -82,16 +83,9 @@ function parsePurpose(purpose: string): {
   const merchantMatch = /Мерчант\s*№\s*(\d+)/i.exec(purpose);
   const merchant = merchantMatch ? merchantMatch[1] : null;
 
-  let entryType: BankEntryType = 'TERMINAL_QR';
-  if (/оплата\s+по\s+сч[её]ту/i.test(purpose) && !/эквайринг/i.test(purpose)) {
-    entryType = 'INVOICE_PAYMENT';
-  } else if (/перевод\s+(на\s+)?(личн|карт)/i.test(purpose)) {
-    entryType = 'LC_TRANSFER';
-  }
-
   fee = Math.round(fee * 100) / 100;
   refund = Math.round(refund * 100) / 100;
-  return { fee, refund, merchant, entryType };
+  return { fee, refund, merchant };
 }
 
 /**
@@ -178,8 +172,18 @@ export function parseSberStatement(buffer: Buffer): ParsedSberStatement {
     const purpose = purposeCol >= 0 ? cell(row, purposeCol) : '';
     const accountCellText = accountCol >= 0 ? cell(row, accountCol) : '';
 
-    const { fee, refund, merchant, entryType } = parsePurpose(purpose);
+    const { fee, refund, merchant } = parsePurpose(purpose);
     const isAcquiring = /эквайринг/i.test(purpose) && Boolean(merchant);
+    const counterparty = parseCounterparty(accountCellText, merchant, isAcquiring);
+    // Способ оплаты — по плательщику: эквайринг и СБП приходят с транзитных счетов
+    // самого банка, любой другой входящий перевод — оплата счёта организацией
+    // или физлицом по реквизитам (в ДП это «По счёту»).
+    const entryType = detectEntryType({
+      purpose,
+      bankPayer: /сбербанк/i.test(accountCellText),
+      payerName: counterparty,
+      isInvoicePayer: () => true,
+    });
 
     const docNumber = docCol >= 0 ? cell(row, docCol) || null : null;
     const noteParts: string[] = [];
@@ -194,7 +198,7 @@ export function parseSberStatement(buffer: Buffer): ParsedSberStatement {
       amount,
       fee,
       refund,
-      counterparty: parseCounterparty(accountCellText, merchant, isAcquiring),
+      counterparty,
       notes: noteParts.length > 0 ? noteParts.join(' · ') : null,
       docNumber,
       merchant,

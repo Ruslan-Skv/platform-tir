@@ -50,7 +50,10 @@ export interface ReconciliationSuggestion {
   amount: string;
   /** Расхождение до 1 ₽ (округления) — предложение неточное, с пометкой. */
   mismatchAmount?: string | null;
-  reason: 'exact' | 'day' | 'window';
+  /** Как найден набор: одна оплата, все оплаты дня / окна, оплаты контрагента, часть оплат дня. */
+  reason: 'exact' | 'day' | 'window' | 'counterparty' | 'subset';
+  /** Способ оплат ДП не совпадает с типом зачисления (тип записи банка определён неверно). */
+  crossType?: boolean;
 }
 
 export interface ReconciliationEntryLink {
@@ -79,6 +82,8 @@ export interface ReconciliationEntry {
   mismatchAmount: string;
   remainingAmount: string;
   suggestion: ReconciliationSuggestion | null;
+  /** Непокрытые оплаты, у которых заказчик совпадает с контрагентом зачисления. */
+  counterpartyMatchIds?: string[];
   status: 'covered' | 'partial' | 'unmatched';
 }
 
@@ -102,10 +107,13 @@ export interface ReconciliationTotals {
 
 export interface ReconciliationPreview {
   dateFrom: string;
-  dateTo: string;
+  /** Конец периода; null — период открыт (без даты окончания). */
+  dateTo: string | null;
   lagDays: number;
   entries: ReconciliationEntry[];
   unmatchedPayments: UnmatchedPayment[];
+  /** Непокрытые оплаты в окне сверки — кандидаты для ручной привязки. */
+  candidates?: ReconciliationMovement[];
   totals: ReconciliationTotals;
 }
 
@@ -138,10 +146,12 @@ async function readError(res: Response): Promise<string> {
 
 export async function getReconciliationPreview(params: {
   dateFrom: string;
-  dateTo: string;
+  /** Без даты окончания период открыт («Весь текущий месяц», очищенное поле «Дата до»). */
+  dateTo?: string;
   lagDays?: number;
 }): Promise<ReconciliationPreview> {
-  const qs = new URLSearchParams({ dateFrom: params.dateFrom, dateTo: params.dateTo });
+  const qs = new URLSearchParams({ dateFrom: params.dateFrom });
+  if (params.dateTo) qs.set('dateTo', params.dateTo);
   if (params.lagDays != null) qs.set('lagDays', String(params.lagDays));
   const res = await apiFetch(
     `${getApiBaseUrl()}/admin/bank-reconciliation/preview?${qs.toString()}`,

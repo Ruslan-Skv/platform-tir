@@ -1,7 +1,17 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { BankEntryType, PaymentForm, Prisma } from '@prisma/client';
 
+import {
+  type NormalizedPartyName,
+  normalizePartyName,
+  sameParty,
+} from '../../common/utils/counterparty-name.util';
 import { PrismaService } from '../../database/prisma.service';
+import {
+  type MatchCandidate,
+  type SuggestionReason,
+  findSuggestion,
+} from './reconciliation-matching';
 
 /** Сопоставление способов оплаты ДП с типами зачислений банка. Наличные и
  *  переводы на ЛК не сверяются: они не приходят на расчётный счёт как оплаты
@@ -15,13 +25,39 @@ const PAYMENT_FORM_TO_ENTRY_TYPE: Partial<Record<PaymentForm, BankEntryType>> = 
 
 const RECONCILABLE_FORMS = Object.keys(PAYMENT_FORM_TO_ENTRY_TYPE) as PaymentForm[];
 
+/** Названия способов — для сообщений сверки. */
+const PAYMENT_FORM_LABELS: Record<PaymentForm, string> = {
+  CASH: 'Наличные',
+  TERMINAL: 'Терминал',
+  QR: 'QR-код',
+  INVOICE: 'По счёту',
+  LC_TRANSFER: 'Перевод на ЛК',
+  BANK_APP: 'Банк. прилож',
+};
+
+const ENTRY_TYPE_LABELS: Record<BankEntryType, string> = {
+  TERMINAL_QR: 'Терминал + QR + банк прил.',
+  INVOICE_PAYMENT: 'По счёту',
+  LC_TRANSFER: 'Перевод на ЛК',
+};
+
+/** Допуск сравнения сумм (половина копейки). */
+const EPS = 0.005;
+
 const MANAGER_SELECT = { id: true, email: true, firstName: true, lastName: true } as const;
 
 const MOVEMENT_INCLUDE = {
   manager: { select: MANAGER_SELECT },
 } as const;
 
+const ENTRY_INCLUDE = {
+  createdBy: { select: MANAGER_SELECT },
+  bankReconciliationLinks: { include: { moneyMovement: { include: MOVEMENT_INCLUDE } } },
+} as const;
+
 type MovementRow = Prisma.MoneyMovementGetPayload<{ include: typeof MOVEMENT_INCLUDE }>;
+
+type EntryRow = Prisma.BankEntryGetPayload<{ include: typeof ENTRY_INCLUDE }>;
 
 function movementName(
   user: { email: string; firstName: string | null; lastName: string | null } | null,
@@ -41,8 +77,26 @@ function addDays(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Сегодняшний день (YYYY-MM-DD) по московскому времени — как в интерфейсе пользователя. */
+function todayIso(): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(new Date());
+}
+
 function toNumber(value: Prisma.Decimal | null | undefined): number {
   return value ? value.toNumber() : 0;
+}
+
+/** Валовая сумма зачисления: поступление + комиссия + возврат. */
+function entryTotal(entry: {
+  amount: Prisma.Decimal;
+  fee: Prisma.Decimal;
+  refund: Prisma.Decimal;
+}): number {
+  return toNumber(entry.amount) + toNumber(entry.fee) + toNumber(entry.refund);
+}
+
+function linksCovered(links: { amount: Prisma.Decimal }[]): number {
+  return links.reduce((acc, link) => acc + link.amount.toNumber(), 0);
 }
 
 /** Краткая форма оплаты ДП для экрана сверки. */
@@ -99,24 +153,28 @@ export class BankReconciliationService {
    * Сверка за период: поступления банка с покрытием зафиксированными связями,
    * авто-предложения сопоставления (лаг + групповые зачисления) и оплаты ДП
    * без поступления (в т.ч. «в пути» — лаг ещё не истёк).
+   *
+   * @param dateTo конец периода; без него период открыт («Весь текущий месяц») —
+   *  ограничения по дате нет, а лаг «в пути» считается от сегодняшнего дня
    */
-  async preview(params: { dateFrom: string; dateTo: string; lagDays?: number }) {
+  async preview(params: { dateFrom: string; dateTo?: string; lagDays?: number }) {
     const { dateFrom, dateTo } = params;
     const lagDays = Math.min(Math.max(params.lagDays ?? 3, 0), 14);
+    const dateToBounds = dateTo ? { lte: new Date(dateTo) } : {};
+    /** Оплата «в пути», пока лаг не истёк к концу периода; у открытого периода конец — сегодняшний день. */
+    const transitBase = dateTo ?? todayIso();
+    const inPeriod = (date: string) => date >= dateFrom && (dateTo != null ? date <= dateTo : true);
 
     // Исполнители «Мебели», скрытые из сверки галочкой в справочнике реквизитов.
     const hiddenExecutors = await this.hiddenExecutorNames();
 
     const bankWhere: Prisma.BankEntryWhereInput = {
-      entryDate: { gte: new Date(dateFrom), lte: new Date(dateTo) },
+      entryDate: { gte: new Date(dateFrom), ...dateToBounds },
     };
     const [bankEntries, dpMovements] = await Promise.all([
       this.prisma.bankEntry.findMany({
         where: bankWhere,
-        include: {
-          createdBy: { select: MANAGER_SELECT },
-          bankReconciliationLinks: { include: { moneyMovement: { include: MOVEMENT_INCLUDE } } },
-        },
+        include: ENTRY_INCLUDE,
         orderBy: [{ entryDate: 'asc' }, { createdAt: 'asc' }],
       }),
       // Оплаты для матчинга грузим с запасом на лаг до начала периода: зачисление
@@ -128,7 +186,10 @@ export class BankReconciliationService {
           deletedAt: null,
           paymentForm: { in: RECONCILABLE_FORMS },
           amount: { gt: 0 },
-          paymentDate: { gte: new Date(addDays(dateFrom, -(lagDays + 1))), lte: new Date(dateTo) },
+          paymentDate: {
+            gte: new Date(addDays(dateFrom, -(lagDays + 1))),
+            ...dateToBounds,
+          },
         },
         include: { ...MOVEMENT_INCLUDE, bankReconciliationLinks: true },
         orderBy: [{ paymentDate: 'asc' }, { createdAt: 'asc' }],
@@ -173,18 +234,7 @@ export class BankReconciliationService {
       });
     }
 
-    // ── Авто-предложения: точная оплата → оплаты одного дня → оплаты всего окна. ──
-    const suggestedMovementIds = new Set<string>();
-    type Suggestion = {
-      movements: ReturnType<typeof serializeMovement>[];
-      amount: string;
-      /** Расхождение до 1 ₽ (округления) для неточного предложения, иначе null. */
-      mismatchAmount?: string;
-      reason: 'exact' | 'day' | 'window';
-    };
-    const suggestionsByEntry = new Map<string, Suggestion>();
     const serializedCache = new Map<string, ReturnType<typeof serializeMovement>>();
-
     const serializeState = (state: MovementState) => {
       let serialized = serializedCache.get(state.row.id);
       if (!serialized) {
@@ -199,105 +249,116 @@ export class BankReconciliationService {
       date: isoDate(state.row.paymentDate),
     });
 
+    // ── Авто-предложения ──
+    // Сначала зачислению подбираются оплаты того же способа (точная оплата →
+    // оплаты одного дня → всё окно → оплаты контрагента → часть оплат дня →
+    // округление). Затем зачислениям без предложения — оплаты других способов,
+    // подтверждённые совпавшим контрагентом: тип зачисления в записи банка
+    // определяется по выписке эвристически и может быть ошибочным.
+    const suggestedMovementIds = new Set<string>();
+    type Suggestion = {
+      movements: ReturnType<typeof serializeMovement>[];
+      amount: string;
+      /** Расхождение до 1 ₽ (округления) для неточного предложения, иначе undefined. */
+      mismatchAmount?: string;
+      reason: SuggestionReason;
+      /** Способ оплат не совпадает с типом зачисления — проверьте способ в записи банка. */
+      crossType: boolean;
+    };
+    const suggestionsByEntry = new Map<string, Suggestion>();
+
+    // Нормализованные заказчики оплат и контрагенты зачислений — для сопоставления.
+    const NO_PARTY: NormalizedPartyName = normalizePartyName(null);
+    const customerById = new Map<string, NormalizedPartyName>();
+    for (const state of movementStates.values()) {
+      customerById.set(state.row.id, normalizePartyName(state.row.customerName));
+    }
+    const entryPartyById = new Map<string, NormalizedPartyName>();
     for (const entry of bankEntries) {
-      const entryType = entry.entryType;
-      const covered = entry.bankReconciliationLinks.reduce(
-        (acc, l) => acc + l.amount.toNumber(),
-        0,
-      );
-      const remaining =
-        toNumber(entry.amount) + toNumber(entry.fee) + toNumber(entry.refund) - covered;
-      if (remaining <= 0.005) continue;
+      entryPartyById.set(entry.id, normalizePartyName(entry.counterparty));
+    }
+
+    const suggestFor = (entry: EntryRow, crossType: boolean) => {
+      const target = entryTotal(entry) - linksCovered(entry.bankReconciliationLinks);
+      if (suggestionsByEntry.has(entry.id) || target <= EPS) return;
+      // Переводы на ЛК не сверяются с банком даже через контрагента.
+      if (crossType && entry.entryType === 'LC_TRANSFER') return;
 
       const entryDate = isoDate(entry.entryDate);
       const windowFrom = addDays(entryDate, -lagDays);
-      const candidates = [...movementStates.values()]
-        .map(withDates)
-        .filter(
-          ({ state }) =>
-            state.remainder > 0.005 && state.row.paymentForm in PAYMENT_FORM_TO_ENTRY_TYPE,
-        )
-        .filter(({ state }) => PAYMENT_FORM_TO_ENTRY_TYPE[state.row.paymentForm] === entryType)
-        .filter(({ date }) => date >= windowFrom && date <= entryDate)
-        .filter(({ state }) => !suggestedMovementIds.has(state.row.id))
-        .sort((a, b) =>
-          a.date === b.date ? b.state.remainder - a.state.remainder : a.date < b.date ? -1 : 1,
-        );
+      const entryParty = entryPartyById.get(entry.id) ?? NO_PARTY;
 
-      if (candidates.length === 0) continue;
-
-      // 1) Одно зачисление ↔ одна оплата той же суммой (самый частый случай).
-      const exact = candidates.find(({ state }) => Math.abs(state.remainder - remaining) <= 0.005);
-      if (exact) {
-        suggestedMovementIds.add(exact.state.row.id);
-        suggestionsByEntry.set(entry.id, {
-          movements: [serializeState(exact.state)],
-          amount: remaining.toFixed(2),
-          reason: 'exact',
+      const candidates: MatchCandidate[] = [];
+      for (const state of movementStates.values()) {
+        if (state.remainder <= EPS || suggestedMovementIds.has(state.row.id)) continue;
+        const date = isoDate(state.row.paymentDate);
+        if (date < windowFrom || date > entryDate) continue;
+        const entryType = PAYMENT_FORM_TO_ENTRY_TYPE[state.row.paymentForm];
+        if (!entryType) continue;
+        const sameType = entryType === entry.entryType;
+        // Тот же способ — обычный подбор; другой способ — только по контрагенту.
+        if (crossType ? sameType : !sameType) continue;
+        const customer = customerById.get(state.row.id) ?? NO_PARTY;
+        const matchesCounterparty = sameParty(entryParty, customer);
+        if (crossType && !matchesCounterparty) continue;
+        candidates.push({
+          id: state.row.id,
+          date,
+          remainder: state.remainder,
+          customer,
+          matchesCounterparty,
         });
-        continue;
       }
+      candidates.sort((a, b) => {
+        // Совпавший контрагент — первым: от порядка зависит выбор среди равнозначных наборов.
+        if (a.matchesCounterparty !== b.matchesCounterparty) {
+          return a.matchesCounterparty ? -1 : 1;
+        }
+        if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+        return b.remainder - a.remainder;
+      });
 
-      // 2) Групповое зачисление: все оплаты одного дня тем же способом (терминал/QR).
-      const byDay = new Map<string, typeof candidates>();
-      for (const candidate of candidates) {
-        const list = byDay.get(candidate.date) ?? [];
-        list.push(candidate);
-        byDay.set(candidate.date, list);
-      }
-      for (const [, dayList] of [...byDay.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1))) {
-        const daySum = dayList.reduce((acc, { state }) => acc + state.remainder, 0);
-        if (Math.abs(daySum - remaining) <= 0.005) {
-          for (const { state } of dayList) suggestedMovementIds.add(state.row.id);
-          suggestionsByEntry.set(entry.id, {
-            movements: dayList.map(({ state }) => serializeState(state)),
-            amount: remaining.toFixed(2),
-            reason: 'day',
-          });
-          break;
+      const match = findSuggestion(candidates, target, { crossType });
+      if (!match) return;
+      for (const candidate of match.candidates) suggestedMovementIds.add(candidate.id);
+      const single = match.candidates.length === 1 ? match.candidates[0] : null;
+      const diff = single ? single.remainder - target : 0;
+      suggestionsByEntry.set(entry.id, {
+        movements: match.candidates.map((candidate) =>
+          serializeState(movementStates.get(candidate.id)!),
+        ),
+        reason: match.reason,
+        amount: target.toFixed(2),
+        mismatchAmount: single && Math.abs(diff) > EPS ? diff.toFixed(2) : undefined,
+        crossType,
+      });
+    };
+
+    for (const entry of bankEntries) suggestFor(entry, false);
+    for (const entry of bankEntries) suggestFor(entry, true);
+
+    /** Оплаты с непокрытым остатком, чей заказчик совпадает с контрагентом зачисления. */
+    const counterpartyMatchIds = (entry: EntryRow): string[] => {
+      const entryParty = entryPartyById.get(entry.id);
+      if (!entryParty?.core) return [];
+      const ids: string[] = [];
+      for (const state of movementStates.values()) {
+        if (state.remainder <= EPS) continue;
+        if (sameParty(entryParty, customerById.get(state.row.id) ?? NO_PARTY)) {
+          ids.push(state.row.id);
         }
       }
-      if (suggestionsByEntry.has(entry.id)) continue;
-
-      // 3) Все оплаты окна в сумме дают зачисление (накопилось за несколько дней).
-      const windowSum = candidates.reduce((acc, { state }) => acc + state.remainder, 0);
-      if (Math.abs(windowSum - remaining) <= 0.005) {
-        for (const { state } of candidates) suggestedMovementIds.add(state.row.id);
-        suggestionsByEntry.set(entry.id, {
-          movements: candidates.map(({ state }) => serializeState(state)),
-          amount: remaining.toFixed(2),
-          reason: 'window',
-        });
-        continue;
-      }
-
-      // 4) Одна оплата с расхождением менее 1 ₽ (округления стоимостей):
-      // точного совпадения нет, но разница копеечная — предлагаем сопоставить
-      // с пометкой; при фиксации связь урежется до зачисления с note.
-      const nearMiss = candidates.find(({ state }) => Math.abs(state.remainder - remaining) < 1);
-      if (nearMiss) {
-        const diff = nearMiss.state.remainder - remaining;
-        suggestedMovementIds.add(nearMiss.state.row.id);
-        suggestionsByEntry.set(entry.id, {
-          movements: [serializeState(nearMiss.state)],
-          amount: remaining.toFixed(2),
-          mismatchAmount: diff.toFixed(2),
-          reason: 'exact',
-        });
-      }
-    }
+      return ids;
+    };
 
     // ── Ответ: банк-записи с покрытием и предложениями. ──
     const entries = bankEntries.map((entry) => {
-      const covered = entry.bankReconciliationLinks.reduce(
-        (acc, l) => acc + l.amount.toNumber(),
-        0,
-      );
+      const covered = linksCovered(entry.bankReconciliationLinks);
       const mismatchAmount = entry.bankReconciliationLinks.reduce(
         (acc, l) => acc + (l.mismatchAmount?.toNumber() ?? 0),
         0,
       );
-      const total = toNumber(entry.amount) + toNumber(entry.fee) + toNumber(entry.refund);
+      const total = entryTotal(entry);
       const remaining = Math.max(0, total - covered);
       const suggestion = suggestionsByEntry.get(entry.id);
       return {
@@ -335,28 +396,29 @@ export class BankReconciliationService {
         mismatchAmount: mismatchAmount.toFixed(2),
         remainingAmount: remaining.toFixed(2),
         suggestion: suggestion ?? null,
-        status: remaining <= 0.005 ? 'covered' : covered > 0.005 ? 'partial' : 'unmatched',
+        /** Непокрытые оплаты с совпавшим заказчиком — первые кандидаты ручной привязки. */
+        counterpartyMatchIds: counterpartyMatchIds(entry),
+        status: remaining <= EPS ? 'covered' : covered > EPS ? 'partial' : 'unmatched',
       };
     });
 
     // ── Оплаты ДП за период без поступления. ──
     const unmatchedPayments = [...movementStates.values()]
       .map(withDates)
-      .filter(({ date }) => date >= dateFrom && date <= dateTo)
-      .filter(({ state }) => state.remainder > 0.005)
+      .filter(({ date }) => inPeriod(date))
+      .filter(({ state }) => state.remainder > EPS)
       .filter(({ state }) => !suggestedMovementIds.has(state.row.id))
       .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1))
       .map(({ state, date }) => ({
         ...serializeState(state),
         /** Лаг ещё не истёк: поступление может прийти после конца периода. */
-        inTransit: addDays(date, lagDays) > dateTo,
+        inTransit: addDays(date, lagDays) > transitBase,
       }));
 
     // ── Итоги. ──
-    const periodStates = [...movementStates.values()].filter((state) => {
-      const date = isoDate(state.row.paymentDate);
-      return date >= dateFrom && date <= dateTo;
-    });
+    const periodStates = [...movementStates.values()].filter((state) =>
+      inPeriod(isoDate(state.row.paymentDate)),
+    );
     const dpSum = periodStates.reduce((acc, s) => acc + s.row.amount.toNumber(), 0);
     const matchedDpSum = periodStates.reduce(
       (acc, s) => acc + Math.min(s.linkedAmount, s.row.amount.toNumber()),
@@ -378,10 +440,16 @@ export class BankReconciliationService {
 
     return {
       dateFrom,
-      dateTo,
+      dateTo: dateTo ?? null,
       lagDays,
       entries,
       unmatchedPayments,
+      /** Оплаты с непокрытым остатком в окне сверки — кандидаты для ручной привязки
+       *  (в т.ч. предложенные автоматикой другим зачислениям и датированные до
+       *  начала периода — в пределах лага). */
+      candidates: [...movementStates.values()]
+        .filter((state) => state.remainder > EPS)
+        .map(serializeState),
       totals: {
         entriesCount: entries.length,
         paymentsCount: periodStates.length,
@@ -401,6 +469,9 @@ export class BankReconciliationService {
    * Зафиксировать связи: суммы перестают участвовать в дальнейших сверках.
    * amount по умолчанию — максимум доступного (остаток оплаты и остаток зачисления);
    * явным значением фиксируют частичное покрытие (клиент платил частями).
+   * Способ оплаты ДП может не совпасть с типом зачисления (тип в записи банка
+   * определяется по выписке эвристически): привязка не блокируется, а возвращает
+   * предупреждение — способ записи стоит проверить в разделе «Банк».
    */
   async createLinks(
     dto: { bankEntryId: string; items: { moneyMovementId: string; amount?: number }[] },
@@ -412,13 +483,10 @@ export class BankReconciliationService {
     });
     if (!entry) throw new NotFoundException('Поступление банка не найдено');
 
-    const entryTotal = toNumber(entry.amount) + toNumber(entry.fee) + toNumber(entry.refund);
-    const alreadyCovered = entry.bankReconciliationLinks.reduce(
-      (acc, l) => acc + l.amount.toNumber(),
-      0,
-    );
-    let entryRemaining = entryTotal - alreadyCovered;
-    if (entryRemaining <= 0.005) {
+    const entryTotalAmount = entryTotal(entry);
+    const alreadyCovered = linksCovered(entry.bankReconciliationLinks);
+    let entryRemaining = entryTotalAmount - alreadyCovered;
+    if (entryRemaining <= EPS) {
       throw new BadRequestException('Поступление уже полностью сверено');
     }
 
@@ -435,22 +503,26 @@ export class BankReconciliationService {
       mismatchAmount: number | null;
       note: string | null;
     }[] = [];
+    /** Предупреждения о несовпадении способа оплаты ДП и типа зачисления (по одному на способ). */
+    const crossTypeNotes = new Set<string>();
     for (const item of dto.items) {
       const movement = movementById.get(item.moneyMovementId);
       if (!movement) throw new NotFoundException(`Оплата ДП не найдена (${item.moneyMovementId})`);
       const expectedType = PAYMENT_FORM_TO_ENTRY_TYPE[movement.paymentForm];
-      if (expectedType !== entry.entryType) {
+      if (!expectedType) {
         throw new BadRequestException(
-          `Способ оплаты ДП (${movement.paymentForm}) не соответствует зачислению (${entry.entryType})`,
+          `Оплата ДП способом «${PAYMENT_FORM_LABELS[movement.paymentForm] ?? movement.paymentForm}» не сверяется с банком`,
+        );
+      }
+      if (expectedType !== entry.entryType) {
+        crossTypeNotes.add(
+          `Способ оплаты ДП «${PAYMENT_FORM_LABELS[movement.paymentForm]}» не совпадает с зачислением «${ENTRY_TYPE_LABELS[entry.entryType]}» — проверьте способ оплаты записи в разделе «Банк»`,
         );
       }
       const movementAmount = movement.amount.toNumber();
-      const linked = movement.bankReconciliationLinks.reduce(
-        (acc, l) => acc + l.amount.toNumber(),
-        0,
-      );
+      const linked = linksCovered(movement.bankReconciliationLinks);
       const movementRemaining = movementAmount - linked;
-      if (movementRemaining <= 0.005) {
+      if (movementRemaining <= EPS) {
         throw new BadRequestException('Оплата уже полностью сверена');
       }
       // Расхождение сумм (например, из-за округления стоимостей) не блокирует
@@ -459,7 +531,7 @@ export class BankReconciliationService {
       const amount = Math.round(Math.min(requested, movementRemaining, entryRemaining) * 100) / 100;
       if (amount <= 0) throw new BadRequestException('Сумма связи должна быть положительной');
       const mismatch = requested - amount;
-      const mismatchAmount = mismatch > 0.005 ? Math.round(mismatch * 100) / 100 : null;
+      const mismatchAmount = mismatch > EPS ? Math.round(mismatch * 100) / 100 : null;
       const note =
         mismatchAmount != null
           ? `Расхождение сумм: к сопоставлению заявлено ${requested.toFixed(2)} ₽, зафиксировано ${amount.toFixed(2)} ₽ (разница ${mismatchAmount.toFixed(2)} ₽)`
@@ -491,7 +563,7 @@ export class BankReconciliationService {
     return {
       bankEntryId: entry.id,
       created: prepared.length,
-      warnings: prepared.filter((p) => p.note).map((p) => p.note),
+      warnings: [...prepared.filter((p) => p.note).map((p) => p.note), ...crossTypeNotes],
     };
   }
 

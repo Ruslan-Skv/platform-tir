@@ -2,7 +2,9 @@ import * as XLSX from 'xlsx';
 
 import { BankEntryType } from '@prisma/client';
 
+import { isOrganizationName } from '../../common/utils/counterparty-name.util';
 import { parseStatementAmount } from './sber-statement-parser';
+import { detectEntryType } from './statement-entry-type';
 
 /** Распознанная строка кредитовой операции выписки Альфа-Банка. */
 export type ParsedAlfaEntry = {
@@ -107,15 +109,20 @@ export function parseAlfaStatement(buffer: Buffer): ParsedAlfaStatement {
     const { fee, terminal } = parsePurpose(purpose);
 
     // Эквайринг: плательщик по операции — сам Альфа-Банк (транзитный счёт 30233…).
-    const isAcquiring = /АЛЬФА-БАНК/i.test(counterpartyText) && /ПСК/i.test(purpose);
+    const isBankPayer = /АЛЬФА-БАНК/i.test(counterpartyText);
+    const isAcquiring = isBankPayer && /ПСК/i.test(purpose);
     const counterparty = isAcquiring
       ? `Альфа-Банк · эквайринг${terminal ? ` (терминал ${terminal})` : ''}`
       : counterpartyText || null;
 
-    let entryType: BankEntryType = 'TERMINAL_QR';
-    if (!isAcquiring && /счет/i.test(purpose)) {
-      entryType = 'INVOICE_PAYMENT';
-    }
+    // Способ оплаты — по плательщику: эквайринг и СБП приходят от самого банка,
+    // входящий перевод от организации — оплата счёта (в ДП это «По счёту»).
+    const entryType: BankEntryType = detectEntryType({
+      purpose,
+      bankPayer: isBankPayer,
+      payerName: counterparty,
+      isInvoicePayer: isOrganizationName,
+    });
 
     const docNumber = cell(row, 1) || null;
     const noteParts: string[] = [];

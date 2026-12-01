@@ -296,3 +296,54 @@
   font-size: var(--admin-font-size-sm, 13px);
   color: var(--admin-text-secondary, #4b5563);
 }
+
+/* Списки кандидатов в модалке сопоставления */
+.subsectionTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--admin-space-sm, 8px);
+  margin: var(--admin-space-xs, 4px) 0;
+  font-size: var(--admin-font-size-xs, 12px);
+  font-weight: 700;
+  color: var(--admin-text-secondary, #4b5563);
+}
+
+/* Способ оплаты в списке оплат других способов */
+.movementForm {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border: 1px solid var(--admin-border, #e5e7eb);
+  border-radius: 999px;
+  font-size: var(--admin-font-size-xs, 12px);
+  color: var(--admin-text-muted, #6b7280);
+  white-space: nowrap;
+}
+
+/* Заказчик оплаты совпал с контрагентом зачисления */
+.partyMatch {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--admin-info-bg-soft, #eff6ff);
+  color: var(--admin-info-strong, #1d4ed8);
+  font-size: var(--admin-font-size-xs, 12px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.crossTypeHint {
+  margin: 0 0 var(--admin-space-xs, 4px);
+  font-size: var(--admin-font-size-xs, 12px);
+  color: var(--admin-warning, #b45309);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .movementForm {
+  border-color: var(--admin-border, #374151);
+  color: var(--admin-text-muted, #9ca3af);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .partyMatch {
+  background: rgba(59, 130, 246, 0.12);
+  color: #93c5fd;
+}

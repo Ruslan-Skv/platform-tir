@@ -5,6 +5,7 @@ import { useId, useMemo } from 'react';
 import type {
   ReconciliationEntry,
   ReconciliationHistoryItem,
+  ReconciliationMovement,
 } from '@/shared/api/accounting/admin-bank-reconciliation';
 import { AdminListRefreshButton } from '@/shared/ui/admin/AdminToolbarIconButton';
 import { DataTable } from '@/shared/ui/admin/DataTable';
@@ -70,10 +71,15 @@ function EntryStatusBadge({ entry }: { entry: ReconciliationEntry }) {
     return (
       <span
         className={`${styles.statusBadge} ${styles.statusSuggested}`}
-        title="Автоматика нашла подходящие оплаты ДП — проверьте и зафиксируйте"
+        title={
+          entry.suggestion.crossType
+            ? 'Автоматика нашла оплаты ДП другого способа с совпавшим контрагентом — проверьте состав и способ зачисления записи'
+            : 'Автоматика нашла подходящие оплаты ДП — проверьте и зафиксируйте'
+        }
       >
         Предложение {formatMoneyRub(entry.suggestion.amount)}
         {mismatch > 0 ? ` · расхождение ${formatMoneyRub(entry.suggestion.mismatchAmount!)}` : ''}
+        {entry.suggestion.crossType ? ' · другой способ' : ''}
       </span>
     );
   }
@@ -119,7 +125,7 @@ export function BankReconciliationPageView({ model }: BankReconciliationPageView
     linkPaymentToEntries,
     unlink,
     unlinkAll,
-    candidatesByType,
+    candidates,
     canEdit,
     canDelete,
   } = model;
@@ -345,14 +351,34 @@ export function BankReconciliationPageView({ model }: BankReconciliationPageView
     []
   );
 
-  const matchCandidates = currentMatchEntry
-    ? (candidatesByType.get(currentMatchEntry.entryType) ?? [])
-    : [];
+  /** Кандидаты ручной привязки: оплаты того же способа идут первым списком, оплаты
+   *  других способов — ниже (способ зачисления в записи банка мог определиться
+   *  неверно: например, оплата по счёту от организации отмечена как «Терминал + QR»). */
+  const matchCandidates = useMemo(() => {
+    const same: ReconciliationMovement[] = [];
+    const other: ReconciliationMovement[] = [];
+    for (const movement of candidates) {
+      const isSameType =
+        currentMatchEntry != null &&
+        paymentFormToEntryType(movement.paymentForm) === currentMatchEntry.entryType;
+      (isSameType ? same : other).push(movement);
+    }
+    return { same, other };
+  }, [candidates, currentMatchEntry]);
   const chooseEntryCandidates = useMemo(() => {
     if (!choosePayment) return [];
     const entryType = paymentFormToEntryType(choosePayment.paymentForm);
-    if (!entryType) return [];
-    return entries.filter((entry) => entry.entryType === entryType);
+    // Поступления того же способа — первыми; остальные не скрываем: способ
+    // зачисления в записи банка мог определиться неверно.
+    return entries
+      .filter((entry) => Number(entry.remainingAmount) > 0.005)
+      .map((entry, index) => ({ entry, index }))
+      .sort((a, b) => {
+        const rankA = a.entry.entryType === entryType ? 0 : 1;
+        const rankB = b.entry.entryType === entryType ? 0 : 1;
+        return rankA - rankB || a.index - b.index;
+      })
+      .map(({ entry }) => entry);
   }, [choosePayment, entries]);
 
   return (
@@ -631,7 +657,8 @@ export function BankReconciliationPageView({ model }: BankReconciliationPageView
         isOpen={currentMatchEntry != null}
         onClose={() => setMatchEntry(null)}
         entry={currentMatchEntry}
-        candidates={matchCandidates}
+        candidates={matchCandidates.same}
+        otherCandidates={matchCandidates.other}
         busy={acting}
         canEdit={canEdit}
         canDelete={canDelete}

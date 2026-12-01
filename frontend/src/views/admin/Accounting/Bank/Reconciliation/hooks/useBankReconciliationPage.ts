@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth';
 import {
   type ReconciliationEntry,
   type ReconciliationHistoryItem,
+  type ReconciliationMovement,
   type ReconciliationPreview,
   type UnmatchedPayment,
   createReconciliationLinks,
@@ -95,6 +96,14 @@ export function useBankReconciliationPage() {
   }, [filtersRestored, dateFrom, dateTo, lagDays, filtersCollapsed]);
 
   const load = useCallback(async () => {
+    // Поле «Дата от» могут очистить: без начала периода сверка не строится,
+    // запрос с пустой датой не отправляем.
+    if (!dateFrom) {
+      setPreview(null);
+      setError('Укажите дату начала периода сверки');
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -131,7 +140,7 @@ export function useBankReconciliationPage() {
         bankEntryId,
         movementIds.map((id) => ({ moneyMovementId: id }))
       );
-      setWarning(res.warnings[0] ?? null);
+      setWarning(res.warnings.join(' ') || null);
       setMatchEntry(null);
       await load();
     } catch (e) {
@@ -157,7 +166,7 @@ export function useBankReconciliationPage() {
         const res = await createReconciliationLinks(link.bankEntryId, [
           { moneyMovementId: movementId, amount: link.amount },
         ]);
-        warning ??= res.warnings[0] ?? null;
+        warning ??= res.warnings.join(' ') || null;
       }
       setWarning(warning);
       setChoosePayment(null);
@@ -202,26 +211,24 @@ export function useBankReconciliationPage() {
     setLagDays(3);
   };
 
-  /** Кандидаты для ручной привязки к записи: непокрытые оплаты того же способа,
-   *  включая те, что автоматика предложила другим записям. */
-  const candidatesByType = useMemo(() => {
-    const map = new Map<string, UnmatchedPayment[]>();
-    if (!preview) return map;
-    const add = (item: UnmatchedPayment) => {
-      const key = paymentFormToEntryType(item.paymentForm);
-      if (!key) return;
-      const list = map.get(key) ?? [];
-      if (!list.some((x) => x.id === item.id)) list.push(item);
-      map.set(key, list);
-    };
-    for (const payment of preview.unmatchedPayments) add(payment);
-    for (const entry of preview.entries) {
-      if (!entry.suggestion) continue;
-      for (const movement of entry.suggestion.movements) {
-        add({ ...movement, inTransit: false });
+  /** Кандидаты для ручной привязки: все непокрытые оплаты в окне сверки — любого
+   *  способа, включая предложенные автоматикой другим записям и датированные до
+   *  начала периода в пределах лага. Отбор по способу делает модалка сопоставления. */
+  const candidates = useMemo<ReconciliationMovement[]>(() => {
+    if (!preview) return [];
+    // Старый бэкенд не присылает candidates — собираем из «без поступления» и предложений.
+    if (!preview.candidates) {
+      const list: ReconciliationMovement[] = [];
+      const add = (item: ReconciliationMovement) => {
+        if (!list.some((x) => x.id === item.id)) list.push(item);
+      };
+      for (const payment of preview.unmatchedPayments) add(payment);
+      for (const entry of preview.entries) {
+        for (const movement of entry.suggestion?.movements ?? []) add(movement);
       }
+      return list;
     }
-    return map;
+    return preview.candidates;
   }, [preview]);
 
   return {
@@ -251,7 +258,7 @@ export function useBankReconciliationPage() {
     linkPaymentToEntries,
     unlink,
     unlinkAll,
-    candidatesByType,
+    candidates,
     canEdit,
     canDelete,
   };

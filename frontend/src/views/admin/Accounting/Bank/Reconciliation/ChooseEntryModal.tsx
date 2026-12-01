@@ -16,7 +16,8 @@ type ChooseEntryModalProps = {
   isOpen: boolean;
   onClose: () => void;
   payment: UnmatchedPayment | null;
-  /** Поступления с ненулевым остатком того же способа. */
+  /** Поступления с ненулевым остатком: того же способа — первыми, дальше остальных
+   *  способов (способ зачисления в записи банка мог определиться неверно). */
   entries: ReconciliationEntry[];
   busy: boolean;
   canEdit: boolean;
@@ -109,7 +110,7 @@ export function ChooseEntryModal({
 
         {candidates.length === 0 ? (
           <p className={styles.emptyHint}>
-            Нет несвёренных поступлений этого способа за период — оплата не поступила.
+            Нет несвёренных поступлений за период — оплата не поступила.
           </p>
         ) : (
           <ul className={styles.movementList}>

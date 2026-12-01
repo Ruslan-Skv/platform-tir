@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
@@ -13,14 +13,21 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+/** Пустое поле даты — это «без даты», а не некорректная дата. */
+const emptyDateToUndefined = ({ value }: { value: unknown }) =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+
 export class QueryReconciliationDto {
   /** Начало периода сверки (YYYY-MM-DD) — по дате зачисления банка. */
   @IsDateString()
   dateFrom: string;
 
-  /** Конец периода сверки (YYYY-MM-DD). */
+  /** Конец периода сверки (YYYY-MM-DD). Без даты период открыт — до сегодняшнего дня
+   *  (кнопка «Весь текущий месяц» и очищенное поле «Дата до»). */
+  @IsOptional()
+  @Transform(emptyDateToUndefined)
   @IsDateString()
-  dateTo: string;
+  dateTo?: string;
 
   /** Лаг зачисления в днях: оплата ДП может прийти на счёт в течение этих дней. */
   @IsOptional()
