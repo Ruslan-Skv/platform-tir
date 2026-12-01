@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { MoneyMovementPackageSnapshotService } from '../../money-movements/money-movement-package-snapshot.service';
 import { PrismaService } from '../../../database/prisma.service';
 import {
   buildPackageCustomerBlockFromCustomerRow,
@@ -19,7 +20,10 @@ import { parseLinkedCrmCustomerId } from '../../customers/customer-linked-packag
  */
 @Injectable()
 export class ContractDocumentPackageCustomerSyncService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly moneyMovements: MoneyMovementPackageSnapshotService,
+  ) {}
 
   async syncCustomerInPackages(customer: CustomerRowForPackageSync): Promise<number> {
     const customerId = customer.id.trim();
@@ -63,6 +67,8 @@ export class ContractDocumentPackageCustomerSyncService {
         data: { formData: nextFormData as never },
         select: { id: true },
       });
+      // Снимок заказчика в записях журнала ДП по оплатам пакета следует за блоком «Заказчик».
+      await this.moneyMovements.refreshFromPackage(pkg.id);
       updatedCount += 1;
     }
     return updatedCount;

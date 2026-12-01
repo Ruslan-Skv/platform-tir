@@ -91,7 +91,12 @@ describe('ContractDocumentPackageCustomerSyncService.syncCustomerInPackages', ()
         ),
       },
     };
-    return { service: new ContractDocumentPackageCustomerSyncService(prisma as never), updates };
+    const moneyMovements = { refreshFromPackage: jest.fn().mockResolvedValue(0) };
+    const service = new ContractDocumentPackageCustomerSyncService(
+      prisma as never,
+      moneyMovements as never,
+    );
+    return { service, updates, moneyMovements };
   }
 
   const LINKED = { _linkedCrmCustomerId: 'cust_1' };
@@ -117,6 +122,26 @@ describe('ContractDocumentPackageCustomerSyncService.syncCustomerInPackages', ()
     expect(updates[0].formData.object).toMatchObject({
       objectAddress: 'Мурманск, Кольский, 13к2-3',
     });
+  });
+
+  it('после записи пакета обновляет снимок заказчика в записях журнала ДП', async () => {
+    const { service, updates, moneyMovements } = makeService([
+      {
+        id: 'pkg_1',
+        status: 'IN_PROGRESS',
+        formData: {
+          ...LINKED,
+          customer: { type: 'PERSON', fullName: 'Рина', phones: ['+79990001111'] },
+          object: {},
+        },
+      },
+    ]);
+
+    await service.syncCustomerInPackages(makeCustomer());
+
+    expect(updates).toHaveLength(1);
+    expect(moneyMovements.refreshFromPackage).toHaveBeenCalledTimes(1);
+    expect(moneyMovements.refreshFromPackage).toHaveBeenCalledWith('pkg_1');
   });
 
   it('не трогает подписанные и отказные пакеты и пакеты других заказчиков', async () => {

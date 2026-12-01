@@ -10,6 +10,11 @@ import { PrismaService } from '../../database/prisma.service';
 import { computePackageEffectiveManagerUserId } from '../contract-document-packages/list-pipeline/package-list-pipeline-status';
 import { ManagerIncassationsService } from './manager-incassations.service';
 import { ManagerSalesStatsService } from './manager-sales-stats.service';
+import {
+  contractSnapshotFromPackage,
+  MoneyMovementPackageSnapshotService,
+  snapshotFields,
+} from './money-movement-package-snapshot.service';
 import { serializeMoneyMovement } from './money-movement-serialize';
 import { SalesTotalsNotifyService } from './sales-totals-notify.service';
 
@@ -24,22 +29,6 @@ const SIGNATORY_PROFILES_TAB = 'signatory_profiles';
  *  (золотая печать в журнале ДП). Должно совпадать с отсутствием формы
  *  в PAYMENT_FORM_TO_ENTRY_TYPE модуля банковской сверки. */
 const MANUALLY_RECONCILABLE_FORMS: PaymentForm[] = [PaymentForm.CASH, PaymentForm.LC_TRANSFER];
-
-function contractNumberFromFormData(formData: unknown): string | null {
-  if (!formData || typeof formData !== 'object') return null;
-  const contract = (formData as Record<string, unknown>).contract;
-  if (!contract || typeof contract !== 'object') return null;
-  const num = (contract as Record<string, unknown>).number;
-  return typeof num === 'string' && num.trim() ? num.trim() : null;
-}
-
-function customerNameFromFormData(formData: unknown): string | null {
-  if (!formData || typeof formData !== 'object') return null;
-  const customer = (formData as Record<string, unknown>).customer;
-  if (!customer || typeof customer !== 'object') return null;
-  const fullName = (customer as Record<string, unknown>).fullName;
-  return typeof fullName === 'string' && fullName.trim() ? fullName.trim() : null;
-}
 
 /** «Офис закл.» договора (formData.contract.officeId — id из справочника офисов). */
 function officeIdFromFormData(formData: unknown): string | null {
@@ -82,6 +71,7 @@ export class MoneyMovementsService {
     private readonly incassations: ManagerIncassationsService,
     private readonly salesStats: ManagerSalesStatsService,
     private readonly salesTotalsNotify: SalesTotalsNotifyService,
+    private readonly packageSnapshots: MoneyMovementPackageSnapshotService,
   ) {}
 
   async findAll(params?: {
@@ -144,12 +134,18 @@ export class MoneyMovementsService {
     }
     if (search?.trim()) {
       const q = search.trim();
+      // Снимок реквизитов в записи мог устареть (номер договора сменили после
+      // оплаты) — ищем и по актуальным номеру и заказчику пакета.
+      const livePackageIds = await this.packageSnapshots.findPackageIdsMatching(q);
       where.OR = [
         { contractNumber: { contains: q, mode: 'insensitive' } },
         { customerName: { contains: q, mode: 'insensitive' } },
         { basis: { contains: q, mode: 'insensitive' } },
         { notes: { contains: q, mode: 'insensitive' } },
         { salaryRecipientName: { contains: q, mode: 'insensitive' } },
+        ...(livePackageIds.length
+          ? [{ packageId: { in: livePackageIds }, sourceId: { not: null } }]
+          : []),
       ];
     }
     if (reconciliation) {
@@ -274,12 +270,18 @@ export class MoneyMovementsService {
     ];
     const cashBalances = await this.incassations.getCashBalances(balanceManagerIds);
 
+    // Номер и заказчик авто-записей — снимок данных договора. Пакет могли изменить
+    // после оплаты путём без синхронизации снимка (ЭП) — показываем реквизиты пакета.
+    const liveSnapshots = await this.packageSnapshots.liveSnapshotsFor(rawData);
+
     return {
       data: rawData.map((row) => {
         // Активная подмена менеджера движения на дату платежа — бейдж «подмена».
         const substituteId = substituteManagerIdAt(subPeriods, row.managerId, row.paymentDate);
+        const live = row.sourceId ? liveSnapshots.get(row.packageId ?? '') : undefined;
         return {
           ...serializeMoneyMovement(row),
+          ...(live ? snapshotFields(live) : {}),
           /** Оплата полностью сверена с поступлением банка (наличные и переводы
            *  на ЛК не сверяются — у них ручная сверка супер-админом). */
           reconciled: this.isMovementReconciled(row),
@@ -479,6 +481,7 @@ export class MoneyMovementsService {
       // Принявший оплату — записавший её сотрудник: наличные лежат в его кассе,
       // даже когда договор ведёт другой менеджер (другой офис / подмена).
       const acceptedById = payment.recordedById ?? null;
+      const snapshot = contractSnapshotFromPackage(pkg);
 
       await this.prisma.moneyMovement.create({
         data: {
@@ -496,9 +499,8 @@ export class MoneyMovementsService {
           acceptedById,
           cashHolderId: acceptedById ?? (managerId || null),
           office: office?.name ?? null,
-          contractNumber: contractNumberFromFormData(pkg?.formData) ?? null,
-          customerName:
-            customerNameFromFormData(pkg?.formData) ?? pkg?.documentObject?.customerName ?? null,
+          contractNumber: snapshot.contractNumber,
+          customerName: snapshot.customerName,
           direction: pkg ? (PACKAGE_KIND_DIRECTION_NAME[pkg.kind] ?? pkg.kind) : null,
         },
       });
@@ -570,6 +572,9 @@ export class MoneyMovementsService {
           cashHolderId: acceptedById ?? (managerId || null),
         },
       });
+      // Номер и заказчик — производные данных договора: правка оплаты поддерживает
+      // их актуальными, как и менеджера записи.
+      await this.packageSnapshots.refreshFromPackage(payment.packageId);
       this.salesTotalsNotify.onSalesChanged();
     } catch (error) {
       this.logger.error(

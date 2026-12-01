@@ -5,6 +5,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { ContractConcludedNotifyService } from '../../contract-concluded-notify/contract-concluded-notify.service';
 import { ContractDocumentSigningService } from '../../contract-document-signing/contract-document-signing.service';
 import { preserveRemoteSigningStateOnUpdate } from '../../contract-document-signing/stage/signing-state-preservation';
+import { MoneyMovementPackageSnapshotService } from '../money-movements/money-movement-package-snapshot.service';
 import { RepairScheduleFromPackageService } from '../repair-schedules/repair-schedule-from-package.service';
 import { SalaryContractsSyncService } from '../salary/services/salary-contracts-sync.service';
 import { contractDocumentPackageInclude } from './contract-package.include';
@@ -36,6 +37,7 @@ export class ContractDocumentPackageCrudService {
     private readonly contractConcludedNotify: ContractConcludedNotifyService,
     private readonly signingSessions: ContractDocumentSigningService,
     private readonly salarySync: SalaryContractsSyncService,
+    private readonly moneyMovements: MoneyMovementPackageSnapshotService,
   ) {}
 
   async create(dto: CreateContractDocumentPackageDto, createdById?: string) {
@@ -242,6 +244,11 @@ export class ContractDocumentPackageCrudService {
           `Отзыв сессий ЭП при ручном подписании пакета ${id} не выполнен: ${message}`,
         );
       }
+    }
+    // Снимок реквизитов договора (номер, заказчик) в журнале ДП обновляется из
+    // пакета, чтобы правки договора не застывали в журнале на момент оплаты.
+    if (formDataToSave !== undefined) {
+      await this.moneyMovements.refreshFromPackage(updated.id);
     }
     if (recordVersion) {
       await this.appendPackageVersion(

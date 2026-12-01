@@ -5,11 +5,12 @@ import { CustomersCrmService } from './customers-crm.service';
 import { CustomersDuplicatesService } from './customers-duplicates.service';
 import { CustomersController } from './customers.controller';
 import { DatabaseModule } from '../../database/database.module';
+import { MoneyMovementsModule } from '../money-movements/money-movements.module';
 import { ContractDocumentPackageEstimatePresetsService } from '../contract-document-packages/contract-document-package-estimate-presets.service';
 import { ContractDocumentPackageCustomerSyncService } from '../contract-document-packages/customer-sync/contract-document-package-customer-sync.service';
 
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, MoneyMovementsModule],
   controllers: [CustomersController],
   providers: [
     CustomersService,
@@ -17,7 +18,8 @@ import { ContractDocumentPackageCustomerSyncService } from '../contract-document
     CustomersCrmService,
     CustomersDuplicatesService,
     // Синхронизация данных заказчика из карточки CRM в расчёты и пакеты документов;
-    // сервисам нужен только Prisma, поэтому подключены напрямую, без тяжёлого модуля пакетов.
+    // подключены напрямую, без тяжёлого модуля пакетов (синхронизации пакетов нужен
+    // ещё снимок журнала ДП — MoneyMovementsModule).
     ContractDocumentPackageEstimatePresetsService,
     ContractDocumentPackageCustomerSyncService,
   ],
