@@ -4,10 +4,8 @@ import { PrismaService } from '../../../database/prisma.service';
 import {
   type EffectivePeriod,
   findPeriodsOverlap,
-  parseIsoDateOrNull,
   periodLabel,
   sortPeriods,
-  validateContinuousChain,
 } from '../../../common/utils/effective-periods.helper';
 import {
   DEFAULT_GLOBAL_PARAMS,
@@ -18,53 +16,26 @@ import {
 } from '../salary.constants';
 import {
   type CreateSalaryCategoryDto,
-  SaveSalaryCategoryRatesDto,
   UpdateSalaryCategoryDto,
   UpsertSalaryRateRuleDto,
 } from '../dto/salary-category.dto';
+import { UpdateSalaryBrigadierDto } from '../dto/save-salary-global-settings.dto';
 import {
-  SaveSalaryEmployeeSalaryPeriodsDto,
-  SaveSalaryGlobalParamsDto,
-  SaveSalarySalesPlanPeriodsDto,
-  UpdateSalaryBrigadierDto,
-} from '../dto/save-salary-global-settings.dto';
-
-/** Числовые поля общих параметров (датированы — периоды salary_global_params). */
-const GLOBAL_PARAM_KEYS = [
-  'taxPercent',
-  'workModeEnforced',
-  'workModePenaltyRub',
-  'autoCloseEnforced',
-  'autoClosePenaltyRub',
-  'cashQrBonusEnforced',
-  'cashQrBonusPercent',
-  'truancyEnforced',
-  'salesBonusFirstPlace',
-  'salesBonusSecondPlace',
-  'salesBonusThirdPlace',
-  'salesBonusMinSales',
-] as const;
-
-/** Поля ставок направления (датированы — периоды salary_category_rates). */
-const CATEGORY_RATE_KEYS = [
-  'vsPercent',
-  'splitSign',
-  'splitClose',
-  'managerPercent',
-  'surveyorPercent',
-  'brigadierPercent',
-  'minPrepaidPercent',
-] as const;
-
-/** Поля плана продаж менеджера. */
-const PLAN_KEYS = [
-  'threshold1',
-  'threshold2',
-  'threshold3',
-  'percent1',
-  'percent2',
-  'percent3',
-] as const;
+  BRIGADIER_INCLUDE,
+  CATEGORY_LEAD_SPECIALIST_INCLUDE,
+  CATEGORY_RATE_KEYS,
+  GLOBAL_PARAM_KEYS,
+  PERSON_SELECT,
+  type UserPeriodRow,
+  ensureCategory,
+  groupUserPeriods,
+  parsePeriod,
+  pickValues,
+  planValues,
+  resolveUserId,
+  serializePeriod,
+  userFullName,
+} from './salary-settings-periods.helper';
 
 /** Ставки нового направления по умолчанию (первый период). */
 const DEFAULT_CATEGORY_RATES = {
@@ -77,139 +48,11 @@ const DEFAULT_CATEGORY_RATES = {
   minPrepaidPercent: 0,
 } as const;
 
-/** Пользователь для ответов настроек: id + ФИО. */
-const PERSON_SELECT = { id: true, firstName: true, lastName: true } as const;
-const BRIGADIER_INCLUDE = { brigadier: { select: PERSON_SELECT } } as const;
-const CATEGORY_LEAD_SPECIALIST_INCLUDE = { leadSpecialist: { select: PERSON_SELECT } } as const;
-
-type PeriodDatesInput = { id?: string; dateFrom?: string | null; dateTo?: string | null };
-type ParsedPeriodDates = { id?: string; dateFrom: Date | null; dateTo: Date | null };
-
-/** ФИО пользователя для ответов («Фамилия Имя»), либо null. */
-function userFullName(
-  user: { firstName: string | null; lastName: string | null } | null | undefined,
-) {
-  return user != null
-    ? [user.lastName, user.firstName].filter(Boolean).join(' ').trim() || null
-    : null;
-}
-
-/** Период из запроса: разбор дат (остальные поля записи сохраняются) и «конец не раньше начала». */
-function parsePeriod<T extends PeriodDatesInput>(
-  input: T,
-  label: string,
-): Omit<T, 'dateFrom' | 'dateTo'> & ParsedPeriodDates {
-  try {
-    const dateFrom = parseIsoDateOrNull(input.dateFrom);
-    const dateTo = parseIsoDateOrNull(input.dateTo);
-    if (dateFrom && dateTo && dateTo < dateFrom) {
-      throw new Error(`дата окончания (${input.dateTo}) раньше даты начала (${input.dateFrom})`);
-    }
-    const rest = Object.fromEntries(
-      Object.entries(input).filter(([key]) => key !== 'dateFrom' && key !== 'dateTo'),
-    ) as Omit<T, 'dateFrom' | 'dateTo'>;
-    return { ...rest, dateFrom, dateTo };
-  } catch (e) {
-    throw new BadRequestException(
-      `${label}: ${e instanceof Error ? e.message : 'некорректная дата'}`,
-    );
-  }
-}
-
-/** «Чужой» id периода (принадлежит другой записи) — ошибка. */
-function assertOwnIds(periods: ParsedPeriodDates[], existingIds: Set<string>, label: string) {
-  for (const period of periods) {
-    if (period.id && !existingIds.has(period.id)) {
-      throw new BadRequestException(`${label}: период не найден`);
-    }
-  }
-}
-
-function assertNoOverlap(periods: EffectivePeriod[], label: string) {
-  const overlap = findPeriodsOverlap(periods);
-  if (overlap) {
-    throw new BadRequestException(
-      `${label} пересекаются: ${periodLabel(overlap[0])} и ${periodLabel(overlap[1])}`,
-    );
-  }
-}
-
-/** Период для ответа: id, границы «ГГГГ-ММ-ДД» и значения. */
-function serializePeriod(
-  row: EffectivePeriod & { id: string },
-  values: Record<string, number | boolean>,
-) {
-  return {
-    id: row.id,
-    dateFrom: toDateIso(row.dateFrom),
-    dateTo: toDateIso(row.dateTo),
-    ...values,
-  };
-}
-
-/** Поля записи по ключам: Decimal → number, логические — как есть. */
-function pickValues<K extends string>(
-  row: Record<string, unknown>,
-  keys: readonly K[],
-): Record<K, number | boolean> {
-  const out = {} as Record<K, number | boolean>;
-  for (const key of keys) {
-    const value = row[key];
-    out[key] = typeof value === 'boolean' ? value : toNum(value as Prisma.Decimal | number | null);
-  }
-  return out;
-}
-
 /**
- * Синхронизация периодов: отсутствующие удаляются, свои обновляются по id, без id создаются.
+ * Настройки расчёта з/п — чтение и справочники: агрегат настроек, назначение
+ * бригадира, направления и правила ставок по офисам. Запись датированных периодов —
+ * SalaryPeriodSettingsService.
  */
-async function syncPeriods<T extends ParsedPeriodDates>(
-  tx: Prisma.TransactionClient,
-  rows: T[],
-  hooks: {
-    removeMissing: (keepIds: string[]) => Promise<unknown>;
-    update: (tx: Prisma.TransactionClient, period: T) => Promise<unknown>;
-    create: (tx: Prisma.TransactionClient, period: T) => Promise<unknown>;
-  },
-) {
-  const keepIds = rows.map((r) => r.id).filter((id): id is string => Boolean(id));
-  await hooks.removeMissing(keepIds);
-  for (const period of rows) {
-    if (period.id) await hooks.update(tx, period);
-    else await hooks.create(tx, period);
-  }
-}
-
-type UserPeriodRow = EffectivePeriod & {
-  userId: string;
-  user: { id: string; firstName: string | null; lastName: string | null };
-};
-
-/** Периоды нескольких сотрудников → по сотруднику с его периодами. */
-function groupUserPeriods<R extends UserPeriodRow & { id: string }>(
-  rows: R[],
-  valueOf: (row: R) => Record<string, number>,
-) {
-  const byUser = new Map<string, { userId: string; userName: string | null; rows: R[] }>();
-  for (const row of rows) {
-    const group = byUser.get(row.userId) ?? {
-      userId: row.userId,
-      userName: userFullName(row.user),
-      rows: [],
-    };
-    group.rows.push(row);
-    byUser.set(row.userId, group);
-  }
-  return [...byUser.values()].map((group) => ({
-    userId: group.userId,
-    userName: group.userName,
-    periods: sortPeriods(group.rows).map((row) => serializePeriod(row, valueOf(row))),
-  }));
-}
-
-const planValues = (row: Record<string, unknown>) =>
-  pickValues(row, PLAN_KEYS) as Record<(typeof PLAN_KEYS)[number], number>;
-
 @Injectable()
 export class SalarySettingsService {
   constructor(private prisma: PrismaService) {}
@@ -276,7 +119,7 @@ export class SalarySettingsService {
     await this.ensureGlobalRow();
     const updated = await this.prisma.salaryGlobalSetting.update({
       where: { id: 'singleton' },
-      data: { brigadierUserId: await this.resolveUserId(dto.brigadierUserId) },
+      data: { brigadierUserId: await resolveUserId(this.prisma, dto.brigadierUserId) },
       include: BRIGADIER_INCLUDE,
     });
     return {
@@ -286,131 +129,6 @@ export class SalarySettingsService {
     };
   }
 
-  // --- Общие параметры: непрерывная шкала периодов ---
-
-  async saveGlobalParams(dto: SaveSalaryGlobalParamsDto) {
-    const parsed = dto.periods.map((p, i) => parsePeriod(p, `Период параметров №${i + 1}`));
-    const chainError = validateContinuousChain(parsed);
-    if (chainError) throw new BadRequestException(chainError);
-    const existing = await this.prisma.salaryGlobalParams.findMany({ select: { id: true } });
-    assertOwnIds(parsed, new Set(existing.map((e) => e.id)), 'Общие параметры');
-    await this.prisma.$transaction((tx) =>
-      syncPeriods(tx, parsed, {
-        removeMissing: (keepIds) =>
-          tx.salaryGlobalParams.deleteMany({
-            where: keepIds.length > 0 ? { id: { notIn: keepIds } } : {},
-          }),
-        update: (tx, period) =>
-          tx.salaryGlobalParams.update({
-            where: { id: period.id! },
-            data: {
-              ...pickValues(period as unknown as Record<string, unknown>, GLOBAL_PARAM_KEYS),
-              dateFrom: period.dateFrom,
-              dateTo: period.dateTo,
-            } as Prisma.SalaryGlobalParamsUncheckedUpdateInput,
-          }),
-        create: (tx, period) =>
-          tx.salaryGlobalParams.create({
-            data: {
-              ...pickValues(period as unknown as Record<string, unknown>, GLOBAL_PARAM_KEYS),
-              dateFrom: period.dateFrom,
-              dateTo: period.dateTo,
-            } as unknown as Prisma.SalaryGlobalParamsUncheckedCreateInput,
-          }),
-      }),
-    );
-    const rows = await this.prisma.salaryGlobalParams.findMany();
-    return sortPeriods(rows).map((p) => ({
-      ...serializePeriod(p, pickValues(p as unknown as Record<string, unknown>, GLOBAL_PARAM_KEYS)),
-    }));
-  }
-
-  // --- Оклады сотрудников: периоды без пересечений ---
-
-  async saveEmployeeSalaryPeriods(userId: string, dto: SaveSalaryEmployeeSalaryPeriodsDto) {
-    await this.resolveUserId(userId);
-    const parsed = dto.periods.map((p, i) => parsePeriod(p, `Период оклада №${i + 1}`));
-    assertNoOverlap(parsed, 'Периоды оклада');
-    const existing = await this.prisma.salaryEmployeeSalary.findMany({
-      where: { userId },
-      select: { id: true },
-    });
-    assertOwnIds(parsed, new Set(existing.map((e) => e.id)), 'Оклад');
-    await this.prisma.$transaction((tx) =>
-      syncPeriods(tx, parsed, {
-        removeMissing: (keepIds) =>
-          tx.salaryEmployeeSalary.deleteMany({
-            where: { userId, ...(keepIds.length > 0 ? { id: { notIn: keepIds } } : {}) },
-          }),
-        update: (tx, period) =>
-          tx.salaryEmployeeSalary.update({
-            where: { id: period.id! },
-            data: {
-              monthlySalary: period.monthlySalary,
-              dateFrom: period.dateFrom,
-              dateTo: period.dateTo,
-            },
-          }),
-        create: (tx, period) =>
-          tx.salaryEmployeeSalary.create({
-            data: {
-              userId,
-              monthlySalary: period.monthlySalary,
-              dateFrom: period.dateFrom,
-              dateTo: period.dateTo,
-            },
-          }),
-      }),
-    );
-    return this.getUserPeriods('salary', userId);
-  }
-
-  async removeEmployeeSalaries(userId: string) {
-    await this.prisma.salaryEmployeeSalary.deleteMany({ where: { userId } });
-    return { ok: true };
-  }
-
-  // --- Планы продаж менеджеров: периоды без пересечений ---
-
-  async saveSalesPlanPeriods(userId: string, dto: SaveSalarySalesPlanPeriodsDto) {
-    await this.resolveUserId(userId);
-    const parsed = dto.periods.map((p, i) => parsePeriod(p, `Период плана №${i + 1}`));
-    assertNoOverlap(parsed, 'Периоды плана');
-    const existing = await this.prisma.salaryManagerSalesPlan.findMany({
-      where: { userId },
-      select: { id: true },
-    });
-    assertOwnIds(parsed, new Set(existing.map((e) => e.id)), 'План продаж');
-    const values = (period: (typeof parsed)[number]) =>
-      pickValues(period as unknown as Record<string, unknown>, PLAN_KEYS) as Record<
-        (typeof PLAN_KEYS)[number],
-        number
-      >;
-    await this.prisma.$transaction((tx) =>
-      syncPeriods(tx, parsed, {
-        removeMissing: (keepIds) =>
-          tx.salaryManagerSalesPlan.deleteMany({
-            where: { userId, ...(keepIds.length > 0 ? { id: { notIn: keepIds } } : {}) },
-          }),
-        update: (tx, period) =>
-          tx.salaryManagerSalesPlan.update({
-            where: { id: period.id! },
-            data: { ...values(period), dateFrom: period.dateFrom, dateTo: period.dateTo },
-          }),
-        create: (tx, period) =>
-          tx.salaryManagerSalesPlan.create({
-            data: { userId, ...values(period), dateFrom: period.dateFrom, dateTo: period.dateTo },
-          }),
-      }),
-    );
-    return this.getUserPeriods('plan', userId);
-  }
-
-  async removeSalesPlans(userId: string) {
-    await this.prisma.salaryManagerSalesPlan.deleteMany({ where: { userId } });
-    return { ok: true };
-  }
-
   // --- Направления ---
 
   async createCategory(dto: CreateSalaryCategoryDto) {
@@ -418,7 +136,7 @@ export class SalarySettingsService {
     if (existing) {
       throw new BadRequestException(`Направление с кодом «${dto.code}» уже существует`);
     }
-    const leadSpecialistUserId = await this.resolveUserId(dto.leadSpecialistUserId);
+    const leadSpecialistUserId = await resolveUserId(this.prisma, dto.leadSpecialistUserId);
     // Ставки направления живут периодами: при создании открывается первый бессрочный период
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.salaryCategory.create({
@@ -448,70 +166,22 @@ export class SalarySettingsService {
     });
   }
 
-  /** Справочные поля направления; ставки меняются отдельно — saveCategoryRates. */
+  /** Справочные поля направления; ставки меняются отдельно — SalaryPeriodSettingsService.saveCategoryRates. */
   async updateCategory(id: string, dto: UpdateSalaryCategoryDto) {
-    await this.ensureCategory(id);
+    await ensureCategory(this.prisma, id);
     const data: Prisma.SalaryCategoryUncheckedUpdateInput = {};
     if (dto.code !== undefined) data.code = dto.code;
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.leadSpecialistUserId !== undefined) {
-      data.leadSpecialistUserId = await this.resolveUserId(dto.leadSpecialistUserId);
+      data.leadSpecialistUserId = await resolveUserId(this.prisma, dto.leadSpecialistUserId);
     }
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     return this.prisma.salaryCategory.update({ where: { id }, data });
   }
 
-  /** Ставки направления: полный список периодов (непрерывная шкала). */
-  async saveCategoryRates(categoryId: string, dto: SaveSalaryCategoryRatesDto) {
-    await this.ensureCategory(categoryId);
-    const parsed = dto.periods.map((p, i) => parsePeriod(p, `Период ставок №${i + 1}`));
-    const chainError = validateContinuousChain(parsed);
-    if (chainError) throw new BadRequestException(chainError);
-    const existing = await this.prisma.salaryCategoryRates.findMany({
-      where: { categoryId },
-      select: { id: true },
-    });
-    assertOwnIds(parsed, new Set(existing.map((e) => e.id)), 'Ставки направления');
-    const values = (period: (typeof parsed)[number]) =>
-      pickValues(period as unknown as Record<string, unknown>, CATEGORY_RATE_KEYS);
-    await this.prisma.$transaction((tx) =>
-      syncPeriods(tx, parsed, {
-        removeMissing: (keepIds) =>
-          tx.salaryCategoryRates.deleteMany({
-            where: { categoryId, ...(keepIds.length > 0 ? { id: { notIn: keepIds } } : {}) },
-          }),
-        update: (tx, period) =>
-          tx.salaryCategoryRates.update({
-            where: { id: period.id! },
-            data: {
-              ...values(period),
-              dateFrom: period.dateFrom,
-              dateTo: period.dateTo,
-            } as Prisma.SalaryCategoryRatesUncheckedUpdateInput,
-          }),
-        create: (tx, period) =>
-          tx.salaryCategoryRates.create({
-            data: {
-              categoryId,
-              ...values(period),
-              dateFrom: period.dateFrom,
-              dateTo: period.dateTo,
-            } as unknown as Prisma.SalaryCategoryRatesUncheckedCreateInput,
-          }),
-      }),
-    );
-    const rows = await this.prisma.salaryCategoryRates.findMany({ where: { categoryId } });
-    return sortPeriods(rows).map((r) => ({
-      ...serializePeriod(
-        r,
-        pickValues(r as unknown as Record<string, unknown>, CATEGORY_RATE_KEYS),
-      ),
-    }));
-  }
-
   async removeCategory(id: string) {
-    await this.ensureCategory(id);
+    await ensureCategory(this.prisma, id);
     const contractsCount = await this.prisma.salaryContract.count({ where: { categoryId: id } });
     if (contractsCount > 0) {
       throw new BadRequestException(
@@ -526,7 +196,7 @@ export class SalarySettingsService {
   // --- Правила ставок по офисам: переопределение на период ---
 
   async upsertRateRule(categoryId: string, dto: UpsertSalaryRateRuleDto) {
-    await this.ensureCategory(categoryId);
+    await ensureCategory(this.prisma, categoryId);
     if (dto.officeId) {
       const office = await this.prisma.office.findUnique({ where: { id: dto.officeId } });
       if (!office) throw new NotFoundException(`Офис ${dto.officeId} не найден`);
@@ -589,32 +259,6 @@ export class SalarySettingsService {
   }
 
   // --- Внутреннее ---
-
-  /** Периоды оклада / плана одного сотрудника с его ФИО. */
-  private async getUserPeriods(kind: 'salary' | 'plan', userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: PERSON_SELECT,
-    });
-    if (kind === 'salary') {
-      const rows = await this.prisma.salaryEmployeeSalary.findMany({ where: { userId } });
-      return {
-        userId,
-        userName: userFullName(user),
-        periods: sortPeriods(rows).map((row) =>
-          serializePeriod(row, { monthlySalary: toNum(row.monthlySalary) }),
-        ),
-      };
-    }
-    const rows = await this.prisma.salaryManagerSalesPlan.findMany({ where: { userId } });
-    return {
-      userId,
-      userName: userFullName(user),
-      periods: sortPeriods(rows).map((row) =>
-        serializePeriod(row, planValues(row as unknown as Record<string, unknown>)),
-      ),
-    };
-  }
 
   private serializeCategory(category: {
     id: string;
@@ -690,27 +334,11 @@ export class SalarySettingsService {
     }
   }
 
-  /** Идентификатор пользователя из DTO: '' → null, с проверкой существования. */
-  private async resolveUserId(userId: string | null | undefined): Promise<string | null> {
-    const trimmed = userId?.trim() || null;
-    if (trimmed) {
-      const user = await this.prisma.user.findUnique({ where: { id: trimmed } });
-      if (!user) throw new NotFoundException(`Пользователь ${trimmed} не найден`);
-    }
-    return trimmed;
-  }
-
   private ensureGlobalRow() {
     return this.prisma.salaryGlobalSetting.upsert({
       where: { id: 'singleton' },
       create: { id: 'singleton' },
       update: {},
     });
-  }
-
-  private async ensureCategory(id: string) {
-    const category = await this.prisma.salaryCategory.findUnique({ where: { id } });
-    if (!category) throw new NotFoundException(`Направление ${id} не найдено`);
-    return category;
   }
 }

@@ -4,6 +4,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SalarySettingsService } from './services/salary-settings.service';
+import { SalaryPeriodSettingsService } from './services/salary-period-settings.service';
 import {
   SaveSalaryEmployeeSalaryPeriodsDto,
   SaveSalaryGlobalParamsDto,
@@ -34,7 +35,10 @@ const SALARY_SECTION_ROLES = [
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...SALARY_SECTION_ROLES)
 export class SalarySettingsController {
-  constructor(private readonly settings: SalarySettingsService) {}
+  constructor(
+    private readonly settings: SalarySettingsService,
+    private readonly periods: SalaryPeriodSettingsService,
+  ) {}
 
   @Get()
   getSettings() {
@@ -46,7 +50,7 @@ export class SalarySettingsController {
   @Put('global-params')
   @Roles('SUPER_ADMIN')
   saveGlobalParams(@Body() dto: SaveSalaryGlobalParamsDto) {
-    return this.settings.saveGlobalParams(dto);
+    return this.periods.saveGlobalParams(dto);
   }
 
   @Put('global')
@@ -63,25 +67,25 @@ export class SalarySettingsController {
     @Param('userId') userId: string,
     @Body() dto: SaveSalaryEmployeeSalaryPeriodsDto,
   ) {
-    return this.settings.saveEmployeeSalaryPeriods(userId, dto);
+    return this.periods.saveEmployeeSalaryPeriods(userId, dto);
   }
 
   @Delete('employee-salaries/:userId')
   @Roles('SUPER_ADMIN')
   removeEmployeeSalaries(@Param('userId') userId: string) {
-    return this.settings.removeEmployeeSalaries(userId);
+    return this.periods.removeEmployeeSalaries(userId);
   }
 
   @Put('sales-plans/:userId')
   @Roles('SUPER_ADMIN')
   saveSalesPlans(@Param('userId') userId: string, @Body() dto: SaveSalarySalesPlanPeriodsDto) {
-    return this.settings.saveSalesPlanPeriods(userId, dto);
+    return this.periods.saveSalesPlanPeriods(userId, dto);
   }
 
   @Delete('sales-plans/:userId')
   @Roles('SUPER_ADMIN')
   removeSalesPlans(@Param('userId') userId: string) {
-    return this.settings.removeSalesPlans(userId);
+    return this.periods.removeSalesPlans(userId);
   }
 
   // --- Направления: справочники, ставки по периодам, правила по офисам ---
@@ -107,7 +111,7 @@ export class SalarySettingsController {
   @Put('categories/:id/rates')
   @Roles('SUPER_ADMIN')
   saveCategoryRates(@Param('id') id: string, @Body() dto: SaveSalaryCategoryRatesDto) {
-    return this.settings.saveCategoryRates(id, dto);
+    return this.periods.saveCategoryRates(id, dto);
   }
 
   @Put('categories/:id/rate-rules')
