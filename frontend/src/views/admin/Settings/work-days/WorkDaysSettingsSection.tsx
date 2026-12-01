@@ -1,13 +1,15 @@
 'use client';
 
-import { type CSSProperties, useCallback, useEffect, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react';
 
 import Link from 'next/link';
 
 import { WorkDaysIpHelp } from '@/features/admin/work-day/WorkDaysIpHelp';
 import { useAuth } from '@/features/auth';
 import {
+  type WeeklySchedule,
   type WorkDayOfficeSchedule,
+  type WorkDaySchedulePeriodInput,
   type WorkDaySettings,
   type WorkDayUserSchedule,
   getWorkDayOffices,
@@ -26,10 +28,15 @@ import cdChrome from '@/views/admin/ContractDocuments/styles/editor-chrome.modul
 import cdWorkspace from '@/views/admin/ContractDocuments/styles/estimates-workspace.module.css';
 import { ROLES_CONFIG } from '@/views/admin/Settings';
 
+import { UserSchedulePeriodsEditor } from './UserSchedulePeriodsEditor';
 import { WeeklyScheduleEditor } from './WeeklyScheduleEditor';
 import styles from './WorkDaysSettingsSection.module.css';
 import {
-  type WeeklySchedule,
+  findSchedulePeriodOn,
+  formatIsoDateRu,
+  getMoscowTodayIso,
+} from './user-schedule-periods.utils';
+import {
   formatWeeklyDuration,
   getWeeklyScheduleDurationMinutes,
   normalizeWeeklySchedule,
@@ -74,6 +81,9 @@ export function WorkDaysSettingsSection() {
   const [savingGeneral, setSavingGeneral] = useState(false);
   const [savingOffices, setSavingOffices] = useState(false);
   const [savingUsers, setSavingUsers] = useState(false);
+  // Периоды графика сохраняются сразу для конкретного сотрудника — отдельно от общей кнопки
+  const [savingPeriodsUserId, setSavingPeriodsUserId] = useState<string | null>(null);
+  const [periodsFormUserId, setPeriodsFormUserId] = useState<string | null>(null);
   const { saveNoticeVisible, errorMessage, showSaveSuccess, showSaveError, resetSaveFeedback } =
     useAdminSaveFeedback();
 
@@ -106,19 +116,41 @@ export function WorkDaysSettingsSection() {
     workDayWeeklySchedule: getOfficeWeekly(office),
   });
 
-  const buildUserSchedulePayload = (u: WorkDayUserSchedule) => {
-    const payload: Parameters<typeof updateWorkDayUser>[1] = {
-      officeId: u.officeId,
-      workDayTrackingEnabled: u.workDayTrackingEnabled,
-      useCustomWorkSchedule: u.useCustomWorkSchedule,
-    };
-    if (u.useCustomWorkSchedule) {
-      payload.workDayWeeklySchedule = getUserWeekly(u);
-    }
-    return payload;
-  };
+  const buildUserSchedulePayload = (u: WorkDayUserSchedule) => ({
+    officeId: u.officeId,
+    workDayTrackingEnabled: u.workDayTrackingEnabled,
+  });
 
-  const busy = loading || savingGeneral || savingOffices || savingUsers;
+  const busy =
+    loading || savingGeneral || savingOffices || savingUsers || savingPeriodsUserId !== null;
+
+  const saveUserPeriods = useCallback(
+    async (userId: string, periods: WorkDaySchedulePeriodInput[]) => {
+      setSavingPeriodsUserId(userId);
+      try {
+        const updated = await updateWorkDayUser(userId, { workDaySchedulePeriods: periods });
+        // Подменяем только периоды: офис и учёт времени — черновик до «Сохранить сотрудников»
+        setUsers((prev) =>
+          prev.map((item) =>
+            item.id === updated.id
+              ? { ...item, workDaySchedulePeriods: updated.workDaySchedulePeriods }
+              : item
+          )
+        );
+        showSaveSuccess();
+      } catch (e) {
+        showSaveError(e instanceof Error ? e.message : 'Не удалось сохранить график сотрудника');
+        throw e;
+      } finally {
+        setSavingPeriodsUserId(null);
+      }
+    },
+    [showSaveError, showSaveSuccess]
+  );
+
+  const handlePeriodsFormOpenChange = useCallback((userId: string, open: boolean) => {
+    setPeriodsFormUserId(open ? userId : null);
+  }, []);
 
   const saveSettings = async (patch: Partial<WorkDaySettings>) => {
     setSavingGeneral(true);
@@ -462,7 +494,8 @@ export function WorkDaysSettingsSection() {
               <div className={cdHub.contractsListFiltersPanel}>
                 <p className={styles.hint}>
                   Все активные сотрудники админки. Учёт по роли включается на вкладке «Общие», но
-                  для каждого сотрудника его можно отключить отдельно.
+                  для каждого сотрудника его можно отключить отдельно. Индивидуальный график можно
+                  задать на период или «начиная с даты» — тогда учёт за прошедшие дни не меняется.
                 </p>
               </div>
               <div className={styles.userCardsGrid}>
@@ -471,6 +504,11 @@ export function WorkDaysSettingsSection() {
                     key={u.id}
                     user={u}
                     offices={offices}
+                    periodsExpanded={periodsFormUserId === u.id}
+                    savingPeriods={savingPeriodsUserId === u.id}
+                    locked={busy}
+                    onSavePeriods={saveUserPeriods}
+                    onPeriodsFormOpenChange={handlePeriodsFormOpenChange}
                     onChange={(patch) =>
                       setUsers((prev) =>
                         prev.map((item) => (item.id === u.id ? { ...item, ...patch } : item))
@@ -493,15 +531,6 @@ function getOfficeWeekly(office: WorkDayOfficeSchedule): WeeklySchedule {
     workDayEndTime: office.workDayEndTime,
     workDaysOfWeek: office.workDaysOfWeek,
     gracePeriodMinutes: office.gracePeriodMinutes,
-  });
-}
-
-function getUserWeekly(user: WorkDayUserSchedule): WeeklySchedule {
-  return normalizeWeeklySchedule(user.workDayWeeklySchedule, {
-    workDayStartTime: user.workDayStartTime ?? '09:00',
-    workDayEndTime: user.workDayEndTime ?? '18:00',
-    workDaysOfWeek: user.workDaysOfWeek.length > 0 ? user.workDaysOfWeek : [1, 2, 3, 4, 5],
-    gracePeriodMinutes: user.gracePeriodMinutes ?? 10,
   });
 }
 
@@ -564,68 +593,74 @@ function OfficeCard({
   );
 }
 
+type UserCardProps = {
+  user: WorkDayUserSchedule;
+  offices: WorkDayOfficeSchedule[];
+  /** Форма периода открыта — карточка разворачивается на всю ширину. */
+  periodsExpanded: boolean;
+  savingPeriods: boolean;
+  /** Любое сохранение/загрузка на странице — редактор периода заблокирован. */
+  locked: boolean;
+  onSavePeriods: (userId: string, periods: WorkDaySchedulePeriodInput[]) => Promise<void>;
+  onPeriodsFormOpenChange: (userId: string, open: boolean) => void;
+  onChange: (patch: Partial<WorkDayUserSchedule>) => void;
+};
+
 function UserCard({
   user,
   offices,
+  periodsExpanded,
+  savingPeriods,
+  locked,
+  onSavePeriods,
+  onPeriodsFormOpenChange,
   onChange,
-}: {
-  user: WorkDayUserSchedule;
-  offices: WorkDayOfficeSchedule[];
-  onChange: (patch: Partial<WorkDayUserSchedule>) => void;
-}) {
-  const [scheduleExpanded, setScheduleExpanded] = useState(false);
+}: UserCardProps) {
   const name = [user.lastName, user.firstName].filter(Boolean).join(' ') || user.email;
   const roleLabel = ROLES_CONFIG.find((r) => r.id === user.role)?.label ?? user.role;
   const officeAccent = getOfficeAccentColor(user.officeId, offices);
-  const showScheduleEditor = user.useCustomWorkSchedule && scheduleExpanded;
   const office = offices.find((o) => o.id === user.officeId) ?? null;
-  const effectiveWeekly = user.useCustomWorkSchedule
-    ? getUserWeekly(user)
-    : office
-      ? getOfficeWeekly(office)
-      : null;
-  const weeklyDurationMinutes = effectiveWeekly
-    ? getWeeklyScheduleDurationMinutes(effectiveWeekly)
+  const todayIso = useMemo(() => getMoscowTodayIso(), []);
+  // График, действующий на сегодня: период сотрудника, иначе — график офиса
+  const currentPeriod = findSchedulePeriodOn(user.workDaySchedulePeriods, todayIso);
+  const officeWeekly = office ? getOfficeWeekly(office) : null;
+  const currentWeekly = currentPeriod?.weeklySchedule ?? officeWeekly;
+  const weeklyDurationMinutes = currentWeekly
+    ? getWeeklyScheduleDurationMinutes(currentWeekly)
     : null;
+
+  const handleFormOpenChange = useCallback(
+    (open: boolean) => onPeriodsFormOpenChange(user.id, open),
+    [onPeriodsFormOpenChange, user.id]
+  );
+
+  const currentScheduleLabel = currentPeriod
+    ? `свой график${currentPeriod.dateFrom ? ` с ${formatIsoDateRu(currentPeriod.dateFrom)}` : ''}`
+    : office
+      ? `график офиса «${office.name}»`
+      : null;
 
   return (
     <article
-      className={`${styles.card} ${styles.userCard} ${officeAccent ? styles.userCardAssigned : ''} ${showScheduleEditor ? styles.userCardExpanded : ''}`}
+      className={`${styles.card} ${styles.userCard} ${officeAccent ? styles.userCardAssigned : ''} ${periodsExpanded ? styles.userCardExpanded : ''}`}
       style={officeAccent ? ({ '--user-office-accent': officeAccent } as CSSProperties) : undefined}
     >
       <div className={styles.userCardHead}>
         <h3 className={styles.userCardName} title={name}>
           {name}
         </h3>
-        <div className={styles.userCardHeadMeta}>
-          {user.useCustomWorkSchedule ? (
-            <button
-              type="button"
-              className={styles.userScheduleToggle}
-              title={scheduleExpanded ? 'Свернуть карточку' : 'Редактировать индивидуальный график'}
-              onClick={() => setScheduleExpanded((expanded) => !expanded)}
-            >
-              {scheduleExpanded ? 'Свернуть' : 'График'}
-            </button>
-          ) : null}
-          <span className={styles.userCardRole}>{roleLabel}</span>
-        </div>
+        <span className={styles.userCardRole}>{roleLabel}</span>
       </div>
       <p
         className={styles.userCardWeekly}
-        title="Суммарная длительность рабочих дней по действующему графику (без учёта перерывов)"
+        title="Суммарная длительность рабочих дней по графику, действующему сегодня (без учёта перерывов)"
       >
-        Расчётная продолжительность недели:{' '}
+        {currentScheduleLabel ? `Сейчас: ${currentScheduleLabel} · ` : ''}
         <strong>
           {weeklyDurationMinutes === null
             ? 'офис не назначен'
             : formatWeeklyDuration(weeklyDurationMinutes)}
         </strong>
-        {user.useCustomWorkSchedule
-          ? ' · свой график'
-          : office
-            ? ` · график офиса «${office.name}»`
-            : ''}
       </p>
       <div className={styles.userCardBody}>
         <label className={styles.userCheck} title="Учёт рабочего времени для этого сотрудника">
@@ -651,25 +686,15 @@ function UserCard({
             ))}
           </select>
         </label>
-        <label className={styles.userCheck} title="Индивидуальный график (иначе — график офиса)">
-          <input
-            type="checkbox"
-            checked={user.useCustomWorkSchedule}
-            onChange={(e) => {
-              const checked = e.target.checked;
-              onChange({ useCustomWorkSchedule: checked });
-              setScheduleExpanded(checked);
-            }}
-          />
-          <span>Свой график</span>
-        </label>
       </div>
-      {showScheduleEditor ? (
-        <WeeklyScheduleEditor
-          schedule={getUserWeekly(user)}
-          onChange={(schedule) => onChange({ workDayWeeklySchedule: schedule })}
-        />
-      ) : null}
+      <UserSchedulePeriodsEditor
+        periods={user.workDaySchedulePeriods}
+        currentWeekly={currentWeekly}
+        officeName={office?.name ?? null}
+        busy={savingPeriods || locked}
+        onSave={(periods) => onSavePeriods(user.id, periods)}
+        onFormOpenChange={handleFormOpenChange}
+      />
     </article>
   );
 }

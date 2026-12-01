@@ -166,15 +166,12 @@ model User {
   officeId                                String?
   /// Код сотрудника в номере договора (например «1» в 77/1/3д-5). Уникален среди сотрудников.
   employeeCode                            String?
-  useCustomWorkSchedule                   Boolean                                   @default(false)
-  workDayStartTime                        String?
-  workDayEndTime                          String?
-  workDaysOfWeek                          Int[]                                     @default([])
-  gracePeriodMinutes                      Int?
   workDayTrackingEnabled                  Boolean                                   @default(true)
-  workDayWeeklySchedule                   Json?
   office                                  Office?                                   @relation(fields: [officeId], references: [id], onDelete: SetNull)
   workDays                                WorkDay[]
+  /// Периоды индивидуального графика (с даты по дату); вне периодов — график офиса.
+  workDaySchedulePeriods                  WorkDayUserSchedulePeriod[]               @relation("WorkDayUserSchedulePeriodUser")
+  workDaySchedulePeriodsCreated           WorkDayUserSchedulePeriod[]               @relation("WorkDayUserSchedulePeriodCreatedBy")
   workDayRequests                         WorkDayRequest[]                          @relation("WorkDayRequestUser")
   workDayRequestsReviewed                 WorkDayRequest[]                          @relation("WorkDayRequestReviewedBy")
   workDayLeaves                           WorkDayLeave[]                            @relation("WorkDayLeaveUser")
@@ -5902,6 +5899,28 @@ model WorkDayHoliday {
   @@index([dateFrom])
   @@index([dateTo])
   @@map("work_day_holidays")
+}
+
+/// Период действия индивидуального графика сотрудника: с dateFrom по dateTo включительно.
+/// dateTo = null — бессрочно («начиная с даты»), dateFrom = null — с начала учёта
+/// (так переносятся прежние «свои графики»). Вне периодов — график офиса.
+model WorkDayUserSchedulePeriod {
+  id             String    @id @default(cuid())
+  userId         String
+  dateFrom       DateTime? @db.Date
+  dateTo         DateTime? @db.Date
+  /// Недельный график: { "1".."7": { enabled, startTime, endTime, gracePeriodMinutes } } (пн–вс, ISO).
+  weeklySchedule Json
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user      User  @relation("WorkDayUserSchedulePeriodUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("WorkDayUserSchedulePeriodCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([userId, dateFrom])
+  @@index([dateTo])
+  @@map("work_day_user_schedule_periods")
 }
 
 enum KanbanCardPriority {

@@ -12,7 +12,9 @@ import {
   Matches,
   Max,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 import { UserRole, WorkDayExcuseKind, WorkDayRequestType } from '@prisma/client';
 
 export class UpdateWorkDaySettingsDto {
@@ -67,6 +69,28 @@ export class UpdateWorkDaySettingsDto {
   greetingMessages?: string[];
 }
 
+/** Период индивидуального графика сотрудника в запросе настроек. */
+export class WorkDaySchedulePeriodDto {
+  /** id существующего периода (обновление); без id создаётся новый период. */
+  @IsOptional()
+  @IsString()
+  id?: string;
+
+  /** Начало периода (включительно); null — с начала учёта. */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Дата начала должна быть в формате ГГГГ-ММ-ДД' })
+  dateFrom?: string | null;
+
+  /** Конец периода (включительно); null — бессрочно. */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Дата окончания должна быть в формате ГГГГ-ММ-ДД' })
+  dateTo?: string | null;
+
+  /** Недельный график: { "1".."7": { enabled, startTime, endTime, gracePeriodMinutes } }. */
+  @IsObject()
+  weeklySchedule: Record<string, unknown>;
+}
+
 export class UpdateUserWorkScheduleDto {
   @IsOptional()
   @IsString()
@@ -76,34 +100,12 @@ export class UpdateUserWorkScheduleDto {
   @IsBoolean()
   workDayTrackingEnabled?: boolean;
 
-  @IsOptional()
-  @IsBoolean()
-  useCustomWorkSchedule?: boolean;
-
-  @IsOptional()
-  @IsString()
-  @Matches(/^\d{2}:\d{2}$/)
-  workDayStartTime?: string | null;
-
-  @IsOptional()
-  @IsString()
-  @Matches(/^\d{2}:\d{2}$/)
-  workDayEndTime?: string | null;
-
+  /** Полный список периодов индивидуального графика: отсутствующие в списке периоды удаляются. */
   @IsOptional()
   @IsArray()
-  @IsInt({ each: true })
-  workDaysOfWeek?: number[];
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  @Max(120)
-  gracePeriodMinutes?: number | null;
-
-  @IsOptional()
-  @IsObject()
-  workDayWeeklySchedule?: Record<string, unknown>;
+  @ValidateNested({ each: true })
+  @Type(() => WorkDaySchedulePeriodDto)
+  workDaySchedulePeriods?: WorkDaySchedulePeriodDto[];
 }
 
 export class UpdateOfficeWorkScheduleDto {

@@ -260,6 +260,24 @@ export interface WorkDayOfficeSchedule {
   workDayWeeklySchedule?: WeeklySchedule | null;
 }
 
+/** Период индивидуального графика сотрудника: dateFrom/dateTo — «ГГГГ-ММ-ДД» (границы включительны), null — без границы. */
+export interface WorkDaySchedulePeriod {
+  id: string;
+  /** Начало периода; null — с начала учёта. */
+  dateFrom: string | null;
+  /** Конец периода; null — бессрочно. */
+  dateTo: string | null;
+  weeklySchedule: WeeklySchedule;
+}
+
+/** Период в запросе сохранения: без id создаётся новый период. */
+export interface WorkDaySchedulePeriodInput {
+  id?: string;
+  dateFrom: string | null;
+  dateTo: string | null;
+  weeklySchedule: WeeklySchedule;
+}
+
 export interface WorkDayUserSchedule {
   id: string;
   email: string;
@@ -268,13 +286,16 @@ export interface WorkDayUserSchedule {
   role: BackendRole;
   officeId: string | null;
   workDayTrackingEnabled: boolean;
-  useCustomWorkSchedule: boolean;
-  workDayStartTime: string | null;
-  workDayEndTime: string | null;
-  workDaysOfWeek: number[];
-  gracePeriodMinutes: number | null;
-  workDayWeeklySchedule?: WeeklySchedule | null;
+  /** Периоды индивидуального графика по возрастанию даты начала; вне периодов — график офиса. */
+  workDaySchedulePeriods: WorkDaySchedulePeriod[];
   office?: { id: string; name: string } | null;
+}
+
+export interface WorkDayUserScheduleUpdate {
+  officeId?: string | null;
+  workDayTrackingEnabled?: boolean;
+  /** Полный список периодов: отсутствующие в списке удаляются. */
+  workDaySchedulePeriods?: WorkDaySchedulePeriodInput[];
 }
 
 export async function getWorkDayMyStatus(): Promise<WorkDayMyStatus> {
@@ -709,20 +730,40 @@ export async function getWorkDayUsers(): Promise<WorkDayUserSchedule[]> {
     headers: getAdminAuthHeaders(),
   });
   if (!res.ok) throw new Error('Не удалось загрузить сотрудников');
-  return res.json();
+  const users: WorkDayUserSchedule[] = await res.json();
+  return users.map(normalizeUserSchedulePeriods);
 }
 
 export async function updateWorkDayUser(
   userId: string,
-  data: Partial<WorkDayUserSchedule>
+  data: WorkDayUserScheduleUpdate
 ): Promise<WorkDayUserSchedule> {
   const res = await apiFetch(`${API_URL}/admin/work-days/users/${userId}`, {
     method: 'PATCH',
     headers: getAdminAuthHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Не удалось сохранить настройки сотрудника');
-  return res.json();
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Не удалось сохранить настройки сотрудника');
+  }
+  return normalizeUserSchedulePeriods((await res.json()) as WorkDayUserSchedule);
+}
+
+/**
+ * Сервер отдаёт даты периодов как ISO-дату-время (полночь UTC); клиент работает с «ГГГГ-ММ-ДД»,
+ * иначе существующий период нельзя отправить обратно без изменений.
+ */
+function normalizeUserSchedulePeriods(user: WorkDayUserSchedule): WorkDayUserSchedule {
+  const toIsoDate = (value: string | null) => (value ? value.slice(0, 10) : null);
+  return {
+    ...user,
+    workDaySchedulePeriods: user.workDaySchedulePeriods.map((period) => ({
+      ...period,
+      dateFrom: toIsoDate(period.dateFrom),
+      dateTo: toIsoDate(period.dateTo),
+    })),
+  };
 }
 
 export type WorkDayRequestType =

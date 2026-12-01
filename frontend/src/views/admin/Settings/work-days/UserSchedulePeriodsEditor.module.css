@@ -1,0 +1,228 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-sm);
+  padding-top: var(--admin-space-sm);
+  border-top: 1px solid var(--admin-border);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--admin-space-xs);
+}
+
+.title,
+.formTitle {
+  margin: 0;
+  font-size: var(--admin-font-size-xs);
+  font-weight: 600;
+  color: var(--admin-text-secondary);
+}
+
+.title {
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.addButton,
+.actionButton {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: transparent;
+  color: var(--admin-info-text, var(--admin-info, #2563eb));
+  font: inherit;
+  font-size: var(--admin-font-size-xs);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.addButton:hover:not(:disabled),
+.actionButton:hover:not(:disabled) {
+  background: var(--admin-info-bg-soft, #eff6ff);
+}
+
+.actionButtonDanger {
+  color: var(--admin-danger-text);
+}
+
+.actionButtonDanger:hover:not(:disabled) {
+  background: var(--admin-danger-bg-soft);
+}
+
+.addButton:disabled,
+.actionButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-2xs);
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--admin-space-2xs) var(--admin-space-md);
+  padding: var(--admin-space-xs) var(--admin-space-sm);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface);
+  font-size: var(--admin-font-size-xs);
+}
+
+.itemCurrent {
+  border-color: color-mix(in srgb, var(--admin-success) 45%, var(--admin-border));
+  background: color-mix(in srgb, var(--admin-success) 7%, var(--admin-surface));
+}
+
+.itemPast {
+  opacity: 0.7;
+}
+
+.itemMain {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.itemDates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-xs);
+  font-weight: 600;
+}
+
+.itemSchedule {
+  color: var(--admin-text-muted);
+}
+
+.badge {
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: var(--admin-surface-soft);
+  color: var(--admin-text-muted);
+  font-weight: 500;
+}
+
+.badgeCurrent {
+  background: var(--admin-success-bg-soft);
+  color: var(--admin-success-text);
+}
+
+.badgePast,
+.badgeFuture {
+  background: var(--admin-surface-soft);
+}
+
+.itemActions {
+  display: inline-flex;
+  gap: var(--admin-space-2xs);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-sm);
+  padding: var(--admin-space-md);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md, 8px);
+  background: var(--admin-surface-soft, var(--admin-surface));
+}
+
+.formRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-md);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-2xs);
+  font-size: var(--admin-font-size-xs);
+}
+
+.input {
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface);
+  color: inherit;
+  font: inherit;
+  font-size: var(--admin-font-size-sm);
+}
+
+.fieldHint {
+  color: var(--admin-text-muted);
+}
+
+.check {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--admin-space-2xs);
+  font-size: var(--admin-font-size-xs);
+  cursor: pointer;
+}
+
+.hint,
+.warning,
+.error {
+  margin: 0;
+  font-size: var(--admin-font-size-xs);
+  line-height: 1.45;
+}
+
+.hint {
+  color: var(--admin-text-muted);
+}
+
+.warning {
+  padding: var(--admin-space-xs) var(--admin-space-sm);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-warning-bg);
+  color: var(--admin-warning-text);
+}
+
+.error {
+  color: var(--admin-error-text);
+}
+
+.actions {
+  display: inline-flex;
+  gap: var(--admin-space-xs);
+}
+
+.primaryButton {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-info, #2563eb);
+  color: #fff;
+  font: inherit;
+  font-size: var(--admin-font-size-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primaryButton:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.primaryButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

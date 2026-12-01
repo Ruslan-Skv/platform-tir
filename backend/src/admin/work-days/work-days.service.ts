@@ -23,13 +23,11 @@ import {
   UpdateWorkDaySettingsDto,
 } from './dto/work-day.dto';
 import {
-  WORK_DAY_TIMEZONE,
   calculateEarlyLeaveMinutes,
   calculateLateMinutes,
   canRestartWorkDay,
   combineDateAndTime,
   extractClientIp,
-  getDayOfWeekInTimezone,
   getTodayDateInTimezone,
   isIpAllowed,
   isMobileUserAgent,
@@ -97,7 +95,7 @@ export class WorkDaysService implements OnModuleInit {
   private async getUserWithOffice(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { office: true },
+      include: { office: true, workDaySchedulePeriods: true },
     });
     if (!user) throw new NotFoundException('Пользователь не найден');
     return user;
@@ -149,13 +147,13 @@ export class WorkDaysService implements OnModuleInit {
 
     const openDays = await this.prisma.workDay.findMany({
       where: { status: WorkDayStatus.OPEN },
-      include: { user: { include: { office: true } } },
+      include: { user: { include: { office: true, workDaySchedulePeriods: true } } },
     });
 
     const now = new Date();
     for (const day of openDays) {
-      const dayOfWeek = getDayOfWeekInTimezone(WORK_DAY_TIMEZONE, day.workDate);
-      const schedule = resolveDaySchedule(day.user, day.user.office, settings, dayOfWeek);
+      // Ранний уход считаем по графику, действовавшему на дату рабочего дня.
+      const schedule = resolveDaySchedule(day.user, day.user.office, settings, day.workDate);
       const autoCloseAt = combineDateAndTime(
         day.workDate,
         `${String(settings.autoCloseHour).padStart(2, '0')}:${String(settings.autoCloseMinute).padStart(2, '0')}`,
@@ -218,7 +216,6 @@ export class WorkDaysService implements OnModuleInit {
     const user = await this.getUserWithOffice(userId);
     const tracked = await this.isUserTracked(user);
     const today = getTodayDateInTimezone();
-    const dayOfWeek = getDayOfWeekInTimezone();
     const todayDay = await this.prisma.workDay.findUnique({
       where: { userId_workDate: { userId, workDate: today } },
       include: WORK_DAY_RECORD_INCLUDE,
@@ -234,8 +231,8 @@ export class WorkDaysService implements OnModuleInit {
       include: WORK_DAY_RECORD_INCLUDE,
     });
 
-    const scheduleResolved = resolveWorkSchedule(user, user.office, settings, dayOfWeek);
-    const todaySchedule = resolveDaySchedule(user, user.office, settings, dayOfWeek);
+    const scheduleResolved = resolveWorkSchedule(user, user.office, settings, today);
+    const todaySchedule = resolveDaySchedule(user, user.office, settings, today);
     const approvedDayOff = await this.workDayRequests.hasApprovedDayOff(userId, today);
     const approvedEarlyLeave = await this.workDayRequests.hasApprovedEarlyLeave(userId, today);
     const approvedLateArrival = await this.workDayRequests.hasApprovedLateArrival(userId, today);
@@ -307,9 +304,8 @@ export class WorkDaysService implements OnModuleInit {
       throw new ForbiddenException('Учёт рабочего дня для вас не включён.');
     }
 
-    const dayOfWeek = getDayOfWeekInTimezone();
-    const todaySchedule = resolveDaySchedule(user, user.office, settings, dayOfWeek);
     const today = getTodayDateInTimezone();
+    const todaySchedule = resolveDaySchedule(user, user.office, settings, today);
     // Выход на работу в свой выходной по графику не блокируем: день учитывается с пометкой.
     // Выход в объявленный суперадмином праздник — то же самое.
     const approvedDayOff = await this.workDayRequests.hasApprovedDayOff(userId, today);
@@ -421,8 +417,7 @@ export class WorkDaysService implements OnModuleInit {
       throw new BadRequestException('Сначала отметьте возвращение из отсутствия.');
     }
 
-    const dayOfWeek = getDayOfWeekInTimezone(WORK_DAY_TIMEZONE, today);
-    const todaySchedule = resolveDaySchedule(user, user.office, settings, dayOfWeek);
+    const todaySchedule = resolveDaySchedule(user, user.office, settings, today);
     const now = new Date();
     const { ip } = this.getClientMeta(meta);
     return this.closeWorkDayRecord(day, {
@@ -482,15 +477,15 @@ export class WorkDaysService implements OnModuleInit {
   async closeForgottenWorkDay(userId: string, dto: CloseForgottenWorkDayDto) {
     const day = await this.prisma.workDay.findFirst({
       where: { id: dto.workDayId, userId, status: WorkDayStatus.OPEN },
-      include: { user: { include: { office: true } } },
+      include: { user: { include: { office: true, workDaySchedulePeriods: true } } },
     });
     if (!day) {
       throw new NotFoundException('Незакрытый рабочий день не найден.');
     }
 
     const settings = await this.getSettings();
-    const dayOfWeek = getDayOfWeekInTimezone(WORK_DAY_TIMEZONE, day.workDate);
-    const schedule = resolveDaySchedule(day.user, day.user.office, settings, dayOfWeek);
+    // Ранний уход за прошлый день — по графику, действовавшему на дату рабочего дня.
+    const schedule = resolveDaySchedule(day.user, day.user.office, settings, day.workDate);
     const reportedEndAt = combineDateAndTime(day.workDate, dto.reportedEndTime);
 
     if (reportedEndAt <= day.startedAt) {

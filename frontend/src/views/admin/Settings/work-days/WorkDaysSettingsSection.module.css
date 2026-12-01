@@ -237,29 +237,6 @@
   min-width: 0;
 }
 
-.userCardHeadMeta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--admin-space-xs);
-  flex-shrink: 0;
-}
-
-.userScheduleToggle {
-  padding: 0.1rem 0.4rem;
-  border: 1px solid var(--admin-border);
-  border-radius: var(--admin-radius-sm, 6px);
-  background: transparent;
-  color: var(--admin-info, #2563eb);
-  font: inherit;
-  font-size: var(--admin-font-size-xs);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.userScheduleToggle:hover {
-  background: var(--admin-info-bg-soft, #eff6ff);
-}
-
 .userCardName {
   margin: 0;
   font-size: var(--admin-font-size-sm);
@@ -341,8 +318,4 @@
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .userCardAssigned .userSelect {
   background: color-mix(in srgb, var(--user-office-accent) 10%, var(--admin-surface, #1e293b));
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .userScheduleToggle:hover {
-  background: color-mix(in srgb, var(--admin-info, #2563eb) 18%, var(--admin-surface, #1e293b));
 }

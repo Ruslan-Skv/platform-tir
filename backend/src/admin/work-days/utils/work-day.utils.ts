@@ -3,6 +3,8 @@ import { WorkDay, WorkDayCloseReason, WorkDayRequestType, WorkDaySettings } from
 import { MAX_WORK_DAY_RESTARTS_PER_DAY } from '../work-day.constants';
 import {
   type DayScheduleEntry,
+  type LegacyScheduleFields,
+  WEEKDAY_KEYS,
   type WeeklySchedule,
   buildWeeklyScheduleFromLegacy,
   getEnabledWeekdays,
@@ -119,8 +121,8 @@ export function combineDateAndTime(
   return new Date(utcGuess.getTime() - offset);
 }
 
-type ScheduleSource = {
-  useCustomWorkSchedule?: boolean;
+/** Офис: недатированный недельный график (плоские поля + недельный JSON). */
+type OfficeScheduleSource = {
   workDayStartTime?: string | null;
   workDayEndTime?: string | null;
   workDaysOfWeek?: number[];
@@ -128,8 +130,22 @@ type ScheduleSource = {
   workDayWeeklySchedule?: unknown;
 };
 
+/** Период индивидуального графика сотрудника: минимум полей для выбора графика на дату. */
+export type SchedulePeriodSource = {
+  /** Начало периода (включительно); null — с начала учёта. */
+  dateFrom: Date | null;
+  /** Конец периода (включительно); null — бессрочно. */
+  dateTo: Date | null;
+  weeklySchedule: unknown;
+};
+
+/** Сотрудник: источник графика — периоды индивидуального графика; вне периодов действует график офиса. */
+export type UserScheduleSource = {
+  workDaySchedulePeriods?: SchedulePeriodSource[];
+};
+
 function getLegacyFields(
-  source: ScheduleSource,
+  source: OfficeScheduleSource,
   defaultGrace: number,
 ): {
   workDayStartTime: string;
@@ -148,14 +164,115 @@ function getLegacyFields(
   };
 }
 
+/** Период индивидуального графика, действующий на дату (обе границы включительны). */
+export function findSchedulePeriodForDate<T extends SchedulePeriodSource>(
+  periods: T[] | undefined | null,
+  date: Date,
+): T | null {
+  if (!periods) return null;
+  for (const period of periods) {
+    if (
+      (period.dateFrom === null || period.dateFrom <= date) &&
+      (period.dateTo === null || period.dateTo >= date)
+    ) {
+      return period;
+    }
+  }
+  return null;
+}
+
+/** Первая пара пересекающихся периодов одного сотрудника (null — периоды не пересекаются). */
+export function findSchedulePeriodsOverlap<T extends SchedulePeriodSource>(
+  periods: T[],
+): [T, T] | null {
+  const sorted = [...periods].sort((a, b) => {
+    if (a.dateFrom === null && b.dateFrom === null) return 0;
+    if (a.dateFrom === null) return -1;
+    if (b.dateFrom === null) return 1;
+    return a.dateFrom.getTime() - b.dateFrom.getTime();
+  });
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = sorted[i - 1]!;
+    const cur = sorted[i]!;
+    if (prev.dateTo === null || cur.dateFrom === null || prev.dateTo >= cur.dateFrom) {
+      return [prev, cur];
+    }
+  }
+  return null;
+}
+
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Проверка формы недельного графика, присылаемого клиентом: ключи «1»–«7», время HH:mm,
+ * допуск 0–120. Отсутствующие дни и поля заполняются при нормализации значениями по умолчанию.
+ * Возвращает текст ошибки или null, если график корректен.
+ */
+export function validateWeeklyScheduleShape(raw: unknown): string | null {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return 'Недельный график должен быть объектом по дням недели';
+  }
+  for (const [key, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (!WEEKDAY_KEYS.includes(key as (typeof WEEKDAY_KEYS)[number])) {
+      return `Недопустимый день недели «${key}» в недельном графике`;
+    }
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      return `График дня «${key}» должен быть объектом`;
+    }
+    const day = entry as Record<string, unknown>;
+    if (day.enabled !== undefined && typeof day.enabled !== 'boolean') {
+      return `Признак рабочего дня («${key}») должен быть логическим значением`;
+    }
+    for (const field of ['startTime', 'endTime'] as const) {
+      if (
+        day[field] !== undefined &&
+        (typeof day[field] !== 'string' || !TIME_PATTERN.test(day[field]))
+      ) {
+        return `Время «${field}» дня «${key}» должно быть в формате ЧЧ:ММ`;
+      }
+    }
+    if (
+      day.gracePeriodMinutes !== undefined &&
+      (typeof day.gracePeriodMinutes !== 'number' ||
+        !Number.isInteger(day.gracePeriodMinutes) ||
+        day.gracePeriodMinutes < 0 ||
+        day.gracePeriodMinutes > 120)
+    ) {
+      return `Допуск дня «${key}» должен быть целым числом от 0 до 120`;
+    }
+  }
+  return null;
+}
+
+/** Дата ГГГГ-ММ-ДД из запроса; null для пустого значения, иначе выбрасывает ошибку валидации. */
+export function parseIsoDateOrNull(value: string | null | undefined): Date | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new Error('Даты периода должны быть в формате ГГГГ-ММ-ДД');
+  }
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+    throw new Error(`Несуществующая дата «${value}»`);
+  }
+  return date;
+}
+
 export function resolveWeeklySchedule(
-  user: ScheduleSource,
-  office: ScheduleSource | null,
+  user: UserScheduleSource,
+  office: OfficeScheduleSource | null,
   settings: Pick<WorkDaySettings, 'defaultGracePeriodMinutes'>,
+  date: Date,
 ): WeeklySchedule {
   const defaultGrace = settings.defaultGracePeriodMinutes;
-  if (user.useCustomWorkSchedule) {
-    return normalizeWeeklySchedule(user.workDayWeeklySchedule, getLegacyFields(user, defaultGrace));
+  const defaultFields: LegacyScheduleFields = {
+    workDayStartTime: '09:00',
+    workDayEndTime: '18:00',
+    workDaysOfWeek: [1, 2, 3, 4, 5],
+    gracePeriodMinutes: defaultGrace,
+  };
+  const period = findSchedulePeriodForDate(user.workDaySchedulePeriods, date);
+  if (period) {
+    return normalizeWeeklySchedule(period.weeklySchedule, defaultFields);
   }
   if (office) {
     return normalizeWeeklySchedule(
@@ -163,21 +280,18 @@ export function resolveWeeklySchedule(
       getLegacyFields(office, defaultGrace),
     );
   }
-  return buildWeeklyScheduleFromLegacy({
-    workDayStartTime: '09:00',
-    workDayEndTime: '18:00',
-    workDaysOfWeek: [1, 2, 3, 4, 5],
-    gracePeriodMinutes: defaultGrace,
-  });
+  return buildWeeklyScheduleFromLegacy(defaultFields);
 }
 
+/** График сотрудника на конкретную дату: индивидуальный период на дату → график офиса → дефолт. */
 export function resolveDaySchedule(
-  user: ScheduleSource,
-  office: ScheduleSource | null,
+  user: UserScheduleSource,
+  office: OfficeScheduleSource | null,
   settings: Pick<WorkDaySettings, 'defaultGracePeriodMinutes'>,
-  dayOfWeek: number,
+  date: Date,
 ): ResolvedDaySchedule {
-  const weekly = resolveWeeklySchedule(user, office, settings);
+  const dayOfWeek = getDayOfWeekInTimezone(WORK_DAY_TIMEZONE, date);
+  const weekly = resolveWeeklySchedule(user, office, settings, date);
   const entry = weekly[String(dayOfWeek)] ?? {
     enabled: false,
     startTime: '09:00',
@@ -192,13 +306,13 @@ export function resolveDaySchedule(
 
 /** @deprecated Используйте resolveDaySchedule — оставлено для обратной совместимости ответа API */
 export function resolveWorkSchedule(
-  user: ScheduleSource,
-  office: ScheduleSource | null,
+  user: UserScheduleSource,
+  office: OfficeScheduleSource | null,
   settings: Pick<WorkDaySettings, 'defaultGracePeriodMinutes'>,
-  dayOfWeek = getDayOfWeekInTimezone(),
+  date: Date,
 ) {
-  const weekly = resolveWeeklySchedule(user, office, settings);
-  const day = resolveDaySchedule(user, office, settings, dayOfWeek);
+  const weekly = resolveWeeklySchedule(user, office, settings, date);
+  const day = resolveDaySchedule(user, office, settings, date);
   return {
     startTime: day.startTime,
     endTime: day.endTime,

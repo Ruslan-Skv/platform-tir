@@ -93,8 +93,12 @@ export class WorkDaysController {
 
   @Patch('users/:userId')
   @Roles(UserRole.SUPER_ADMIN)
-  updateUser(@Param('userId') userId: string, @Body() dto: UpdateUserWorkScheduleDto) {
-    return this.workDayUsers.updateUserWorkSchedule(userId, dto);
+  updateUser(
+    @Req() req: RequestWithUser,
+    @Param('userId') userId: string,
+    @Body() dto: UpdateUserWorkScheduleDto,
+  ) {
+    return this.workDayUsers.updateUserWorkSchedule(userId, dto, req.user.id);
   }
 
   @Get('my/offices')

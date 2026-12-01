@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { getEnabledWeekdays, type WeeklySchedule } from './utils/weekly-schedule.types';
 
 export function legacyFieldsFromWeeklySchedule(weekly: WeeklySchedule) {
@@ -20,12 +21,13 @@ export const USER_WORK_SCHEDULE_SELECT = {
   role: true,
   officeId: true,
   workDayTrackingEnabled: true,
-  useCustomWorkSchedule: true,
-  workDayStartTime: true,
-  workDayEndTime: true,
-  workDaysOfWeek: true,
-  gracePeriodMinutes: true,
-  workDayWeeklySchedule: true,
+  // «С начала учёта» (dateFrom = null) идёт первым, дальше периоды по возрастанию даты начала
+  workDaySchedulePeriods: {
+    orderBy: [
+      { dateFrom: { sort: 'asc', nulls: 'first' } },
+      { dateTo: { sort: 'asc', nulls: 'last' } },
+    ] as Prisma.WorkDayUserSchedulePeriodOrderByWithRelationInput[],
+  },
   office: { select: { id: true, name: true } },
 } as const;
 

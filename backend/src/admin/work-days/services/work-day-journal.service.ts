@@ -15,8 +15,6 @@ import { PrismaService } from '../../../database/prisma.service';
 import { DEFAULT_WORK_DAY_SETTINGS } from '../work-day.constants';
 import { WorkDayHolidaysService } from '../work-day-holidays.service';
 import {
-  WORK_DAY_TIMEZONE,
-  getDayOfWeekInTimezone,
   getTodayDateInTimezone,
   isWorkDayPeriodRequestType,
   resolveDaySchedule,
@@ -424,7 +422,18 @@ export class WorkDayJournalService {
         ...(ctx.params.userId ? { id: ctx.params.userId } : {}),
         ...(ctx.params.officeId ? { officeId: ctx.params.officeId } : {}),
       },
-      include: { office: true },
+      include: {
+        office: true,
+        // Индивидуальные графики — только периоды, пересекающие окно журнала
+        workDaySchedulePeriods: {
+          where: {
+            AND: [
+              { OR: [{ dateTo: null }, { dateTo: { gte: from } }] },
+              { OR: [{ dateFrom: null }, { dateFrom: { lte: to } }] },
+            ],
+          },
+        },
+      },
     });
 
     for (const user of users) {
@@ -442,12 +451,8 @@ export class WorkDayJournalService {
           continue;
         }
         if (ctx.approvedDayOffKeys.has(key)) continue;
-        const schedule = resolveDaySchedule(
-          user,
-          user.office,
-          settings,
-          getDayOfWeekInTimezone(WORK_DAY_TIMEZONE, date),
-        );
+        // Рабочий ли этот день — по графику, действовавшему на саму дату, а не по текущему.
+        const schedule = resolveDaySchedule(user, user.office, settings, date);
         if (schedule.isWorkDay) {
           if (date > lastMissedDate) continue;
           rows.push(
