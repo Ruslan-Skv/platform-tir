@@ -8,16 +8,12 @@ import { PrismaService } from '../../../database/prisma.service';
 import { SalaryBonusesService } from './salary-bonuses.service';
 import { buildSalaryCalcRows, CONTRACT_CALC_INCLUDE } from './salary-calc-rows';
 import { SalaryEmployeeSalariesService } from './salary-employee-salaries.service';
-import {
-  DEFAULT_AUTO_CLOSE_PENALTY_RUB,
-  DEFAULT_CASH_QR_BONUS_PERCENT,
-  DEFAULT_WORK_MODE_PENALTY_RUB,
-  fromDateIso,
-  round2,
-  toDateIso,
-  toNum,
-} from '../salary.constants';
+import { fromDateIso, round2, toDateIso, toNum } from '../salary.constants';
+import { loadSalaryRateResolver } from './salary-rate-resolver';
 import { loadPaidAmounts, loadPrepaidReachedDates } from './salary-prepaid.helper';
+
+/** Данные пользователя (id + ФИО) для ответов расчёта. */
+const PERSON_SELECT = { id: true, firstName: true, lastName: true } as const;
 
 /**
  * Расчёт з/п за период — перенос логики Google-таблицы «Новая таблица 2025».
@@ -102,21 +98,12 @@ export class SalaryCalculationService {
       : [];
     const CONTRACT_INCLUDE = CONTRACT_CALC_INCLUDE;
 
-    const [globalSetting, categories, rateRules, employeeSalaries, contracts] = await Promise.all([
-      this.prisma.salaryGlobalSetting.findUnique({
-        where: { id: 'singleton' },
-        include: { brigadier: { select: { id: true, firstName: true, lastName: true } } },
-      }),
+    // Все настройки (налог, ставки направлений, правила, оклады, планы) — периодами;
+    // значения берутся на дату события через резолвер.
+    const [resolver, categories, contracts] = await Promise.all([
+      loadSalaryRateResolver(this.prisma, { employeeId: input.employeeId }),
       this.prisma.salaryCategory.findMany({
-        include: { leadSpecialist: { select: { id: true, firstName: true, lastName: true } } },
-      }),
-      this.prisma.salaryRateRule.findMany({ where: { isActive: true } }),
-      this.prisma.salaryEmployeeSalary.findMany({
-        where: {
-          monthlySalary: { gt: 0 },
-          ...(input.employeeId ? { userId: input.employeeId } : {}),
-        },
-        include: { user: { select: { id: true, firstName: true, lastName: true } } },
+        include: { leadSpecialist: { select: PERSON_SELECT } },
       }),
       this.prisma.salaryContract.findMany({
         where: {
@@ -171,13 +158,14 @@ export class SalaryCalculationService {
     // по первичным оплатам пакета («Оплаты и Управление договором») — не по
     // сохранённому при синхронизации полю, чтобы расчёт не зависел от её
     // актуальности. Ручные договоры используют дату из записи (задаётся вручную).
-    const categoryById = new Map(categories.map((c) => [c.id, c]));
+    // Порог предоплаты — ставка направления на дату заключения договора.
     const prepaidEntries = contracts
       .filter((c) => c.sourcePackageId != null)
       .map((c) => ({
         packageId: c.sourcePackageId as string,
         baseAmount: toNum(c.baseAmount),
-        minPrepaidPercent: toNum(categoryById.get(c.categoryId)?.minPrepaidPercent ?? 0),
+        minPrepaidPercent: resolver.categoryRatesAt(c.categoryId, c.signedAt ?? c.createdAt)
+          .minPrepaidPercent,
       }));
     const prepaidByPackage = await loadPrepaidReachedDates(this.prisma, prepaidEntries);
     // Сколько реально оплачено по авто-договорам (для колонки «Оплачено»).
@@ -186,20 +174,9 @@ export class SalaryCalculationService {
       contracts.filter((c) => c.sourcePackageId != null).map((c) => c.sourcePackageId as string),
     );
 
-    const taxPercent = toNum(globalSetting?.taxPercent ?? 8);
-    const netFactor = round2((1 - taxPercent / 100) * 10000) / 10000;
-
-    const rulesByKey = new Map<string, number>();
-    for (const rule of rateRules) {
-      rulesByKey.set(
-        `${rule.categoryId}|${rule.officeId ?? '*'}|${rule.role}`,
-        toNum(rule.percent),
-      );
-    }
-
     const rows = buildSalaryCalcRows({
       contracts,
-      rulesByKey,
+      resolver,
       from,
       to,
       prepaidByPackage,
@@ -253,7 +230,7 @@ export class SalaryCalculationService {
       addCredit(row.signDate, row.parts.sign);
       addCredit(row.closedAt, row.parts.close);
       for (const bill of row.extraBills) {
-        addCredit(bill.date, round2(bill.amount * (row.percents.manager / 100)));
+        addCredit(bill.date, round2(bill.amount * (bill.percent / 100)));
       }
       row.creditedManagers = [...credits.values()].map((c) => ({
         userId: c.userId,
@@ -279,26 +256,12 @@ export class SalaryCalculationService {
     const today = new Date();
     const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
     const [{ salaries, salariesTotal }, bonuses] = await Promise.all([
-      this.employeeSalaries.calculate({
-        from,
-        to,
-        todayUtc,
-        workModeEnforced: globalSetting?.workModeEnforced ?? false,
-        workModePenaltyRub: toNum(
-          globalSetting?.workModePenaltyRub ?? DEFAULT_WORK_MODE_PENALTY_RUB,
-        ),
-        autoCloseEnforced: globalSetting?.autoCloseEnforced ?? false,
-        autoClosePenaltyRub: toNum(
-          globalSetting?.autoClosePenaltyRub ?? DEFAULT_AUTO_CLOSE_PENALTY_RUB,
-        ),
-        truancyEnforced: globalSetting?.truancyEnforced ?? false,
-        employeeSalaries,
-      }),
+      this.employeeSalaries.calculate({ resolver, from, to, todayUtc }),
       this.bonuses.calculate({
+        resolver,
         from,
         to,
         todayUtc,
-        settings: globalSetting,
         rows,
         employeeId: input.employeeId,
         substitutions: bonusSubstitutions,
@@ -321,7 +284,14 @@ export class SalaryCalculationService {
     >();
     const bySurveyor = new Map<
       string,
-      { surveyorId: string | null; surveyorName: string; amount: number; contractsCount: number }
+      {
+        surveyorId: string | null;
+        surveyorName: string;
+        amount: number;
+        /** К выплате (налог удержан на дату каждого события). */
+        amountNet: number;
+        contractsCount: number;
+      }
     >();
     const byOffice = new Map<
       string,
@@ -336,8 +306,11 @@ export class SalaryCalculationService {
             categoryName: string;
             managerAmount: number;
             surveyorAmount: number;
+            surveyorAmountNet: number;
             vsAmount: number;
+            vsAmountNet: number;
             brigadierAmount: number;
+            brigadierAmountNet: number;
             signedCount: number;
             signedAmount: number;
             closedCount: number;
@@ -347,6 +320,15 @@ export class SalaryCalculationService {
         >;
       }
     >();
+
+    // Налог на события периода: если он не менялся, суммы «нет» считаются как раньше —
+    // умножением округлённого итога на множитель; если менялся внутри периода —
+    // суммой нет-сумм строк (у каждой свой налог на дату события).
+    const periodNetFactor = rows[0]?.netFactor;
+    const uniformTax =
+      periodNetFactor !== undefined && rows.every((r) => r.netFactor === periodNetFactor);
+    const netTotal = (gross: number, netSum: number) =>
+      round2(uniformTax ? gross * (periodNetFactor as number) : netSum);
 
     for (const row of rows) {
       // Личная з/п менеджера — по договорам с известным менеджером. В период
@@ -376,9 +358,11 @@ export class SalaryCalculationService {
           surveyorId: row.surveyorId,
           surveyorName: row.surveyorName,
           amount: 0,
+          amountNet: 0,
           contractsCount: 0,
         };
         agg.amount = round2(agg.amount + row.surveyorAmount);
+        agg.amountNet = round2(agg.amountNet + row.surveyorAmountNet);
         agg.contractsCount += 1;
         bySurveyor.set(key, agg);
       }
@@ -394,8 +378,11 @@ export class SalaryCalculationService {
         categoryName: row.categoryName,
         managerAmount: 0,
         surveyorAmount: 0,
+        surveyorAmountNet: 0,
         vsAmount: 0,
+        vsAmountNet: 0,
         brigadierAmount: 0,
+        brigadierAmountNet: 0,
         signedCount: 0,
         signedAmount: 0,
         closedCount: 0,
@@ -404,8 +391,11 @@ export class SalaryCalculationService {
       };
       cat.managerAmount = round2(cat.managerAmount + row.managerAmount);
       cat.surveyorAmount = round2(cat.surveyorAmount + row.surveyorAmount);
+      cat.surveyorAmountNet = round2(cat.surveyorAmountNet + row.surveyorAmountNet);
       cat.vsAmount = round2(cat.vsAmount + row.vsAmount);
+      cat.vsAmountNet = round2(cat.vsAmountNet + row.vsAmountNet);
       cat.brigadierAmount = round2(cat.brigadierAmount + row.brigadierAmount);
+      cat.brigadierAmountNet = round2(cat.brigadierAmountNet + row.brigadierAmountNet);
       cat.contractsCount += 1;
       if (row.signedInPeriod) {
         cat.signedCount += 1;
@@ -423,17 +413,21 @@ export class SalaryCalculationService {
       .slice()
       .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 
+    // Суммы «нет» фондов — из строк: налог мог меняться внутри периода.
     const vsByCategory = activeCategories.map((c) => {
-      const gross = round2(
-        rows.filter((r) => r.categoryId === c.id).reduce((s, r) => s + r.vsAmount, 0),
-      );
+      const categoryRows = rows.filter((r) => r.categoryId === c.id);
+      const gross = round2(categoryRows.reduce((s, r) => s + r.vsAmount, 0));
       return {
         categoryId: c.id,
         categoryCode: c.code,
         categoryName: c.name,
-        vsPercent: toNum(c.vsPercent),
+        // Процент ВС для справки — ставка направления на конец периода расчёта
+        vsPercent: resolver.categoryRatesAt(c.id, to).vsPercent,
         gross,
-        net: round2(gross * netFactor),
+        net: netTotal(
+          gross,
+          categoryRows.reduce((s, r) => s + r.vsAmountNet, 0),
+        ),
         // Получатель фонда ВС направления — из привязки в настройках направлений.
         userId: c.leadSpecialistUserId ?? null,
         userName:
@@ -450,7 +444,13 @@ export class SalaryCalculationService {
     // (один сотрудник может вести несколько направлений).
     const byLeadSpecialistMap = new Map<
       string,
-      { userId: string; userName: string | null; categories: string[]; amount: number }
+      {
+        userId: string;
+        userName: string | null;
+        categories: string[];
+        amount: number;
+        amountNet: number;
+      }
     >();
     for (const v of vsByCategory) {
       if (!v.userId || v.gross <= 0) continue;
@@ -459,24 +459,28 @@ export class SalaryCalculationService {
         userName: v.userName,
         categories: [],
         amount: 0,
+        amountNet: 0,
       };
       agg.categories.push(v.categoryName);
       agg.amount = round2(agg.amount + v.gross);
+      agg.amountNet = round2(agg.amountNet + v.net);
       byLeadSpecialistMap.set(v.userId, agg);
     }
     const byLeadSpecialist = Array.from(byLeadSpecialistMap.values())
       .sort((a, b) => b.amount - a.amount)
-      .map((e) => ({ ...e, amountNet: round2(e.amount * netFactor) }));
+      .map((e) => ({ ...e, amountNet: netTotal(e.amount, e.amountNet) }));
 
     const brigadierFund = round2(rows.reduce((s, r) => s + r.brigadierAmount, 0));
+    const brigadierFundNetSum = rows.reduce((s, r) => s + r.brigadierAmountNet, 0);
     // brigadierTotal — синоним фонда (общий пул упразднён; имя оставлено для совместимости
     // со старыми зафиксированными ведомостями).
     const brigadierTotal = brigadierFund;
+    const brigadierTotalNet = netTotal(brigadierTotal, brigadierFundNetSum);
     // Бригадирский фонд закреплён за пользователем из настроек (может совмещать
     // роль замерщика — тогда з/п складывается из обеих частей).
     const brigadierUserName =
-      globalSetting?.brigadier != null
-        ? [globalSetting.brigadier.lastName, globalSetting.brigadier.firstName]
+      resolver.brigadier != null
+        ? [resolver.brigadier.lastName, resolver.brigadier.firstName]
             .filter(Boolean)
             .join(' ')
             .trim() || null
@@ -485,6 +489,10 @@ export class SalaryCalculationService {
       Array.from(byManager.values()).reduce((s, m) => s + m.amount, 0),
     );
     const surveyorFund = round2(rows.reduce((s, r) => s + r.surveyorAmount, 0));
+    const surveyorFundNet = netTotal(
+      surveyorFund,
+      rows.reduce((s, r) => s + r.surveyorAmountNet, 0),
+    );
 
     const stats = {
       signedCount: rows.filter((r) => r.signedInPeriod).length,
@@ -499,18 +507,19 @@ export class SalaryCalculationService {
       ),
     };
 
+    // Общие параметры для справки — действующие на конец периода расчёта
+    const periodEndParams = resolver.globalParamsAt(to);
+
     return {
       period: { from: toDateIso(from), to: toDateIso(to) },
       settings: {
-        taxPercent,
-        netFactor,
-        workModeEnforced: globalSetting?.workModeEnforced ?? false,
-        autoCloseEnforced: globalSetting?.autoCloseEnforced ?? false,
-        truancyEnforced: globalSetting?.truancyEnforced ?? false,
-        cashQrBonusEnforced: globalSetting?.cashQrBonusEnforced ?? true,
-        cashQrBonusPercent: toNum(
-          globalSetting?.cashQrBonusPercent ?? DEFAULT_CASH_QR_BONUS_PERCENT,
-        ),
+        taxPercent: periodEndParams.taxPercent,
+        netFactor: periodEndParams.netFactor,
+        workModeEnforced: periodEndParams.workModeEnforced,
+        autoCloseEnforced: periodEndParams.autoCloseEnforced,
+        truancyEnforced: periodEndParams.truancyEnforced,
+        cashQrBonusEnforced: periodEndParams.cashQrBonusEnforced,
+        cashQrBonusPercent: periodEndParams.cashQrBonusPercent,
       },
       totals: {
         contractsCount: rows.length,
@@ -518,10 +527,10 @@ export class SalaryCalculationService {
         // Налог с менеджеров не удерживается — з/п выдаётся по ставке целиком.
         managerPersonalNet: managerPersonalTotal,
         surveyorFund,
-        surveyorFundNet: round2(surveyorFund * netFactor),
+        surveyorFundNet,
         brigadierFund,
         brigadierTotal,
-        brigadierTotalNet: round2(brigadierTotal * netFactor),
+        brigadierTotalNet,
         vsTotal: round2(vsByCategory.reduce((s, v) => s + v.gross, 0)),
         salariesTotal,
         salesBonusesTotal,
@@ -530,10 +539,10 @@ export class SalaryCalculationService {
         stats,
       },
       brigadier: {
-        userId: globalSetting?.brigadierUserId ?? null,
+        userId: resolver.brigadier?.id ?? null,
         userName: brigadierUserName,
         total: brigadierTotal,
-        totalNet: round2(brigadierTotal * netFactor),
+        totalNet: brigadierTotalNet,
       },
       /** Оклады за период (начисляются целиком, без вычета налога из фондов). */
       salaries,
@@ -546,21 +555,38 @@ export class SalaryCalculationService {
       vsByCategory,
       byLeadSpecialist,
       byManager: Array.from(byManager.values()).sort((a, b) => b.amount - a.amount),
-      bySurveyor: Array.from(bySurveyor.values()).sort((a, b) => b.amount - a.amount),
+      bySurveyor: Array.from(bySurveyor.values())
+        .sort((a, b) => b.amount - a.amount)
+        .map((s) => ({ ...s, amountNet: netTotal(s.amount, s.amountNet) })),
       byOffice: Array.from(byOffice.values())
-        .map((o) => ({
-          officeId: o.officeId,
-          officeName: o.officeName,
-          byCategory: activeCategories
-            .map((c) => o.byCategory.get(c.id))
-            .filter((c): c is NonNullable<typeof c> => !!c),
-          totals: {
-            vsAmount: round2(Array.from(o.byCategory.values()).reduce((s, c) => s + c.vsAmount, 0)),
-            brigadierAmount: round2(
-              Array.from(o.byCategory.values()).reduce((s, c) => s + c.brigadierAmount, 0),
-            ),
-          },
-        }))
+        .map((o) => {
+          const cats = Array.from(o.byCategory.values());
+          return {
+            officeId: o.officeId,
+            officeName: o.officeName,
+            byCategory: activeCategories
+              .map((c) => o.byCategory.get(c.id))
+              .filter((c): c is NonNullable<typeof c> => !!c)
+              .map((c) => ({
+                ...c,
+                surveyorAmountNet: netTotal(c.surveyorAmount, c.surveyorAmountNet),
+                vsAmountNet: netTotal(c.vsAmount, c.vsAmountNet),
+                brigadierAmountNet: netTotal(c.brigadierAmount, c.brigadierAmountNet),
+              })),
+            totals: {
+              vsAmount: round2(cats.reduce((s, c) => s + c.vsAmount, 0)),
+              vsAmountNet: netTotal(
+                round2(cats.reduce((s, c) => s + c.vsAmount, 0)),
+                cats.reduce((s, c) => s + c.vsAmountNet, 0),
+              ),
+              brigadierAmount: round2(cats.reduce((s, c) => s + c.brigadierAmount, 0)),
+              brigadierAmountNet: netTotal(
+                round2(cats.reduce((s, c) => s + c.brigadierAmount, 0)),
+                cats.reduce((s, c) => s + c.brigadierAmountNet, 0),
+              ),
+            },
+          };
+        })
         .sort((a, b) => a.officeName.localeCompare(b.officeName)),
       rows,
     };

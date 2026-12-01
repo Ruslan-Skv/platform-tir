@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 
 import type { SalaryCategory } from '@/shared/api/accounting/admin-salary';
 import type { Office } from '@/shared/api/admin-crm';
+import { describePeriodRange } from '@/shared/lib/effective-periods';
 import { Modal } from '@/shared/ui/Modal';
 
 import type { SalaryRateRuleInput } from './hooks/useSalarySettings';
+import { PeriodDatesInputs } from './periods/EffectiveDateModal';
 import { SALARY_ROLE_OPTIONS, formatPercent, parseDecimal } from './salary-page.constants';
 
 type SalaryRateRuleModalProps = {
@@ -19,7 +21,7 @@ type SalaryRateRuleModalProps = {
   onSubmit: (input: SalaryRateRuleInput) => void;
 };
 
-/** Модалка добавления переопределения ставки по офису для направления. */
+/** Модалка переопределения ставки по офису для направления — на период. */
 export function SalaryRateRuleModal({
   isOpen,
   onClose,
@@ -31,6 +33,8 @@ export function SalaryRateRuleModal({
   const [officeId, setOfficeId] = useState('');
   const [role, setRole] = useState('MANAGER');
   const [percent, setPercent] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -39,15 +43,27 @@ export function SalaryRateRuleModal({
     setOfficeId('');
     setRole('MANAGER');
     setPercent('');
+    setDateFrom('');
+    setDateTo('');
   }, [isOpen, category?.id]);
 
   const handleSubmit = () => {
     const percentNum = parseDecimal(percent);
-    if (percentNum === null) {
-      setFormError('Укажите процент ставки');
+    if (percentNum === null || percentNum < 0 || percentNum > 100) {
+      setFormError('Укажите процент ставки от 0 до 100');
       return;
     }
-    onSubmit({ officeId: officeId || null, role, percent: percentNum });
+    if (dateFrom && dateTo && dateTo < dateFrom) {
+      setFormError('Дата окончания раньше даты начала');
+      return;
+    }
+    onSubmit({
+      officeId: officeId || null,
+      role,
+      percent: percentNum,
+      dateFrom,
+      dateTo,
+    });
   };
 
   return (
@@ -62,8 +78,8 @@ export function SalaryRateRuleModal({
       <div data-modal-form data-modal-density="compact">
         <p data-modal-form-hint>
           Правило переопределяет ставку направления для выбранной должности и офиса (или всех
-          офисов). Приоритет: договор → офис → направление. Повторное правило с теми же офисом и
-          должностью обновляет процент.
+          офисов) на период. Приоритет: договор → офис → направление. Вне периода правила действует
+          ставка направления.
         </p>
 
         <div data-modal-form-grid>
@@ -114,6 +130,17 @@ export function SalaryRateRuleModal({
           </div>
         </div>
 
+        <PeriodDatesInputs
+          range={{ dateFrom, dateTo }}
+          onChange={(patch) => {
+            if (patch.dateFrom !== undefined) setDateFrom(patch.dateFrom);
+            if (patch.dateTo !== undefined) setDateTo(patch.dateTo);
+          }}
+          disabled={saving}
+          allowOpenStart={false}
+          idPrefix="salary_rule"
+        />
+
         {category && category.rateRules.length > 0 ? (
           <p data-modal-form-hint>
             Действующие правила:{' '}
@@ -122,7 +149,7 @@ export function SalaryRateRuleModal({
                 (r) =>
                   `${r.officeName ?? 'все офисы'} · ${
                     SALARY_ROLE_OPTIONS.find((o) => o.value === r.role)?.label ?? r.role
-                  } — ${formatPercent(r.percent)}`
+                  } — ${formatPercent(r.percent)} (${describePeriodRange(r)})`
               )
               .join('; ')}
           </p>

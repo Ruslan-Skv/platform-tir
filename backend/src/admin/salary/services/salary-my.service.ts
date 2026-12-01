@@ -23,8 +23,6 @@ export class SalaryMyService {
     if (!user) throw new NotFoundException('Пользователь не найден');
 
     const full = await this.calculation.calculate(input);
-    const netFactor = full.settings.netFactor;
-    const roundNet = (value: number) => round2(value * netFactor);
 
     // Участники договора привязываются к пользователям системы; свободные имена из
     // импорта таблиц в личном расчёте не учитываются (могут быть неточными).
@@ -48,6 +46,7 @@ export class SalaryMyService {
 
     // Расшифровка по договорам: роль и итоговая сумма по ней. Доля менеджера —
     // из creditedManagers: в период подмены чужие договоры начисляются подменяющему.
+    // Суммы «нет» — из строк расчёта (налог мог меняться внутри периода).
     const contracts = myRows
       .map((r) => {
         const parts: Array<{ role: string; amount: number; substitutedFor?: string | null }> = [];
@@ -65,13 +64,13 @@ export class SalaryMyService {
           });
         }
         if (r.surveyorId === userId && r.surveyorAmount !== 0) {
-          parts.push({ role: 'замерщик', amount: roundNet(r.surveyorAmount) });
+          parts.push({ role: 'замерщик', amount: r.surveyorAmountNet });
         }
         if (ledCategoryIds.has(r.categoryId) && r.vsAmount !== 0) {
-          parts.push({ role: 'ВС', amount: roundNet(r.vsAmount) });
+          parts.push({ role: 'ВС', amount: r.vsAmountNet });
         }
         if (isBrigadier && r.brigadierAmount !== 0) {
-          parts.push({ role: 'бригадир', amount: roundNet(r.brigadierAmount) });
+          parts.push({ role: 'бригадир', amount: r.brigadierAmountNet });
         }
         return {
           id: r.id,
@@ -91,7 +90,7 @@ export class SalaryMyService {
       .sort((a, b) => (a.signedAt ?? '').localeCompare(b.signedAt ?? ''));
 
     const managerAmount = manager?.amount ?? 0;
-    const surveyorNetAmount = roundNet(surveyor?.amount ?? 0);
+    const surveyorNetAmount = surveyor?.amountNet ?? 0;
     const salaryRow = full.salaries?.find((s) => s.userId === userId) ?? null;
     const salary = salaryRow?.amount ?? 0;
     const sumMine = (list: Array<{ userId: string; amount: number }> = []) =>

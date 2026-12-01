@@ -17,6 +17,25 @@ export const DEFAULT_AUTO_CLOSE_PENALTY_RUB = 50;
 /** Премия «QR + Н»: процент от не терминальных продаж по умолчанию, %. */
 export const DEFAULT_CASH_QR_BONUS_PERCENT = 0.5;
 
+/** Налог из фондов по умолчанию, %. */
+export const DEFAULT_TAX_PERCENT = 8;
+
+/** Общие параметры расчёта по умолчанию (первый период и запасное значение, если периодов нет). */
+export const DEFAULT_GLOBAL_PARAMS = {
+  taxPercent: DEFAULT_TAX_PERCENT,
+  workModeEnforced: false,
+  workModePenaltyRub: DEFAULT_WORK_MODE_PENALTY_RUB,
+  autoCloseEnforced: false,
+  autoClosePenaltyRub: DEFAULT_AUTO_CLOSE_PENALTY_RUB,
+  cashQrBonusEnforced: true,
+  cashQrBonusPercent: DEFAULT_CASH_QR_BONUS_PERCENT,
+  truancyEnforced: false,
+  salesBonusFirstPlace: 0,
+  salesBonusSecondPlace: 0,
+  salesBonusThirdPlace: 0,
+  salesBonusMinSales: 0,
+} as const;
+
 /** Направления по умолчанию — переносятся из Google-таблицы «Новая таблица 2025». */
 export const DEFAULT_SALARY_CATEGORIES: ReadonlyArray<{
   code: string;

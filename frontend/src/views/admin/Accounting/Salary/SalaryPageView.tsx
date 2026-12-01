@@ -229,13 +229,13 @@ export function SalaryPageView({ model }: SalaryPageViewProps) {
               style={saveSticky && saveBtnOrigin.current ? saveBtnOrigin.current : undefined}
               disabled={settingsModel.globalSaving || !settingsModel.isGlobalDirty}
               onClick={() => {
-                // Сообщение о результате сохранения показывается вверху страницы.
+                // Изменения применяются с даты — дата выбирается в модалке.
                 window.scrollTo({ top: 0, behavior: 'smooth' });
-                void settingsModel.saveGlobal();
+                settingsModel.openApplyParams();
               }}
               title={
                 settingsModel.isGlobalDirty
-                  ? 'Сохранить изменения параметров расчёта'
+                  ? 'Применить изменения параметров расчёта с даты'
                   : 'Изменений нет'
               }
             >
@@ -300,6 +300,7 @@ export function SalaryPageView({ model }: SalaryPageViewProps) {
       {tab === 'settings' && isSuperAdmin ? (
         <SalarySettingsView
           model={settingsModel}
+          reloadSettings={reloadSettings}
           offices={offices}
           users={users}
           settings={settings}

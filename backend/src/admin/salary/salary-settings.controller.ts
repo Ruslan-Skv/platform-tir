@@ -4,16 +4,24 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SalarySettingsService } from './services/salary-settings.service';
-import { SaveSalaryGlobalSettingsDto } from './dto/save-salary-global-settings.dto';
+import {
+  SaveSalaryEmployeeSalaryPeriodsDto,
+  SaveSalaryGlobalParamsDto,
+  SaveSalarySalesPlanPeriodsDto,
+  UpdateSalaryBrigadierDto,
+} from './dto/save-salary-global-settings.dto';
 import {
   CreateSalaryCategoryDto,
+  SaveSalaryCategoryRatesDto,
   UpdateSalaryCategoryDto,
   UpsertSalaryRateRuleDto,
 } from './dto/salary-category.dto';
 
 /**
- * Настройки расчёта з/п. Просмотр — роли раздела, изменение — только суперадмин
- * (проценты, сплиты, налог и направления — установочные данные).
+ * Настройки расчёта з/п. Просмотр — роли раздела, изменение — только суперадмин.
+ * Числовые параметры (налог, дисциплина, премии, ставки, оклады, планы) действуют
+ * по периодам — значения берутся на дату события, поэтому смена настроек не меняет
+ * расчёт за прошедшие периоды.
  */
 const SALARY_SECTION_ROLES = [
   'SUPER_ADMIN',
@@ -33,11 +41,50 @@ export class SalarySettingsController {
     return this.settings.getSettings();
   }
 
+  // --- Общие параметры (непрерывная шкала периодов) и назначение бригадира ---
+
+  @Put('global-params')
+  @Roles('SUPER_ADMIN')
+  saveGlobalParams(@Body() dto: SaveSalaryGlobalParamsDto) {
+    return this.settings.saveGlobalParams(dto);
+  }
+
   @Put('global')
   @Roles('SUPER_ADMIN')
-  saveGlobal(@Body() dto: SaveSalaryGlobalSettingsDto) {
-    return this.settings.saveGlobalSettings(dto);
+  saveBrigadier(@Body() dto: UpdateSalaryBrigadierDto) {
+    return this.settings.saveBrigadier(dto);
   }
+
+  // --- Оклады и планы продаж: периоды по сотруднику ---
+
+  @Put('employee-salaries/:userId')
+  @Roles('SUPER_ADMIN')
+  saveEmployeeSalaries(
+    @Param('userId') userId: string,
+    @Body() dto: SaveSalaryEmployeeSalaryPeriodsDto,
+  ) {
+    return this.settings.saveEmployeeSalaryPeriods(userId, dto);
+  }
+
+  @Delete('employee-salaries/:userId')
+  @Roles('SUPER_ADMIN')
+  removeEmployeeSalaries(@Param('userId') userId: string) {
+    return this.settings.removeEmployeeSalaries(userId);
+  }
+
+  @Put('sales-plans/:userId')
+  @Roles('SUPER_ADMIN')
+  saveSalesPlans(@Param('userId') userId: string, @Body() dto: SaveSalarySalesPlanPeriodsDto) {
+    return this.settings.saveSalesPlanPeriods(userId, dto);
+  }
+
+  @Delete('sales-plans/:userId')
+  @Roles('SUPER_ADMIN')
+  removeSalesPlans(@Param('userId') userId: string) {
+    return this.settings.removeSalesPlans(userId);
+  }
+
+  // --- Направления: справочники, ставки по периодам, правила по офисам ---
 
   @Post('categories')
   @Roles('SUPER_ADMIN')
@@ -55,6 +102,12 @@ export class SalarySettingsController {
   @Roles('SUPER_ADMIN')
   removeCategory(@Param('id') id: string) {
     return this.settings.removeCategory(id);
+  }
+
+  @Put('categories/:id/rates')
+  @Roles('SUPER_ADMIN')
+  saveCategoryRates(@Param('id') id: string, @Body() dto: SaveSalaryCategoryRatesDto) {
+    return this.settings.saveCategoryRates(id, dto);
   }
 
   @Put('categories/:id/rate-rules')

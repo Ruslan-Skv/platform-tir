@@ -2,224 +2,216 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import type { SalaryCategory, SalarySettings } from '@/shared/api/accounting/admin-salary';
+import type {
+  SalaryCategory,
+  SalaryCategoryRatesPeriod,
+  SalaryCategoryRatesPeriodInput,
+  SalaryCategoryRatesValues,
+  SalaryGlobalParamsPeriod,
+  SalaryGlobalParamsPeriodInput,
+  SalarySettings,
+} from '@/shared/api/accounting/admin-salary';
 import {
   createSalaryCategory,
   deleteSalaryCategory,
   deleteSalaryRateRule,
-  saveSalaryGlobalSettings,
+  pickCategoryRateValues,
+  pickGlobalParamValues,
+  saveSalaryBrigadier,
+  saveSalaryCategoryRates,
+  saveSalaryGlobalParams,
   updateSalaryCategory,
   upsertSalaryRateRule,
 } from '@/shared/api/accounting/admin-salary';
+import {
+  currentPeriod,
+  getMoscowTodayIso,
+  periodsAffectPast,
+  removeContinuousPeriod,
+} from '@/shared/lib/effective-periods';
 
-export interface GlobalFormState {
-  taxPercent: string;
-  /** Контролировать режим работы (удержания из оклада). */
-  workModeEnforced: boolean;
-  /** Удержание из оклада за каждое опоздание/ранний уход, ₽. */
-  workModePenaltyRub: string;
-  /** Учитывать автозакрытия (удержания из оклада за автозакрытые дни). */
-  autoCloseEnforced: boolean;
-  /** Удержание из оклада за каждое автозакрытие рабочего дня, ₽. */
-  autoClosePenaltyRub: string;
-  /** Начислять премию «QR + Н» (терминал < 50% продаж месяца). */
-  cashQrBonusEnforced: boolean;
-  /** Премия «QR + Н»: процент от не терминальных продаж месяца, %. */
-  cashQrBonusPercent: string;
-  /** Учитывать прогулы (удержание дневной доли оклада за прогул). */
-  truancyEnforced: boolean;
-  /** Премии за места по итогам продаж месяца, ₽. */
-  salesBonusFirstPlace: string;
-  salesBonusSecondPlace: string;
-  salesBonusThirdPlace: string;
-  /** Минимальный уровень продаж менеджера для права на премию, ₽. */
-  salesBonusMinSales: string;
-  /** Индивидуальные планы продаж менеджеров: 3 порога + премии за них. */
-  managerSalesPlans: Array<{
-    userId: string;
-    threshold1: string;
-    threshold2: string;
-    threshold3: string;
-    percent1: string;
-    percent2: string;
-    percent3: string;
-  }>;
-  /** Пользователь-бригадир; '' — не назначен. */
-  brigadierUserId: string;
-  /** Ведущий специалист по направлениям: id направления → id пользователя; '' — не назначен. */
-  leadSpecialistUserIds: Record<string, string>;
-  /** Строки окладов: сотрудник + месячный оклад (пустая строка — не установлен). */
-  employeeSalaries: Array<{ userId: string; monthlySalary: string }>;
-}
+import {
+  type GlobalParamsFormState,
+  globalParamsFormFromValues,
+  globalParamsValuesFromForm,
+} from '../GlobalParamsFields';
 
-/** Payload модалки создания/правки направления (code — только при создании). */
+/** Payload модалки создания/правки направления: справочные поля и ставки. */
 export interface SalaryCategoryInput {
+  /** Только при создании. */
   code?: string;
   name: string;
-  vsPercent: number;
-  splitSign: number;
-  splitClose: number;
-  managerPercent: number;
-  surveyorPercent: number;
-  brigadierPercent: number;
-  /** Минимальная предоплата для начала расчёта з/п, % (0 — не требуется). */
-  minPrepaidPercent: number;
   isActive: boolean;
   sortOrder: number;
+  /** Ставки: у нового направления — первый период, у существующего — «применить с даты». */
+  rates: SalaryCategoryRatesValues;
 }
 
-/** Payload модалки добавления правила ставок. */
+/** Payload модалки правила ставок: переопределение на период. */
 export interface SalaryRateRuleInput {
   officeId: string | null;
   role: string;
   percent: number;
+  /** '' — с начала учёта. */
+  dateFrom: string;
+  /** '' — бессрочно. */
+  dateTo: string;
 }
 
-const EMPTY_GLOBAL: GlobalFormState = {
-  taxPercent: '8',
-  workModeEnforced: false,
-  workModePenaltyRub: '50',
-  autoCloseEnforced: false,
-  autoClosePenaltyRub: '50',
-  cashQrBonusEnforced: true,
-  cashQrBonusPercent: '0.5',
-  truancyEnforced: false,
-  salesBonusFirstPlace: '0',
-  salesBonusSecondPlace: '0',
-  salesBonusThirdPlace: '0',
-  salesBonusMinSales: '0',
-  managerSalesPlans: [],
-  brigadierUserId: '',
-  leadSpecialistUserIds: {},
-  employeeSalaries: [],
-};
+type Feedback = { error: string | null; notice: string | null };
 
-/** Форма глобальных параметров, заполненная текущими настройками. */
-function formFromSettings(settings: SalarySettings): GlobalFormState {
-  return {
-    taxPercent: String(settings.global.taxPercent),
-    workModeEnforced: settings.global.workModeEnforced ?? false,
-    workModePenaltyRub: String(settings.global.workModePenaltyRub ?? 50),
-    autoCloseEnforced: settings.global.autoCloseEnforced ?? false,
-    autoClosePenaltyRub: String(settings.global.autoClosePenaltyRub ?? 50),
-    cashQrBonusEnforced: settings.global.cashQrBonusEnforced ?? true,
-    cashQrBonusPercent: String(settings.global.cashQrBonusPercent ?? 0.5),
-    truancyEnforced: settings.global.truancyEnforced ?? false,
-    salesBonusFirstPlace: String(settings.global.salesBonusFirstPlace ?? 0),
-    salesBonusSecondPlace: String(settings.global.salesBonusSecondPlace ?? 0),
-    salesBonusThirdPlace: String(settings.global.salesBonusThirdPlace ?? 0),
-    salesBonusMinSales: String(settings.global.salesBonusMinSales ?? 0),
-    managerSalesPlans: (settings.global.managerSalesPlans ?? []).map((p) => ({
-      userId: p.userId,
-      threshold1: String(p.threshold1 ?? 0),
-      threshold2: String(p.threshold2 ?? 0),
-      threshold3: String(p.threshold3 ?? 0),
-      percent1: String(p.percent1 ?? 0),
-      percent2: String(p.percent2 ?? 0),
-      percent3: String(p.percent3 ?? 0),
-    })),
-    brigadierUserId: settings.global.brigadierUserId ?? '',
-    leadSpecialistUserIds: Object.fromEntries(
-      settings.categories.map((c) => [c.id, c.leadSpecialistUserId ?? ''])
-    ),
-    employeeSalaries: (settings.global.employeeSalaries ?? []).map((s) => ({
-      userId: s.userId,
-      monthlySalary: String(s.monthlySalary),
-    })),
-  };
-}
+const RATE_KEYS = Object.keys({
+  vsPercent: 0,
+  splitSign: 0,
+  splitClose: 0,
+  managerPercent: 0,
+  surveyorPercent: 0,
+  brigadierPercent: 0,
+  minPrepaidPercent: 0,
+}) as Array<keyof SalaryCategoryRatesValues>;
 
-/** Логика вкладки «Настройки» (суперадмин): глобальные параметры, направления, правила ставок. */
+/**
+ * Логика вкладки «Настройки» (суперадмин): общие параметры по периодам, назначения,
+ * направления со ставками по периодам, правила ставок по офисам.
+ */
 export function useSalarySettings(
   settings: SalarySettings | null,
   reloadSettings: () => Promise<void>
 ) {
-  const [globalForm, setGlobalForm] = useState<GlobalFormState>(EMPTY_GLOBAL);
-  /** Форма на момент последней загрузки/сохранения — для проверки «есть изменения». */
-  const [savedForm, setSavedForm] = useState<GlobalFormState | null>(null);
-  const [globalSaving, setGlobalSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const todayIso = useMemo(() => getMoscowTodayIso(), []);
+  const [feedback, setFeedback] = useState<Feedback>({ error: null, notice: null });
 
-  const showNotice = useCallback((text: string) => {
-    setNotice(text);
-    window.setTimeout(() => setNotice((current) => (current === text ? null : current)), 4000);
+  const showError = useCallback(
+    (message: string) => setFeedback({ error: message, notice: null }),
+    []
+  );
+  const showNotice = useCallback((message: string) => {
+    setFeedback({ error: null, notice: message });
+    window.setTimeout(
+      () =>
+        setFeedback((current) =>
+          current.notice === message ? { ...current, notice: null } : current
+        ),
+      4000
+    );
   }, []);
 
-  useEffect(() => {
-    if (settings) {
-      const next = formFromSettings(settings);
-      setGlobalForm(next);
-      setSavedForm(next);
-    }
-  }, [settings]);
-
-  /** Есть несохранённые правки глобальных параметров. */
-  const isGlobalDirty = useMemo(
-    () => savedForm !== null && JSON.stringify(globalForm) !== JSON.stringify(savedForm),
-    [globalForm, savedForm]
+  /** Выполнить запрос, показать результат и перезагрузить настройки. */
+  const run = useCallback(
+    async (action: () => Promise<unknown>, successMessage?: string) => {
+      try {
+        await action();
+        if (successMessage) showNotice(successMessage);
+        await reloadSettings();
+        return true;
+      } catch (err) {
+        showError(err instanceof Error ? err.message : 'Не удалось сохранить');
+        return false;
+      }
+    },
+    [reloadSettings, showError, showNotice]
   );
 
-  const saveGlobal = useCallback(async () => {
-    setGlobalSaving(true);
-    setError(null);
-    try {
-      await saveSalaryGlobalSettings({
-        taxPercent: Number(globalForm.taxPercent.replace(',', '.')),
-        workModeEnforced: globalForm.workModeEnforced,
-        workModePenaltyRub: Number(globalForm.workModePenaltyRub.replace(',', '.')) || 0,
-        autoCloseEnforced: globalForm.autoCloseEnforced,
-        autoClosePenaltyRub: Number(globalForm.autoClosePenaltyRub.replace(',', '.')) || 0,
-        cashQrBonusEnforced: globalForm.cashQrBonusEnforced,
-        cashQrBonusPercent: Number(globalForm.cashQrBonusPercent.replace(',', '.')) || 0,
-        truancyEnforced: globalForm.truancyEnforced,
-        salesBonusFirstPlace: Number(globalForm.salesBonusFirstPlace.replace(',', '.')),
-        salesBonusSecondPlace: Number(globalForm.salesBonusSecondPlace.replace(',', '.')),
-        salesBonusThirdPlace: Number(globalForm.salesBonusThirdPlace.replace(',', '.')),
-        salesBonusMinSales: Number(globalForm.salesBonusMinSales.replace(',', '.')),
-        brigadierUserId: globalForm.brigadierUserId || null,
-        employeeSalaries: globalForm.employeeSalaries
-          .filter((row) => row.userId)
-          .map((row) => ({
-            userId: row.userId,
-            monthlySalary: row.monthlySalary.trim()
-              ? Number(row.monthlySalary.replace(',', '.'))
-              : null,
-          })),
-        managerSalesPlans: globalForm.managerSalesPlans
-          .filter((row) => row.userId)
-          .map((row) => ({
-            userId: row.userId,
-            threshold1: row.threshold1.trim() ? Number(row.threshold1.replace(',', '.')) : null,
-            threshold2: row.threshold2.trim() ? Number(row.threshold2.replace(',', '.')) : null,
-            threshold3: row.threshold3.trim() ? Number(row.threshold3.replace(',', '.')) : null,
-            percent1: row.percent1.trim() ? Number(row.percent1.replace(',', '.')) : null,
-            percent2: row.percent2.trim() ? Number(row.percent2.replace(',', '.')) : null,
-            percent3: row.percent3.trim() ? Number(row.percent3.replace(',', '.')) : null,
-          })),
-      });
-      // Привязки ВС хранятся на направлениях — сохраняем только изменившиеся.
-      const current = new Map(
-        (settings?.categories ?? []).map((c) => [c.id, c.leadSpecialistUserId ?? ''])
-      );
-      const changed = Object.entries(globalForm.leadSpecialistUserIds).filter(
-        ([categoryId, userId]) => current.get(categoryId) !== userId
-      );
-      await Promise.all(
-        changed.map(([categoryId, userId]) =>
-          updateSalaryCategory(categoryId, { leadSpecialistUserId: userId || null })
-        )
-      );
-      showNotice('Глобальные параметры сохранены');
-      await reloadSettings();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось сохранить параметры');
-    } finally {
-      setGlobalSaving(false);
-    }
-  }, [globalForm, settings, reloadSettings, showNotice]);
+  // ===== Общие параметры: непрерывная шкала периодов =====
 
-  // ===== Направления: создание/правка через модалку, удаление через ConfirmModal =====
+  const paramsPeriods = useMemo(() => settings?.global.paramsPeriods ?? [], [settings]);
+  const currentParams = currentPeriod(paramsPeriods, todayIso);
+
+  /** Форма показывает значения периода, действующего на сегодня. */
+  const [globalForm, setGlobalForm] = useState<GlobalParamsFormState | null>(null);
+  const [savedForm, setSavedForm] = useState<GlobalParamsFormState | null>(null);
+  const [globalSaving, setGlobalSaving] = useState(false);
+  const [applyParamsOpen, setApplyParamsOpen] = useState(false);
+  const [editingParamsPeriod, setEditingParamsPeriod] = useState<SalaryGlobalParamsPeriod | null>(
+    null
+  );
+  const [pendingDeleteParams, setPendingDeleteParams] = useState<SalaryGlobalParamsPeriod | null>(
+    null
+  );
+
+  useEffect(() => {
+    const next = currentParams ? globalParamsFormFromValues(currentParams) : null;
+    setGlobalForm(next);
+    setSavedForm(next);
+    setApplyParamsOpen(false);
+    setEditingParamsPeriod(null);
+    setPendingDeleteParams(null);
+  }, [settings, currentParams]);
+
+  const isGlobalDirty =
+    savedForm !== null &&
+    globalForm !== null &&
+    JSON.stringify(globalForm) !== JSON.stringify(savedForm);
+
+  /** Значения из формы для нового периода «с даты» (или ошибка заполнения). */
+  const globalDraft = useMemo(() => {
+    if (!globalForm) return { values: null, error: 'Параметры не загружены' };
+    const values = globalParamsValuesFromForm(globalForm);
+    return values
+      ? { values, error: null }
+      : {
+          values: null,
+          error: 'Все числовые поля параметров должны быть неотрицательными числами',
+        };
+  }, [globalForm]);
+
+  const saveParamsPeriods = useCallback(
+    async (next: SalaryGlobalParamsPeriodInput[]) => {
+      setGlobalSaving(true);
+      const ok = await run(() => saveSalaryGlobalParams(next), 'Параметры расчёта сохранены');
+      setGlobalSaving(false);
+      return ok;
+    },
+    [run]
+  );
+
+  const requestDeleteParamsPeriod = useCallback(
+    (period: SalaryGlobalParamsPeriod) => {
+      const next = removeContinuousPeriod(paramsPeriods, period.id);
+      if (
+        periodsAffectPast(paramsPeriods, next, todayIso, pickGlobalParamValues, {
+          includeToday: false,
+        })
+      ) {
+        setPendingDeleteParams(period);
+        return;
+      }
+      void saveParamsPeriods(next);
+    },
+    [paramsPeriods, todayIso, saveParamsPeriods]
+  );
+
+  const confirmDeleteParams = useCallback(() => {
+    const target = pendingDeleteParams;
+    setPendingDeleteParams(null);
+    if (target) void saveParamsPeriods(removeContinuousPeriod(paramsPeriods, target.id));
+  }, [pendingDeleteParams, paramsPeriods, saveParamsPeriods]);
+
+  // ===== Назначения (не датированы): бригадир и ведущие специалисты направлений =====
+
+  const [brigadierSaving, setBrigadierSaving] = useState(false);
+  const brigadierUserId = settings?.global.brigadierUserId ?? '';
+
+  const changeBrigadier = useCallback(
+    async (userId: string) => {
+      setBrigadierSaving(true);
+      await run(() => saveSalaryBrigadier(userId || null), 'Бригадир назначен');
+      setBrigadierSaving(false);
+    },
+    [run]
+  );
+
+  const [leadSavingId, setLeadSavingId] = useState<string | null>(null);
+  const changeLeadSpecialist = useCallback(
+    async (categoryId: string, userId: string) => {
+      setLeadSavingId(categoryId);
+      await run(() => updateSalaryCategory(categoryId, { leadSpecialistUserId: userId || null }));
+      setLeadSavingId(null);
+    },
+    [run]
+  );
+
+  // ===== Направления: справочники через модалку, ставки «с даты» =====
 
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   /** null — создание нового направления. */
@@ -227,6 +219,16 @@ export function useSalarySettings(
   const [categorySaving, setCategorySaving] = useState(false);
   const [deleteCategoryTarget, setDeleteCategoryTarget] = useState<SalaryCategory | null>(null);
   const [deletingCategory, setDeletingCategory] = useState(false);
+  /** Ставки, ожидающие выбора даты применения (правка существующего направления). */
+  const [pendingRates, setPendingRates] = useState<{
+    category: SalaryCategory;
+    rates: SalaryCategoryRatesValues;
+  } | null>(null);
+  const [ratesSaving, setRatesSaving] = useState(false);
+  const [pendingDeleteRates, setPendingDeleteRates] = useState<{
+    category: SalaryCategory;
+    period: SalaryCategoryRatesPeriod;
+  } | null>(null);
 
   const openCreateCategoryModal = useCallback(() => {
     setEditingCategory(null);
@@ -243,49 +245,76 @@ export function useSalarySettings(
     setEditingCategory(null);
   }, []);
 
+  const saveCategoryRates = useCallback(
+    async (categoryId: string, next: SalaryCategoryRatesPeriodInput[]) => {
+      setRatesSaving(true);
+      const ok = await run(
+        () => saveSalaryCategoryRates(categoryId, next),
+        'Ставки направления сохранены'
+      );
+      setRatesSaving(false);
+      return ok;
+    },
+    [run]
+  );
+
   const handleSubmitCategory = useCallback(
     async (input: SalaryCategoryInput) => {
       if (!editingCategory && !input.code?.trim()) {
-        setError('Укажите код нового направления');
+        showError('Укажите код нового направления');
         return;
       }
       setCategorySaving(true);
       try {
         if (editingCategory) {
-          const { code: _code, ...update } = input;
-          await updateSalaryCategory(editingCategory.id, update);
+          await run(() =>
+            updateSalaryCategory(editingCategory.id, {
+              name: input.name,
+              isActive: input.isActive,
+              sortOrder: input.sortOrder,
+            })
+          );
+          const ratesChanged = RATE_KEYS.some((key) => input.rates[key] !== editingCategory[key]);
+          if (ratesChanged) {
+            // Ставки применяются с даты — дата выбирается в отдельной модалке
+            setPendingRates({ category: editingCategory, rates: input.rates });
+            return;
+          }
           showNotice('Направление сохранено');
-        } else {
-          await createSalaryCategory({ ...input, code: input.code!.trim().toUpperCase() });
-          showNotice('Направление добавлено');
+          closeCategoryModal();
+          return;
         }
-        closeCategoryModal();
-        await reloadSettings();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Не удалось сохранить направление');
+        const ok = await run(
+          () =>
+            createSalaryCategory({
+              code: (input.code ?? '').trim().toUpperCase(),
+              name: input.name,
+              isActive: input.isActive,
+              sortOrder: input.sortOrder,
+              ...input.rates,
+            }),
+          'Направление добавлено'
+        );
+        if (ok) closeCategoryModal();
       } finally {
         setCategorySaving(false);
       }
     },
-    [editingCategory, closeCategoryModal, reloadSettings, showNotice]
+    [editingCategory, closeCategoryModal, run, showNotice, showError]
   );
 
   const handleDeleteCategory = useCallback(async () => {
     if (!deleteCategoryTarget) return;
     setDeletingCategory(true);
-    try {
-      await deleteSalaryCategory(deleteCategoryTarget.id);
-      showNotice('Направление удалено');
-      setDeleteCategoryTarget(null);
-      await reloadSettings();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось удалить направление');
-    } finally {
-      setDeletingCategory(false);
-    }
-  }, [deleteCategoryTarget, reloadSettings, showNotice]);
+    const ok = await run(
+      () => deleteSalaryCategory(deleteCategoryTarget.id),
+      'Направление удалено'
+    );
+    setDeletingCategory(false);
+    if (ok) setDeleteCategoryTarget(null);
+  }, [deleteCategoryTarget, run]);
 
-  // ===== Правила ставок по офисам: добавление через модалку =====
+  // ===== Правила ставок по офисам: переопределение на период =====
 
   /** Направление, для которого открыта модалка добавления правила. */
   const [ruleCategory, setRuleCategory] = useState<SalaryCategory | null>(null);
@@ -306,44 +335,68 @@ export function useSalarySettings(
     async (input: SalaryRateRuleInput) => {
       if (!ruleCategory) return;
       setRulesSaving(true);
-      try {
-        await upsertSalaryRateRule(ruleCategory.id, input);
-        showNotice('Правило ставок сохранено');
-        closeRuleModal();
-        await reloadSettings();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Не удалось сохранить правило');
-      } finally {
-        setRulesSaving(false);
-      }
+      const ok = await run(
+        () =>
+          upsertSalaryRateRule(ruleCategory.id, {
+            officeId: input.officeId,
+            role: input.role,
+            percent: input.percent,
+            dateFrom: input.dateFrom || null,
+            dateTo: input.dateTo || null,
+          }),
+        'Правило ставок сохранено'
+      );
+      setRulesSaving(false);
+      if (ok) closeRuleModal();
     },
-    [ruleCategory, closeRuleModal, reloadSettings, showNotice]
+    [ruleCategory, closeRuleModal, run]
   );
 
   const handleDeleteRule = useCallback(async () => {
     if (!deleteRuleTarget) return;
     setDeletingRule(true);
-    try {
-      await deleteSalaryRateRule(deleteRuleTarget.category.id, deleteRuleTarget.ruleId);
-      showNotice('Правило удалено');
-      setDeleteRuleTarget(null);
-      await reloadSettings();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не удалось удалить правило');
-    } finally {
-      setDeletingRule(false);
-    }
-  }, [deleteRuleTarget, reloadSettings, showNotice]);
+    const ok = await run(
+      () => deleteSalaryRateRule(deleteRuleTarget.category.id, deleteRuleTarget.ruleId),
+      'Правило удалено'
+    );
+    setDeletingRule(false);
+    if (ok) setDeleteRuleTarget(null);
+  }, [deleteRuleTarget, run]);
 
   return {
+    todayIso,
+    error: feedback.error,
+    setError: (value: string | null) => setFeedback((current) => ({ ...current, error: value })),
+    notice: feedback.notice,
+    showNotice,
+    showError,
+    run,
+    // общие параметры
+    paramsPeriods,
     globalForm,
     setGlobalForm,
     globalSaving,
     isGlobalDirty,
-    saveGlobal,
-    error,
-    setError,
-    notice,
+    globalDraft,
+    applyParamsOpen,
+    openApplyParams: () => setApplyParamsOpen(true),
+    closeApplyParams: () => setApplyParamsOpen(false),
+    applyParams: (next: SalaryGlobalParamsPeriodInput[]) => saveParamsPeriods(next),
+    editingParamsPeriod,
+    editParamsPeriod: (period: SalaryGlobalParamsPeriod) => setEditingParamsPeriod(period),
+    closeParamsPeriodModal: () => setEditingParamsPeriod(null),
+    saveParamsPeriod: (next: SalaryGlobalParamsPeriodInput[]) => saveParamsPeriods(next),
+    pendingDeleteParams,
+    requestDeleteParamsPeriod,
+    cancelDeleteParams: () => setPendingDeleteParams(null),
+    confirmDeleteParams,
+    // назначения
+    brigadierUserId,
+    brigadierSaving,
+    changeBrigadier,
+    leadSavingId,
+    changeLeadSpecialist,
+    // направления
     categoryModalOpen,
     editingCategory,
     categorySaving,
@@ -355,6 +408,45 @@ export function useSalarySettings(
     setDeleteCategoryTarget,
     deletingCategory,
     handleDeleteCategory,
+    pendingRates,
+    closeApplyRates: () => setPendingRates(null),
+    applyCategoryRates: async (next: SalaryCategoryRatesPeriodInput[]) => {
+      if (!pendingRates) return;
+      const ok = await saveCategoryRates(pendingRates.category.id, next);
+      if (ok) {
+        setPendingRates(null);
+        closeCategoryModal();
+      }
+    },
+    ratesSaving,
+    /** Сохранить полный список периодов ставок направления. */
+    saveRatesPeriod: (categoryId: string, next: SalaryCategoryRatesPeriodInput[]) =>
+      saveCategoryRates(categoryId, next),
+    requestDeleteRatesPeriod: (category: SalaryCategory, period: SalaryCategoryRatesPeriod) => {
+      const next = removeContinuousPeriod(category.ratePeriods, period.id);
+      if (
+        periodsAffectPast(category.ratePeriods, next, todayIso, pickCategoryRateValues, {
+          includeToday: false,
+        })
+      ) {
+        setPendingDeleteRates({ category, period });
+        return;
+      }
+      void saveCategoryRates(category.id, next);
+    },
+    pendingDeleteRates,
+    cancelDeleteRates: () => setPendingDeleteRates(null),
+    confirmDeleteRates: () => {
+      const target = pendingDeleteRates;
+      setPendingDeleteRates(null);
+      if (target) {
+        void saveCategoryRates(
+          target.category.id,
+          removeContinuousPeriod(target.category.ratePeriods, target.period.id)
+        );
+      }
+    },
+    // правила ставок
     ruleCategory,
     openRuleModal,
     closeRuleModal,

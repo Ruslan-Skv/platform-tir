@@ -1,99 +1,77 @@
-# Индивидуальные графики сотрудников с периодами действия (без пересчёта прошлого)
+# Датированные настройки расчёта з/п: периоды действия и «с даты»
 
 ## Context
 
-График сотрудника сейчас хранится без привязки к дате: «свой график» — это флаг `useCustomWorkSchedule` + `workDayWeeklySchedule` на `User`, иначе — недатированный график офиса. Резолв `resolveDaySchedule(user, office, settings, dayOfWeek)` (`backend/src/admin/work-days/utils/work-day.utils.ts`) знает только день недели, поэтому смена графика переписывает прошлое:
+Настройки расчёта з/п (`/admin/accounting/salary` → «Настройки») хранятся без привязки к дате и читаются «как есть» в `SalaryCalculationService.calculate`: глобальная строка-синглтон (налог, удержания за дисциплину, премии за места, «QR+Н»), поля ставок на `SalaryCategory`, правила по офисам (`SalaryRateRule`), оклады и планы продаж (по одной записи на сотрудника с `@@unique([userId])`). Поэтому любое изменение переписывает расчёт за прошлые месяцы. Подтверждённые ведомости (`SalarySettlement`) заморожены снапшотом, но живой расчёт, черновики и «Моя з/п» считаются по текущим значениям.
 
-- в журнале `/admin/crm/work-days` строки «Прогул» / «Выходной по графику» синтезируются на лету в `appendScheduleDayRows` (`services/work-day-journal.service.ts`) по **текущему** графику для каждой даты окна;
-- `closeForgottenWorkDay` считает ранний уход за прошлый день по текущему графику;
-- удержания за прогулы в зарплате (`salary-employee-salaries.service.ts`) идут через тот же `attachRequests`.
+Решение (по вашим ответам): каждый параметр, влияющий на расчёт, становится **периодом** (`dateFrom`…`dateTo` включительно; `null` — «с начала учёта» / «бессрочно»), а расчёт берёт значения **на дату события**:
+- договор: часть «при заключении» — ставка на дату начала расчёта (`signDate`), «при закрытии» — на дату закрытия, доп. соглашения — на дату ДС; налог — на дату этой же части;
+- оклад — на каждый день; удержания за опоздание/автозакрытие/прогул — на дату нарушения;
+- премии за места, «QR+Н» и планы продаж — на последний день завершённого месяца.
 
-(`lateMinutes` / `earlyLeaveMinutes` в записях `WorkDay` сохранены и не пересчитываются.)
+Интерфейс остаётся привычным: поля на месте, при сохранении система спрашивает «применить с даты» и сама закрывает прежний период накануне; ниже блока — история периодов.
 
-Решение: индивидуальный график становится **периодом** с датами действия (`dateFrom`…`dateTo` включительно; `dateTo = null` — «начиная с даты, бессрочно»). Резолв — датированным: на конкретную дату берётся период сотрудника, накрывающий её; вне периодов — график офиса. Существующие «свои графики» миграция переносит в период «с начала учёта» (обе границы открыты) — история считается ровно так же, как сейчас.
+## 1. БД — `backend/prisma/schema.prisma` + миграция `salary_effective_periods`
 
-## 1. БД
+| Сущность | Хранение | Тип шкалы |
+|---|---|---|
+| Общие параметры: `taxPercent`, `workMode*/autoClose*/truancyEnforced`, `salesBonus*`, `cashQrBonus*` | **новая** `SalaryGlobalParams` (`salary_global_params`): `id, dateFrom?, dateTo?` + 13 полей | непрерывная |
+| Бригадир | `SalaryGlobalSetting` (синглтон) — остаются `id, brigadierUserId, timestamps` | не датирован |
+| Ставки направления: `vsPercent, splitSign, splitClose, managerPercent, surveyorPercent, brigadierPercent, minPrepaidPercent` | **новая** `SalaryCategoryRates` (`salary_category_rates`): `categoryId` (Cascade), `dateFrom?, dateTo?` + 7 полей | непрерывная |
+| Направление: код, название, ВС, активность, порядок | `SalaryCategory` (7 полей ставок убираются) | не датирован |
+| Правила по офисам | `SalaryRateRule` + `dateFrom?, dateTo?` (`isActive` остаётся) | необязательная |
+| Оклады | `SalaryEmployeeSalary` + `dateFrom?, dateTo?`; `@@unique([userId])` → индекс | необязательная |
+| Планы продаж | `SalaryManagerSalesPlan` + `dateFrom?, dateTo?`; `@@unique([userId])` → индекс | необязательная |
 
-**`backend/prisma/schema.prisma`** — новая модель + обратная связь на `User`:
+Типы шкал:
+- **Непрерывная** (общие параметры, ставки направления): периоды идут вплотную, последний — бессрочный; на любую дату действует ровно один период (до первого — первый). Изменение = новая версия «с даты», прежняя закрывается накануне.
+- **Необязательная** (оклад, план, правило): период может быть ограничен; вне периодов значения нет (правило вне периода → ставка направления).
 
-```prisma
-/// Период действия индивидуального графика сотрудника: с dateFrom по dateTo включительно.
-/// dateTo = null — бессрочно («начиная с даты»), dateFrom = null — с начала учёта
-/// (так переносятся прежние «свои графики»). Вне периодов — график офиса.
-model WorkDayUserSchedulePeriod {
-  id             String    @id @default(cuid())
-  userId         String
-  dateFrom       DateTime? @db.Date
-  dateTo         DateTime? @db.Date
-  weeklySchedule Json      // тот же формат { "1".."7": { enabled, startTime, endTime, gracePeriodMinutes } }
-  createdById    String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+Миграция (порядок важен, по образцу `20261201150000_work_day_user_schedule_periods`): создать `salary_global_params` → backfill из синглтона (одна строка, обе границы `NULL`) → `DROP COLUMN` параметров из `salary_global_settings`; создать `salary_category_rates` → backfill по строке на направление → `DROP COLUMN` × 7 из `salary_categories`; `ALTER TABLE` правил/окладов/планов (даты, снять уникальность). SQL прогошу в откатываемой транзакции на локальной БД. ⚠️ На проде — бэкап БД перед деплоем.
 
-  user      User  @relation("WorkDayUserSchedulePeriodUser", fields: [userId], references: [id], onDelete: Cascade)
-  createdBy User? @relation("WorkDayUserSchedulePeriodCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+## 2. Backend: выбор значений «на дату»
 
-  @@index([userId, dateFrom])
-  @@index([dateTo])
-  @@map("work_day_user_schedule_periods")
-}
-```
+- **Новый `backend/src/common/utils/effective-periods.helper.ts`** (чистые функции, стиль `manager-substitutions.helper.ts`): `findPeriodOn`, `periodsOverlap`, `findPeriodsOverlap`, `addDaysUtc`, `validateContinuousChain` (непрерывность + открытый конец). `findSchedulePeriodForDate` / `findSchedulePeriodsOverlap` из work-days переключаю на него (реэкспорт, тесты остаются).
+- **Новый `services/salary-rate-resolver.ts`**: один раз грузит все периоды и строит резолвер — `globalParamsAt(date)`, `categoryRatesAt(categoryId, date)`, `rulePercentAt(categoryId, officeId, role, date)`, `salaryAt(userId, date)`, `planAt(userId, date)`.
+- **`services/salary-calc-rows.ts`**: ставка считается на каждую часть отдельно (приоритет «переопределение договора → правило офиса → правило всех офисов → направление» — на дату части); производные фонды (замерщик/ВС/бригадир) и налог — по ставке своей части. `minPrepaidPercent` — на дату `signedAt`. В строку добавляются `netFactor`, `surveyorAmountNet`, `vsAmountNet`, `brigadierAmountNet`, `rateParts[]` (дата, проценты, сплит, налог части); `percents`/`split` остаются как ставка части «заключение» (для совместимости).
+- **`salary-calculation.service.ts`**: нет-суммы считаются на бэке — `bySurveyor[].amountNet`, `byOffice[].byCategory[].vsAmountNet/brigadierAmountNet`, `byOffice[].totals.*Net`; `vsByCategory[].vsPercent` — на дату конца периода; `settings.netFactor` остаётся (на дату конца периода) для старых снапшотов.
+- **`salary-employee-salaries.service.ts`**: оклад 1/N на каждый день по периоду этого дня; флаги и суммы удержаний — на дату события; доля прогула — оклад на дату прогула. В выплату добавляется `parts[]` (разбивка по периодам оклада), `monthlySalary` — значение последнего периода.
+- **`salary-bonuses.service.ts`**: места, минимум, «QR+Н» и план менеджера — на последний день завершённого месяца.
+- **`salary-my.service.ts`**: нет-суммы из полей строк вместо `settings.netFactor`.
+- **`salary-contracts-sync.service.ts`**: `minPrepaidPercent` на дату заключения.
 
-Из `User` удаляются устаревшие `useCustomWorkSchedule`, `workDayStartTime`, `workDayEndTime`, `workDaysOfWeek`, `gracePeriodMinutes`, `workDayWeeklySchedule` — читаются только модулем work-days (сидах/скриптах/e2e не встречаются). Поля офиса не трогаем.
+## 3. Backend: API настроек — `salary-settings.service.ts`, контроллер, DTO
 
-**Миграция** `work_day_user_schedule_periods` (`prisma migrate dev --create-only`, затем правка SQL; стиль — `20260713143000_work_days_weekly_and_user_toggle`), порядок важен:
-1. `CREATE TABLE` + индексы + FK (`userId` → Cascade, `createdById` → SetNull).
-2. Backfill: для каждого пользователя с `useCustomWorkSchedule = true` — период с `dateFrom = NULL`, `dateTo = NULL`, `weeklySchedule = COALESCE("workDayWeeklySchedule", jsonb_build_object(...из legacy-полей...))`.
-3. `DROP COLUMN` × 6.
-
-⚠️ В миграции есть `DROP COLUMN` — перед деплоем на прод нужен бэкап БД.
-
-## 2. Backend: датированный резолв графика
-
-**`utils/work-day.utils.ts`**
-- Источник сотрудника — `workDaySchedulePeriods?: { dateFrom: Date | null; dateTo: Date | null; weeklySchedule: unknown }[]`; у офиса — прежние плоские поля.
-- `findSchedulePeriodForDate(periods, date)` — период, накрывающий дату.
-- `resolveWeeklySchedule(user, office, settings, date)` / `resolveDaySchedule(user, office, settings, date)` — принимают **дату** (день недели выводится внутри через `getDayOfWeekInTimezone`); приоритет: период на дату → график офиса → дефолт 09:00–18:00 пн–пт. Расписание периода нормализуется существующим `normalizeWeeklySchedule` (фолбэк — дефолт с `settings.defaultGracePeriodMinutes`). `resolveWorkSchedule` (deprecated, форма ответа API) — аналогично.
-- `findSchedulePeriodsOverlap(periods)` — для валидации.
-
-**Точки вызова — везде передаём дату, к которой относится график:**
-- `work-days.service.ts`: `getUserWithOffice` и include в `runAutoCloseSweep` / `closeForgottenWorkDay` получают `workDaySchedulePeriods: true`; статус/старт/завершение дня — `today`, автозакрытие и забытый день — `day.workDate`. Форма ответа `my/status` (`schedule.*`) не меняется.
-- `services/work-day-journal.service.ts` → `appendScheduleDayRows`: пользователи грузятся с периодами, пересекающими окно (`OR: [{dateTo: null}, {dateTo: {gte: from}}]`), на каждую дату — резолв по дате. Здесь прошлое перестаёт пересчитываться.
-- Зарплата — без изменений (идёт через `attachRequests`).
-
-## 3. Backend: настройки сотрудника
-
-- **`dto/work-day.dto.ts`**: в `UpdateUserWorkScheduleDto` плоские поля графика заменяются на `workDaySchedulePeriods?: WorkDaySchedulePeriodDto[]` (`@ValidateNested({ each: true }) @Type(() => …)` — образец `blog/dto/blog-post-block.dto.ts`): `id?`, `dateFrom?: string | null`, `dateTo?: string | null` (`@Matches(/^\d{4}-\d{2}-\d{2}$/)`), `weeklySchedule: Record<string, unknown>`.
-- **`work-day-users.service.ts`**:
-  - `listTrackedUsers` (`USER_WORK_SCHEDULE_SELECT` в `work-day-schedule.helpers.ts`) возвращает `workDaySchedulePeriods` (`orderBy dateFrom asc` — NULL первыми).
-  - `updateUserWorkSchedule`: если передан `workDaySchedulePeriods` — валидация (`dateTo ≥ dateFrom`, корректная форма недельного графика: ключи «1»–«7», `HH:mm`, допуск 0–120; отсутствие пересечений; ошибки → `BadRequestException` с понятным текстом), затем синхронизация в транзакции: удалить отсутствующие, обновить существующие (сверка `id` + `userId`), создать новые; `createdById` — текущий суперадмин (прокинуть из контроллера).
-- Новых маршрутов нет — `PATCH /admin/work-days/users/:userId` (`SUPER_ADMIN`) уже есть.
-- Спека `utils/work-day.utils.spec.ts` (jest): выбор периода по дате (до первого периода и между периодами → офис; ограниченный; бессрочный; `dateFrom = null`), детектор пересечений.
+- `GET /admin/salary/settings` — новая форма: `global { brigadierUserId, brigadierName, paramsPeriods[] }`, `employeeSalaries[]` / `managerSalesPlans[]` — по сотруднику с `periods[]`, `categories[]` — справочные поля + `ratePeriods[]` + `rateRules[]` с датами. Даты — «ГГГГ-ММ-ДД».
+- Новые маршруты (`SUPER_ADMIN`), все — полный список периодов с транзакционной синхронизацией (как `workDaySchedulePeriods`): `PUT /settings/global-params`, `PUT /settings/categories/:id/rates`, `PUT` и `DELETE /settings/employee-salaries/:userId`, `PUT` и `DELETE /settings/sales-plans/:userId`.
+- Существующие: `PUT /settings/global` — только `brigadierUserId`; `PATCH /categories/:id` — справочники и ВС; `createCategory` создаёт и первый бессрочный период ставок; `PUT /categories/:id/rate-rules` принимает `id?/dateFrom/dateTo`.
+- Валидация: непрерывная шкала для общих параметров и ставок направления; отсутствие пересечений — для окладов, планов и правил (в рамках «направление+офис+должность»); корректность дат и диапазоны чисел. Ошибки — `BadRequestException` с текстом. Первичный посев (`ensureDefaults`, `DEFAULT_SALARY_CATEGORIES`) создаёт и строки периодов.
+- Спека `effective-periods.helper.spec.ts` + `salary-calc-rows.spec.ts` (ставки частей на разные даты, оклад посреди месяца, премия на конец месяца).
 
 ## 4. Frontend
 
-**`shared/api/crm/admin-work-days.ts`**: тип `WorkDaySchedulePeriod { id; dateFrom: string | null; dateTo: string | null; weeklySchedule }`; в `WorkDayUserSchedule` legacy-поля → `workDaySchedulePeriods`; `updateWorkDayUser` принимает `workDaySchedulePeriods` и пробрасывает текст ошибки сервера (как `startWorkDay`).
+- **`shared/lib/effective-periods.ts`**: общие чистые функции, поднятые из `user-schedule-periods.utils.ts` (поиск на дату, пересечения, вставка «с даты» с обрезкой прежнего и возвратом, статус, описание, `affectPast` с функцией-ключом значения) + правила непрерывной шкалы (`insertVersion`, `removeVersion`: последняя → прежняя становится бессрочной, средняя → прежняя продлевается, первая → у следующей снимается начало). Work-days утилиты переходят на них.
+- **`shared/api/accounting/admin-salary.ts`**: типы периодов, нормализация дат, новые функции; в `SalaryCategory` остаются «текущие» ставки (период на сегодня) — `SalaryContractsView`/`ContractFormModal` не меняются.
+- **Компоненты `views/admin/Accounting/Salary/periods/`**: `EffectiveDateModal` («Применить с даты», по умолчанию сегодня; необязательные «по дату» и «Вернуть прежние значения»; живая подсказка «прежний период действует по …»; при затрагивании прошедших дней — `ConfirmModal`) и `EffectivePeriodsList` (строки периода со статусом, изменение/удаление, `renderValue`).
+- **«Настройки» (`SalarySettingsView.tsx`, `useSalarySettings.ts`, `SalaryCategoryModal.tsx`, `SalaryRateRuleModal.tsx`)**:
+  - блоки «Общие параметры», «Контроль дисциплины», «Премии» показывают период на сегодня; «Сохранить параметры» → `EffectiveDateModal` → `PUT global-params`; ниже — сворачиваемая «История параметров» (версии с перечнем изменившихся полей, правка/удаление);
+  - «Оклады» и «Планы продаж» — по сотруднику: текущее значение + раскрывающаяся история периодов; добавление сотрудника — сразу с датой; сохраняется сразу;
+  - «Направления»: таблица показывает текущие ставки; в модалке — справочники и ставки; при изменении ставок — «Применить ставки с даты»; там же история ставок;
+  - «Правила по офисам»: модалка получает «с даты» / «по дату»; чип показывает период.
+- **Расчёт и «Моя з/п» (`SalaryCalcView.tsx`, `MySalaryPageView.tsx`)**: нет-суммы берутся из полей бэка через помощник `netAmount(value, net, netFactor)` (для старых снапшотов — прежнее умножение); пометка «ставки менялись», если `rateParts` части различаются.
 
-**`views/admin/Settings/work-days/`**
-- `weekly-schedule.utils.ts`: + `describeWeeklySchedule(schedule)` → «Пн–Пт 09:00–18:00 · 40 ч» (на `WEEKDAY_ROWS` / `getWeeklyScheduleDurationMinutes`).
-- Новый `user-schedule-periods.utils.ts` + `user-schedule-periods.utils.test.ts` (чистые функции): `addDaysIso`, статус периода («действует» / «истёк» / «будущий»), `insertSchedulePeriod(draft, period, { returnPrevious })` — «добавить с даты»: предыдущий период, накрывающий дату начала, обрезается накануне; при галке «вернуть прежний график после окончания» для ограниченного периода добавляется копия прежнего с `dateTo + 1`; прочие пересечения — ошибка формы. `periodsAffectPast(before, after, todayIso)` — точная проверка на границах периодов, меняется ли график на прошедших датах.
-- Новый компонент `UserSchedulePeriodsEditor.tsx` + `.module.css` (стили карточки — по образцу классов `userCard*`): список периодов («с 01.12.2026 · бессрочно · Вт–Сб 10:00–19:00 (48 ч)», бейдж статуса, «Изменить» / «Удалить»), «+ Добавить период», форма (начало — пусто = «с начала учёта»; конец — пусто = бессрочно; `WeeklyScheduleEditor`; галка «Вернуть прежний график после окончания»; подсказка «предыдущий график будет действовать до …»), строка «Вне периодов — график офиса «X»».
-- `WorkDaysSettingsSection.tsx`, `UserCard`: вместо чекбокса «Свой график» + свёрнутого редактора — строка «Сейчас: свой график с 01.12.2026 · 48 ч» (или «график офиса «X»») и редактор периодов. **Периоды сохраняются сразу** («Сохранить» в форме / удаление → `PATCH` только с периодами; карточка расширяется на всю ширину при открытой форме — класс `userCardExpanded` уже есть). «Сохранить сотрудников» продолжает отправлять лишь `officeId` / `workDayTrackingEnabled`. Если `periodsAffectPast` — сначала `ConfirmModal` из `@/shared/ui/ConfirmModal`: «Изменения затрагивают прошедшие дни — учёт за эти даты будет пересчитан. Продолжить?».
+## 5. Что не датировано
 
-## 5. Что не меняется / границы
-
-- Записи `WorkDay` (`lateMinutes`, `earlyLeaveMinutes`, `isDayOffWork`) — сохранённые значения не пересчитываются.
-- `GET /admin/work-days/my/status`, виджеты/гейт «Мой рабочий день», журнал, отпуска/прощения/праздники — без изменений (журнал просто начинает считать по графику на дату).
-- **График офиса остаётся без периодов**: его смена по-прежнему влияет на прошлое тех, кто работает по офисному графику. Механизм при необходимости потом распространю и на офисы — здесь не делаю.
+Назначения (бригадир, ВС направлений), код/название/активность направления, точечные переопределения % по договору, подмены менеджеров (уже с периодами). Подтверждённые ведомости не меняются.
 
 ## Проверка
 
-1. `cd backend && npx prisma validate && npx prisma migrate dev --create-only --name work_day_user_schedule_periods` → правка SQL → `npx prisma migrate dev`; `npm run build`; `npx jest work-day`.
-2. `cd frontend && npm run type-check && npm run lint && npm run test -- user-schedule-periods && npm run build`.
-3. Сценарии (суперадмин):
-   - у сотрудника с «своим графиком» после миграции — один период «с начала учёта», журнал за прошлый месяц не изменился (сравнить до/после);
-   - «Добавить период с 15.12»: до 14.12 — старый график, с 15.12 — новый; прошлые прогулы/выходные на месте;
-   - временный период 15.12–20.12 с «вернуть прежний» → с 21.12 снова прежний;
-   - удаление/правка периода, начинавшегося в прошлом → `ConfirmModal`; добавление будущего периода — без подтверждения;
-   - пересекающиеся периоды → 400 от сервера (curl);
-   - сотрудник без периодов → график офиса, «Мой рабочий день» показывает расписание на сегодня.
+1. `cd backend`: `npx prisma validate`; прогоны миграции в откатываемой транзакции; `npx prisma migrate deploy` (локальная БД без сброса); `npx nest build`, eslint, `npx jest`.
+2. `cd frontend`: `npm run type-check`, `npm run lint`, `npx jest`, `npm run build`.
+3. API на второй копии бэка (порт 3002, как в прошлый раз):
+   - налог «с 15-го»: месяц до 15-го не меняется, после — по новой ставке; изменение «с будущего числа» не трогает прошлое;
+   - ставка направления «с 1-го»: у договора «заключение» в прошлом месяце и «закрытие» в текущем части считаются разными ставками;
+   - оклад «с 15-го» — пропорционально дням; план на ограниченный период — премия только в этих месяцах;
+   - пересечение периодов, разрыв непрерывной шкалы, конец раньше начала → 400 с текстом;
+   - cũые снапшоты ведомостей открываются.
+4. Перезапуск бэка на `:3001` — за вами (как в прошлый раз: там запущена старая сборка).

@@ -1,5 +1,11 @@
 import { WorkDay, WorkDayCloseReason, WorkDayRequestType, WorkDaySettings } from '@prisma/client';
 
+import {
+  type EffectivePeriod,
+  findPeriodOn,
+  findPeriodsOverlap,
+  parseIsoDateOrNull as parsePeriodIsoDate,
+} from '../../../common/utils/effective-periods.helper';
 import { MAX_WORK_DAY_RESTARTS_PER_DAY } from '../work-day.constants';
 import {
   type DayScheduleEntry,
@@ -131,11 +137,7 @@ type OfficeScheduleSource = {
 };
 
 /** Период индивидуального графика сотрудника: минимум полей для выбора графика на дату. */
-export type SchedulePeriodSource = {
-  /** Начало периода (включительно); null — с начала учёта. */
-  dateFrom: Date | null;
-  /** Конец периода (включительно); null — бессрочно. */
-  dateTo: Date | null;
+export type SchedulePeriodSource = EffectivePeriod & {
   weeklySchedule: unknown;
 };
 
@@ -164,41 +166,19 @@ function getLegacyFields(
   };
 }
 
-/** Период индивидуального графика, действующий на дату (обе границы включительны). */
+/** Период индивидуального графика, действующий на дату. */
 export function findSchedulePeriodForDate<T extends SchedulePeriodSource>(
   periods: T[] | undefined | null,
   date: Date,
 ): T | null {
-  if (!periods) return null;
-  for (const period of periods) {
-    if (
-      (period.dateFrom === null || period.dateFrom <= date) &&
-      (period.dateTo === null || period.dateTo >= date)
-    ) {
-      return period;
-    }
-  }
-  return null;
+  return findPeriodOn(periods, date);
 }
 
 /** Первая пара пересекающихся периодов одного сотрудника (null — периоды не пересекаются). */
 export function findSchedulePeriodsOverlap<T extends SchedulePeriodSource>(
   periods: T[],
 ): [T, T] | null {
-  const sorted = [...periods].sort((a, b) => {
-    if (a.dateFrom === null && b.dateFrom === null) return 0;
-    if (a.dateFrom === null) return -1;
-    if (b.dateFrom === null) return 1;
-    return a.dateFrom.getTime() - b.dateFrom.getTime();
-  });
-  for (let i = 1; i < sorted.length; i++) {
-    const prev = sorted[i - 1]!;
-    const cur = sorted[i]!;
-    if (prev.dateTo === null || cur.dateFrom === null || prev.dateTo >= cur.dateFrom) {
-      return [prev, cur];
-    }
-  }
-  return null;
+  return findPeriodsOverlap(periods);
 }
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -246,15 +226,7 @@ export function validateWeeklyScheduleShape(raw: unknown): string | null {
 
 /** Дата ГГГГ-ММ-ДД из запроса; null для пустого значения, иначе выбрасывает ошибку валидации. */
 export function parseIsoDateOrNull(value: string | null | undefined): Date | null {
-  if (value === null || value === undefined || value === '') return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw new Error('Даты периода должны быть в формате ГГГГ-ММ-ДД');
-  }
-  const date = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
-    throw new Error(`Несуществующая дата «${value}»`);
-  }
-  return date;
+  return parsePeriodIsoDate(value);
 }
 
 export function resolveWeeklySchedule(

@@ -3,8 +3,9 @@ import type { ContractDocumentPackageKind } from '@prisma/client';
 
 import { PrismaService } from '../../../database/prisma.service';
 import { computeAddendumSlotTotalRub } from '../../contract-document-packages/list-pipeline/package-list-pipeline-status';
-import { fromDateIso, round2, toNum } from '../salary.constants';
+import { fromDateIso, round2 } from '../salary.constants';
 import { loadPrepaidReachedDates } from './salary-prepaid.helper';
+import { SalaryRateResolver } from './salary-rate-resolver';
 
 /**
  * Синхронизация договоров расчёта з/п из раздела «Договоры» (contract-document-packages).
@@ -90,10 +91,9 @@ export class SalaryContractsSyncService {
   // --- Внутреннее ---
 
   private async buildContext() {
-    const [categories, offices, existing] = await Promise.all([
-      this.prisma.salaryCategory.findMany({
-        select: { id: true, code: true, minPrepaidPercent: true },
-      }),
+    const [categories, rates, offices, existing] = await Promise.all([
+      this.prisma.salaryCategory.findMany({ select: { id: true, code: true } }),
+      this.prisma.salaryCategoryRates.findMany(),
       this.prisma.office.findMany({ select: { id: true } }),
       this.prisma.salaryContract.findMany({
         select: { id: true, officeId: true, number: true, sourcePackageId: true },
@@ -107,6 +107,15 @@ export class SalaryContractsSyncService {
     }
     return {
       categoryByCode: new Map(categories.map((c) => [c.code, c])),
+      // Ставки направления на дату заключения (порог минимальной предоплаты)
+      rates: new SalaryRateResolver({
+        params: [],
+        rates,
+        rules: [],
+        salaries: [],
+        plans: [],
+        brigadier: null,
+      }),
       officeIds: new Set(offices.map((o) => o.id)),
       byPackageId,
       byOfficeNumber,
@@ -161,7 +170,15 @@ export class SalaryContractsSyncService {
     const signedDay = isoDayOrNull(fd?.contractConcludedAt);
     const closedDay = isoDayOrNull(fd?.repairContractCloseActSignedAt);
     const prepaidMap = await loadPrepaidReachedDates(this.prisma, [
-      { packageId: pkg.id, baseAmount, minPrepaidPercent: toNum(category.minPrepaidPercent) },
+      {
+        packageId: pkg.id,
+        baseAmount,
+        // Без даты заключения — ставки первого периода направления
+        minPrepaidPercent: ctx.rates.categoryRatesAt(
+          category.id,
+          signedDay ? fromDateIso(signedDay) : new Date(0),
+        ).minPrepaidPercent,
+      },
     ]);
     const prepaidReachedAt = prepaidMap.get(pkg.id) ?? null;
 

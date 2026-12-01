@@ -1,4 +1,5 @@
 import { apiFetch } from '@/shared/lib/api-fetch';
+import { currentPeriod, getMoscowTodayIso, sortPeriods } from '@/shared/lib/effective-periods';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -31,16 +32,74 @@ async function request<T>(url: string, init?: RequestInit, errorMessage?: string
 
 // ===== Типы =====
 
-export interface SalaryEmployeeSalary {
+/** Границы периода: «ГГГГ-ММ-ДД» (включительно), null — без границы. */
+export interface SalaryPeriodDates {
+  id: string;
+  dateFrom: string | null;
+  dateTo: string | null;
+}
+
+/** Общие параметры на период (непрерывная шкала: периоды вплотную, последний бессрочный). */
+export interface SalaryGlobalParamsValues {
+  taxPercent: number;
+  /** Контролировать режим работы (удержания из оклада). */
+  workModeEnforced: boolean;
+  /** Удержание из оклада за каждое опоздание/ранний уход, ₽. */
+  workModePenaltyRub: number;
+  /** Учитывать автозакрытия (удержания из оклада за автозакрытые дни). */
+  autoCloseEnforced: boolean;
+  /** Удержание из оклада за каждое автозакрытие рабочего дня, ₽. */
+  autoClosePenaltyRub: number;
+  /** Начислять премию «QR + Н» (терминал < 50% продаж месяца). */
+  cashQrBonusEnforced: boolean;
+  /** Премия «QR + Н»: процент от не терминальных продаж месяца, %. */
+  cashQrBonusPercent: number;
+  /** Учитывать прогулы (удержание дневной доли оклада за прогул). */
+  truancyEnforced: boolean;
+  /** Премии за места по итогам продаж месяца (журнал ДП), ₽. */
+  salesBonusFirstPlace: number;
+  salesBonusSecondPlace: number;
+  salesBonusThirdPlace: number;
+  /** Минимальный уровень продаж менеджера за месяц для права на премию, ₽. */
+  salesBonusMinSales: number;
+}
+
+export type SalaryGlobalParamsPeriod = SalaryPeriodDates & SalaryGlobalParamsValues;
+
+/** Период в запросе сохранения: без id создаётся новый период, границы обязательны. */
+export type SalaryPeriodInputBase = Omit<SalaryPeriodDates, 'id'> & { id?: string };
+
+export type SalaryGlobalParamsPeriodInput = SalaryPeriodInputBase & SalaryGlobalParamsValues;
+
+export interface SalaryCategoryRatesValues {
+  vsPercent: number;
+  splitSign: number;
+  splitClose: number;
+  managerPercent: number;
+  surveyorPercent: number;
+  brigadierPercent: number;
+  /** Минимальная предоплата по договору для начала расчёта з/п, % (0 — не требуется). */
+  minPrepaidPercent: number;
+}
+
+export type SalaryCategoryRatesPeriod = SalaryPeriodDates & SalaryCategoryRatesValues;
+export type SalaryCategoryRatesPeriodInput = SalaryPeriodInputBase & SalaryCategoryRatesValues;
+
+/** Период оклада сотрудника. */
+export interface SalaryEmployeeSalaryPeriod extends SalaryPeriodDates {
+  monthlySalary: number;
+}
+export type SalaryEmployeeSalaryPeriodInput = SalaryPeriodInputBase & { monthlySalary: number };
+
+/** Оклад сотрудника: периоды действия (вне периодов оклада нет). */
+export interface SalaryEmployeeSalaryEntry {
   userId: string;
   userName: string | null;
-  monthlySalary: number;
+  periods: SalaryEmployeeSalaryPeriod[];
 }
 
 /** Индивидуальный план продаж менеджера: 3 порога объёма за месяц + премии за них. */
-export interface SalaryManagerSalesPlan {
-  userId: string;
-  userName: string | null;
+export interface SalarySalesPlanValues {
   threshold1: number;
   threshold2: number;
   threshold3: number;
@@ -49,36 +108,22 @@ export interface SalaryManagerSalesPlan {
   percent3: number;
 }
 
+export type SalarySalesPlanPeriod = SalaryPeriodDates & SalarySalesPlanValues;
+export type SalarySalesPlanPeriodInput = SalaryPeriodInputBase & SalarySalesPlanValues;
+
+export interface SalarySalesPlanEntry {
+  userId: string;
+  userName: string | null;
+  periods: SalarySalesPlanPeriod[];
+}
+
 export interface SalaryGlobalSettings {
-  taxPercent: number;
-  /** Контролировать режим работы (удержания из оклада за опоздания/ранние уходы). */
-  workModeEnforced?: boolean;
-  /** Удержание из оклада за каждое опоздание/ранний уход, ₽. */
-  workModePenaltyRub?: number;
-  /** Учитывать автозакрытия (удержания из оклада за автозакрытые рабочие дни). */
-  autoCloseEnforced?: boolean;
-  /** Удержание из оклада за каждое автозакрытие рабочего дня, ₽. */
-  autoClosePenaltyRub?: number;
-  /** Начислять премию «QR + Н» (терминал < 50% продаж месяца). */
-  cashQrBonusEnforced?: boolean;
-  /** Премия «QR + Н»: процент от не терминальных продаж месяца, %. */
-  cashQrBonusPercent?: number;
-  /** Учитывать прогулы (удержание дневной доли оклада за каждый прогул). */
-  truancyEnforced?: boolean;
-  /** Премии за места по итогам продаж месяца (журнал ДП), ₽. */
-  salesBonusFirstPlace?: number;
-  salesBonusSecondPlace?: number;
-  salesBonusThirdPlace?: number;
-  /** Минимальный уровень продаж менеджера за месяц для права на премию, ₽. */
-  salesBonusMinSales?: number;
   /** Пользователь-бригадир (получатель бригадирского фонда); null — не назначен. */
   brigadierUserId: string | null;
   brigadierName: string | null;
   updatedAt: string | null;
-  /** Установленные месячные оклады сотрудников. */
-  employeeSalaries?: SalaryEmployeeSalary[];
-  /** Индивидуальные планы продаж менеджеров. */
-  managerSalesPlans?: SalaryManagerSalesPlan[];
+  /** Общие параметры по периодам (хронологически). */
+  paramsPeriods: SalaryGlobalParamsPeriod[];
 }
 
 export interface SalaryRateRule {
@@ -88,30 +133,60 @@ export interface SalaryRateRule {
   role: string;
   percent: number;
   isActive: boolean;
+  dateFrom: string | null;
+  dateTo: string | null;
+}
+
+export interface SalaryRateRuleInput {
+  id?: string;
+  officeId?: string | null;
+  role?: string;
+  percent: number;
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  isActive?: boolean;
 }
 
 export interface SalaryCategory {
   id: string;
   code: string;
   name: string;
+  /** Пользователь — ведущий специалист направления (получатель з/п ВС); null — не назначен. */
+  leadSpecialistUserId: string | null;
+  leadSpecialistName: string | null;
+  isActive: boolean;
+  sortOrder: number;
+  /** Ставки по периодам (непрерывная шкала, хронологически). */
+  ratePeriods: SalaryCategoryRatesPeriod[];
+  rateRules: SalaryRateRule[];
+  /** Ставки, действующие на сегодня (из ratePeriods) — для отображения и форм. */
   vsPercent: number;
   splitSign: number;
   splitClose: number;
   managerPercent: number;
   surveyorPercent: number;
   brigadierPercent: number;
-  /** Минимальная предоплата по договору для начала расчёта з/п, % (0 — не требуется). */
   minPrepaidPercent: number;
-  /** Пользователь — ведущий специалист направления (получатель з/п ВС); null — не назначен. */
-  leadSpecialistUserId: string | null;
-  leadSpecialistName: string | null;
-  isActive: boolean;
-  sortOrder: number;
-  rateRules: SalaryRateRule[];
 }
+
+/** Создание направления: справочные поля + ставки первого периода. */
+export type SalaryCategoryCreateInput = { code: string; name: string } & Partial<
+  SalaryCategoryRatesValues & {
+    leadSpecialistUserId: string | null;
+    isActive: boolean;
+    sortOrder: number;
+  }
+>;
+
+/** Справочные поля направления (ставки меняются отдельно — «применить с даты»). */
+export type SalaryCategoryUpdateInput = Partial<
+  Pick<SalaryCategory, 'code' | 'name' | 'leadSpecialistUserId' | 'isActive' | 'sortOrder'>
+>;
 
 export interface SalarySettings {
   global: SalaryGlobalSettings;
+  employeeSalaries: SalaryEmployeeSalaryEntry[];
+  managerSalesPlans: SalarySalesPlanEntry[];
   roles: Record<string, string>;
   categories: SalaryCategory[];
 }
@@ -198,11 +273,24 @@ export interface SalaryCalcRow {
   /** Дата, к которой отнесена доля «при заключении» (с учётом сдвига на предоплату). */
   signDate: string | null;
   extraBillsAmount: number;
-  /** Доп. соглашения, вошедшие в расчёт (дата в периоде) */
-  extraBills: Array<{ date: string; amount: number }>;
+  /** Доп. соглашения, вошедшие в расчёт (дата в периоде); percent — ставка менеджера на дату ДС. */
+  extraBills: Array<{ date: string; amount: number; percent?: number }>;
   percents: { manager: number; surveyor: number; vs: number; brigadier: number };
   split: { sign: number; close: number };
   parts: { sign: number; close: number; extra: number };
+  /** Множитель «нет» договора (единый или средневзвешенный, если налог менялся). */
+  netFactor?: number;
+  /** Ставки частей договора: событие, его дата и ставка на эту дату. */
+  rateParts?: Array<{
+    kind: 'sign' | 'close' | 'extra';
+    date: string;
+    amount: number;
+    percents: { manager: number; surveyor: number; vs: number; brigadier: number };
+    split: { sign: number; close: number };
+    netFactor: number;
+  }>;
+  /** На события периода действовали разные ставки или налог. */
+  ratesChanged?: boolean;
   /** Кому фактически начислена доля менеджера: совпадает с менеджером договора,
    *  кроме периода подмены (отпуск/больничный) — тогда часть уходит подменяющему. */
   creditedManagers?: Array<{
@@ -219,6 +307,10 @@ export interface SalaryCalcRow {
   surveyorAmount: number;
   vsAmount: number;
   brigadierAmount: number;
+  /** К выплате (налог удержан на дату каждого события); в старых снапшотах нет. */
+  surveyorAmountNet?: number;
+  vsAmountNet?: number;
+  brigadierAmountNet?: number;
   signedInPeriod: boolean;
   closedInPeriod: boolean;
   totalAmount: number;
@@ -268,6 +360,14 @@ export interface SalaryCalcResult {
     truancyDeduction?: number;
     /** Расшифровка удержаний по событиям (дата, основание, минуты, сумма). */
     deductions?: MySalaryDeduction[];
+    /** Начисление по периодам оклада (несколько, если оклад менялся внутри периода). */
+    parts?: Array<{
+      dateFrom: string;
+      dateTo: string;
+      monthlySalary: number;
+      days: number;
+      amount: number;
+    }>;
     amount: number;
   }>;
   /** Премии за места по итогам продаж за завершённые месяцы (журнал ДП). */
@@ -337,6 +437,8 @@ export interface SalaryCalcResult {
     surveyorId: string | null;
     surveyorName: string;
     amount: number;
+    /** К выплате (налог на дату события); в старых снапшотах нет. */
+    amountNet?: number;
     contractsCount: number;
   }>;
   byOffice: Array<{
@@ -350,13 +452,22 @@ export interface SalaryCalcResult {
       surveyorAmount: number;
       vsAmount: number;
       brigadierAmount: number;
+      /** К выплате (налог на дату события); в старых снапшотах нет. */
+      surveyorAmountNet?: number;
+      vsAmountNet?: number;
+      brigadierAmountNet?: number;
       signedCount: number;
       signedAmount: number;
       closedCount: number;
       closedAmount: number;
       contractsCount: number;
     }>;
-    totals: { vsAmount: number; brigadierAmount: number };
+    totals: {
+      vsAmount: number;
+      brigadierAmount: number;
+      vsAmountNet?: number;
+      brigadierAmountNet?: number;
+    };
   }>;
   rows: SalaryCalcRow[];
 }
@@ -376,58 +487,138 @@ export interface SalarySettlement extends SalarySettlementListItem {
 
 // ===== Настройки =====
 
+const RATE_KEYS = [
+  'vsPercent',
+  'splitSign',
+  'splitClose',
+  'managerPercent',
+  'surveyorPercent',
+  'brigadierPercent',
+  'minPrepaidPercent',
+] as const satisfies readonly (keyof SalaryCategoryRatesValues)[];
+
+/** Ставки направления на сегодня (из периодов) — для отображения; нет периодов — нули. */
+function currentRates(category: SalaryCategory): SalaryCategoryRatesValues {
+  const period = currentPeriod(category.ratePeriods, getMoscowTodayIso());
+  return Object.fromEntries(
+    RATE_KEYS.map((key) => [key, period?.[key] ?? 0])
+  ) as unknown as SalaryCategoryRatesValues;
+}
+
+/** Значения полей периода (без id и границ) — для отправки в API и сравнения. */
+function pickValues<T, K extends readonly (keyof T)[]>(period: T, keys: K): Pick<T, K[number]> {
+  const source = period as Record<string, unknown>;
+  const out = {} as Record<string, unknown>;
+  for (const key of keys) out[key as string] = source[key as string];
+  return out as Pick<T, K[number]>;
+}
+
+const GLOBAL_PARAM_KEYS = [
+  'taxPercent',
+  'workModeEnforced',
+  'workModePenaltyRub',
+  'autoCloseEnforced',
+  'autoClosePenaltyRub',
+  'cashQrBonusEnforced',
+  'cashQrBonusPercent',
+  'truancyEnforced',
+  'salesBonusFirstPlace',
+  'salesBonusSecondPlace',
+  'salesBonusThirdPlace',
+  'salesBonusMinSales',
+] as const satisfies readonly (keyof SalaryGlobalParamsValues)[];
+
+export const SALARY_GLOBAL_PARAM_KEYS = GLOBAL_PARAM_KEYS;
+export const SALARY_CATEGORY_RATE_KEYS = RATE_KEYS;
+export const SALARY_SALES_PLAN_KEYS = [
+  'threshold1',
+  'threshold2',
+  'threshold3',
+  'percent1',
+  'percent2',
+  'percent3',
+] as const satisfies readonly (keyof SalarySalesPlanValues)[];
+
+export function pickGlobalParamValues(period: SalaryGlobalParamsPeriodInput) {
+  return pickValues(period, GLOBAL_PARAM_KEYS);
+}
+
+export function pickCategoryRateValues(period: SalaryCategoryRatesPeriodInput) {
+  return pickValues(period, RATE_KEYS);
+}
+
+export function pickSalesPlanValues(period: SalarySalesPlanPeriodInput) {
+  return pickValues(period, SALARY_SALES_PLAN_KEYS);
+}
+
 export function getSalarySettings(): Promise<SalarySettings> {
-  return request(
+  return request<SalarySettings>(
     `${API_URL}/admin/salary/settings`,
     {},
     'Не удалось загрузить настройки расчёта з/п'
+  ).then((settings) => ({
+    ...settings,
+    categories: settings.categories.map((category) => ({
+      ...currentRates(category),
+      id: category.id,
+      code: category.code,
+      name: category.name,
+      leadSpecialistUserId: category.leadSpecialistUserId,
+      leadSpecialistName: category.leadSpecialistName,
+      isActive: category.isActive,
+      sortOrder: category.sortOrder,
+      ratePeriods: sortPeriods(category.ratePeriods),
+      rateRules: category.rateRules,
+    })),
+    global: {
+      ...settings.global,
+      paramsPeriods: sortPeriods(settings.global.paramsPeriods),
+    },
+  }));
+}
+
+/** Список периодов для запроса: только id (если есть), границы и значения. */
+function toPeriodInputs<T extends SalaryPeriodInputBase, K extends readonly (keyof T)[]>(
+  periods: T[],
+  keys: K
+): Array<SalaryPeriodInputBase & Pick<T, K[number]>> {
+  return sortPeriods(periods).map((period) => {
+    const values = pickValues(period, keys) as Record<string, unknown>;
+    return {
+      ...values,
+      ...(period.id ? { id: period.id } : {}),
+      dateFrom: period.dateFrom,
+      dateTo: period.dateTo,
+    } as unknown as SalaryPeriodInputBase & Pick<T, K[number]>;
+  });
+}
+
+/** Общие параметры: полный список периодов (непрерывная шкала). */
+export function saveSalaryGlobalParams(
+  periods: SalaryGlobalParamsPeriodInput[]
+): Promise<SalaryGlobalParamsPeriod[]> {
+  return request(
+    `${API_URL}/admin/salary/settings/global-params`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ periods: toPeriodInputs(periods, GLOBAL_PARAM_KEYS) }),
+    },
+    'Не удалось сохранить параметры расчёта'
   );
 }
 
-export function saveSalaryGlobalSettings(
-  dto: Partial<
-    Pick<
-      SalaryGlobalSettings,
-      | 'taxPercent'
-      | 'brigadierUserId'
-      | 'workModeEnforced'
-      | 'workModePenaltyRub'
-      | 'autoCloseEnforced'
-      | 'autoClosePenaltyRub'
-      | 'cashQrBonusEnforced'
-      | 'cashQrBonusPercent'
-      | 'truancyEnforced'
-      | 'salesBonusFirstPlace'
-      | 'salesBonusSecondPlace'
-      | 'salesBonusThirdPlace'
-      | 'salesBonusMinSales'
-    > & {
-      employeeSalaries: Array<{ userId: string; monthlySalary: number | null }>;
-      managerSalesPlans: Array<{
-        userId: string;
-        threshold1: number | null;
-        threshold2: number | null;
-        threshold3: number | null;
-        percent1: number | null;
-        percent2: number | null;
-        percent3: number | null;
-      }>;
-    }
-  >
-): Promise<SalaryGlobalSettings> {
+/** Назначение бригадира (не датировано). */
+export function saveSalaryBrigadier(
+  brigadierUserId: string | null
+): Promise<Pick<SalaryGlobalSettings, 'brigadierUserId' | 'brigadierName' | 'updatedAt'>> {
   return request(
     `${API_URL}/admin/salary/settings/global`,
-    { method: 'PUT', body: JSON.stringify(dto) },
-    'Не удалось сохранить глобальные настройки'
+    { method: 'PUT', body: JSON.stringify({ brigadierUserId }) },
+    'Не удалось сохранить бригадира'
   );
 }
 
-export function createSalaryCategory(
-  dto: Partial<Omit<SalaryCategory, 'id' | 'rateRules' | 'leadSpecialistName'>> & {
-    code: string;
-    name: string;
-  }
-): Promise<SalaryCategory> {
+export function createSalaryCategory(dto: SalaryCategoryCreateInput): Promise<unknown> {
   return request(
     `${API_URL}/admin/salary/settings/categories`,
     { method: 'POST', body: JSON.stringify(dto) },
@@ -435,14 +626,23 @@ export function createSalaryCategory(
   );
 }
 
-export function updateSalaryCategory(
-  id: string,
-  dto: Partial<Omit<SalaryCategory, 'id' | 'rateRules' | 'leadSpecialistName'>>
-): Promise<SalaryCategory> {
+export function updateSalaryCategory(id: string, dto: SalaryCategoryUpdateInput): Promise<unknown> {
   return request(
     `${API_URL}/admin/salary/settings/categories/${id}`,
     { method: 'PATCH', body: JSON.stringify(dto) },
     'Не удалось сохранить направление'
+  );
+}
+
+/** Ставки направления: полный список периодов (непрерывная шкала). */
+export function saveSalaryCategoryRates(
+  categoryId: string,
+  periods: SalaryCategoryRatesPeriodInput[]
+): Promise<SalaryCategoryRatesPeriod[]> {
+  return request(
+    `${API_URL}/admin/salary/settings/categories/${categoryId}/rates`,
+    { method: 'PUT', body: JSON.stringify({ periods: toPeriodInputs(periods, RATE_KEYS) }) },
+    'Не удалось сохранить ставки направления'
   );
 }
 
@@ -456,7 +656,7 @@ export function deleteSalaryCategory(id: string): Promise<{ ok: boolean }> {
 
 export function upsertSalaryRateRule(
   categoryId: string,
-  dto: { officeId?: string | null; role: string; percent: number }
+  dto: SalaryRateRuleInput
 ): Promise<{ id: string }> {
   return request(
     `${API_URL}/admin/salary/settings/categories/${categoryId}/rate-rules`,
@@ -471,6 +671,65 @@ export function deleteSalaryRateRule(categoryId: string, ruleId: string): Promis
     { method: 'DELETE' },
     'Не удалось удалить правило ставок'
   );
+}
+
+/** Оклад сотрудника: полный список периодов. */
+export function saveSalaryEmployeePeriods(
+  userId: string,
+  periods: SalaryEmployeeSalaryPeriodInput[]
+): Promise<SalaryEmployeeSalaryEntry> {
+  return request(
+    `${API_URL}/admin/salary/settings/employee-salaries/${userId}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ periods: toPeriodInputs(periods, ['monthlySalary'] as const) }),
+    },
+    'Не удалось сохранить оклад'
+  );
+}
+
+export function deleteSalaryEmployeePeriods(userId: string): Promise<{ ok: boolean }> {
+  return request(
+    `${API_URL}/admin/salary/settings/employee-salaries/${userId}`,
+    { method: 'DELETE' },
+    'Не удалось удалить оклад'
+  );
+}
+
+/** План продаж менеджера: полный список периодов. */
+export function saveSalarySalesPlanPeriods(
+  userId: string,
+  periods: SalarySalesPlanPeriodInput[]
+): Promise<SalarySalesPlanEntry> {
+  return request(
+    `${API_URL}/admin/salary/settings/sales-plans/${userId}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ periods: toPeriodInputs(periods, SALARY_SALES_PLAN_KEYS) }),
+    },
+    'Не удалось сохранить план продаж'
+  );
+}
+
+export function deleteSalarySalesPlanPeriods(userId: string): Promise<{ ok: boolean }> {
+  return request(
+    `${API_URL}/admin/salary/settings/sales-plans/${userId}`,
+    { method: 'DELETE' },
+    'Не удалось удалить план продаж'
+  );
+}
+
+/**
+ * Сумма к выплате: из поля «нет» расчёта (налог мог меняться внутри периода),
+ * а для старых зафиксированных ведомостей — умножением на множитель периода.
+ */
+export function netAmount(
+  value: number,
+  net: number | undefined,
+  netFactor: number | undefined
+): number {
+  if (net !== undefined) return net;
+  return Math.round(value * (netFactor ?? 1) * 100) / 100;
 }
 
 // ===== Договоры =====

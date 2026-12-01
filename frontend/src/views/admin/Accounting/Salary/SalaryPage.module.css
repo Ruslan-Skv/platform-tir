@@ -740,6 +740,37 @@
   }
 }
 
+/* ===== Строки «сотрудник → периоды» (оклады, планы продаж) ===== */
+
+.periodRows {
+  display: flex;
+  flex-direction: column;
+}
+
+.periodRow {
+  border-top: 1px solid var(--admin-border, #e5e7eb);
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-sm, 6px);
+  padding: var(--admin-space-md, 8px) 0;
+}
+
+.periodRow:first-child {
+  border-top: none;
+}
+
+.periodRowHead {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-md, 8px);
+}
+
+.periodRowHead .nameCell {
+  font-weight: 600;
+  margin-right: auto;
+}
+
 /* Строки окладов: select + input + кнопка удаления на всю ширину панели */
 .salaryRows {
   display: flex;

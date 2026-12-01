@@ -6,6 +6,7 @@ import type {
   SalaryCalcResult,
   SalarySettlementListItem,
 } from '@/shared/api/accounting/admin-salary';
+import { netAmount } from '@/shared/api/accounting/admin-salary';
 import type { CrmUser, Office } from '@/shared/api/admin-crm';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal/ConfirmModal';
 import { DataTable } from '@/shared/ui/admin/DataTable';
@@ -301,6 +302,7 @@ type EmployeeTotalsRowItem = {
   key: string;
   name: string;
   manager: number;
+  /** К выплате (налог уже удержан). */
   surveyor: number;
   brigadier: number;
   vs: number;
@@ -333,16 +335,20 @@ function employeeTotalsRows(result: SalaryCalcResult): EmployeeTotalsRowItem[] {
     acc(m.managerId ?? `name:${m.managerName}`, m.managerName).manager += m.amount;
   }
   for (const s of result.bySurveyor) {
-    acc(s.surveyorId ?? `name:${s.surveyorName}`, s.surveyorName).surveyor += s.amount;
+    acc(s.surveyorId ?? `name:${s.surveyorName}`, s.surveyorName).surveyor += netAmount(
+      s.amount,
+      s.amountNet,
+      result.settings.netFactor
+    );
   }
   if (result.brigadier?.userId && result.brigadier.total > 0) {
     acc(result.brigadier.userId, result.brigadier.userName ?? 'Бригадир').brigadier +=
-      result.brigadier.total;
+      result.brigadier.totalNet;
   }
   // Фонды ВС — получателям направлений из настроек з/п.
   for (const v of result.vsByCategory) {
     if (v.userId && v.gross > 0) {
-      acc(v.userId, v.userName ?? 'Ведущий специалист').vs += v.gross;
+      acc(v.userId, v.userName ?? 'Ведущий специалист').vs += v.net;
     }
   }
   // Оклады за период — сотрудникам с установленным окладом.
@@ -367,36 +373,33 @@ function employeeTotalsRows(result: SalaryCalcResult): EmployeeTotalsRowItem[] {
     .sort((a, b) => b.gross - a.gross);
 }
 
-/** Части, из которых сложилась з/п сотрудника: оклад первой строкой, далее роли. */
+/** Части, из которых сложилась з/п сотрудника: оклад первой строкой, далее роли (к выплате). */
 function employeePartsList(
   e: EmployeeTotalsRowItem,
-  netFactor: number,
   penalty = 0,
   autoClosePenalty = 0,
   truancyDeduction = 0
 ): string[] {
-  const part = (v: number) => Math.round(v * netFactor * 100) / 100;
   const retention = penalty + autoClosePenalty + truancyDeduction;
   return [
     e.salary > 0 ? `оклад ${formatMoneyShort(e.salary)}` : null,
     e.salary > 0 && retention > 0 ? `удержание −${formatMoneyShort(retention)}` : null,
     e.bonus > 0 ? `премия ${formatMoneyShort(e.bonus)}` : null,
     e.manager > 0 ? `менеджер ${formatMoneyShort(e.manager)}` : null,
-    e.surveyor > 0 ? `замеры ${formatMoneyShort(part(e.surveyor))}` : null,
-    e.vs > 0 ? `ВС ${formatMoneyShort(part(e.vs))}` : null,
-    e.brigadier > 0 ? `бригадир ${formatMoneyShort(part(e.brigadier))}` : null,
+    e.surveyor > 0 ? `замеры ${formatMoneyShort(e.surveyor)}` : null,
+    e.vs > 0 ? `ВС ${formatMoneyShort(e.vs)}` : null,
+    e.brigadier > 0 ? `бригадир ${formatMoneyShort(e.brigadier)}` : null,
   ].filter((p): p is string => !!p);
 }
 
 /** Итог сотрудника к выплате: з/п менеджера — целиком, остальные роли — за вычетом налога. */
-function employeePayout(e: EmployeeTotalsRowItem, netFactor: number): number {
-  const part = (v: number) => Math.round(v * netFactor * 100) / 100;
-  return e.manager + part(e.surveyor) + part(e.vs) + part(e.brigadier) + e.salary + e.bonus;
+function employeePayout(e: EmployeeTotalsRowItem): number {
+  return e.manager + e.surveyor + e.vs + e.brigadier + e.salary + e.bonus;
 }
 
 /** Плитки итогов по сотрудникам: к выплате по всем ролям. */
 function EmployeeTotalsRow({ result }: { result: SalaryCalcResult }) {
-  const { totals, settings } = result;
+  const { totals } = result;
   const netTotal =
     totals.brigadierTotalNet +
     totals.surveyorFundNet +
@@ -423,20 +426,12 @@ function EmployeeTotalsRow({ result }: { result: SalaryCalcResult }) {
         const penalty = salaryRow?.penalty ?? 0;
         const autoClosePenalty = salaryRow?.autoClosePenalty ?? 0;
         const truancyDeduction = salaryRow?.truancyDeduction ?? 0;
-        const parts = employeePartsList(
-          e,
-          settings.netFactor,
-          penalty,
-          autoClosePenalty,
-          truancyDeduction
-        );
+        const parts = employeePartsList(e, penalty, autoClosePenalty, truancyDeduction);
         return (
           <div key={e.key} className={dpStyles.totalsTile} title={parts.join(' · ')}>
             <span className={dpStyles.totalsTileLabel}>{e.name}</span>
             <span className={dpStyles.totalsTileValueRow}>
-              <strong className={dpStyles.totalsTileValue}>
-                {formatMoney(employeePayout(e, settings.netFactor))}
-              </strong>
+              <strong className={dpStyles.totalsTileValue}>{formatMoney(employeePayout(e))}</strong>
             </span>
             <span className={`${dpStyles.totalsTileCash} ${styles.tilePartsColumn}`}>
               {parts.map((p) => (
@@ -455,11 +450,14 @@ function FundsTable({ result }: { result: SalaryCalcResult }) {
   const { totals, settings } = result;
 
   // З/п замерщиков в разрезе направлений (считаем из договоров расчёта).
-  const surveyorAggs = new Map<string, { gross: number; surveyors: Set<string> }>();
+  const surveyorAggs = new Map<string, { net: number; surveyors: Set<string> }>();
   for (const r of result.rows) {
     if (r.surveyorAmount === 0) continue;
-    const agg = surveyorAggs.get(r.categoryId) ?? { gross: 0, surveyors: new Set<string>() };
-    agg.gross = Math.round((agg.gross + r.surveyorAmount) * 100) / 100;
+    const agg = surveyorAggs.get(r.categoryId) ?? { net: 0, surveyors: new Set<string>() };
+    agg.net =
+      Math.round(
+        (agg.net + netAmount(r.surveyorAmount, r.surveyorAmountNet, settings.netFactor)) * 100
+      ) / 100;
     if (r.surveyorName) agg.surveyors.add(r.surveyorName);
     surveyorAggs.set(r.categoryId, agg);
   }
@@ -469,7 +467,7 @@ function FundsTable({ result }: { result: SalaryCalcResult }) {
     return {
       id: `surveyor-${categoryId}`,
       name: `Замеры (${categoryName})`,
-      amount: Math.round((agg?.gross ?? 0) * settings.netFactor * 100) / 100,
+      amount: agg?.net ?? 0,
       comment: names.length > 0 ? `замерщики: ${names.join(', ')}` : 'замеров в периоде не было',
       kind: 'total' as const,
     };
@@ -561,14 +559,14 @@ type OfficeRow = {
 /** Разрез офис × направление с итогами по офису; суммы к выплате. */
 function OfficesTable({ result }: { result: SalaryCalcResult }) {
   if (result.byOffice.length === 0) return null;
-  const toNet = (value: number) => Math.round(value * result.settings.netFactor * 100) / 100;
+  const toNet = (value: number, net?: number) => netAmount(value, net, result.settings.netFactor);
   const rows: OfficeRow[] = result.byOffice.flatMap((office) => [
     ...office.byCategory.map<OfficeRow>((cat) => ({
       id: `${office.officeId}-${cat.categoryId}`,
       officeName: office.officeName,
       categoryName: cat.categoryName,
-      vsAmount: toNet(cat.vsAmount),
-      brigadierAmount: toNet(cat.brigadierAmount),
+      vsAmount: toNet(cat.vsAmount, cat.vsAmountNet),
+      brigadierAmount: toNet(cat.brigadierAmount, cat.brigadierAmountNet),
       signed: `${cat.signedCount} / ${formatMoneyShort(cat.signedAmount)}`,
       closed: `${cat.closedCount} / ${formatMoneyShort(cat.closedAmount)}`,
       kind: 'cat',
@@ -577,8 +575,8 @@ function OfficesTable({ result }: { result: SalaryCalcResult }) {
       id: `${office.officeId}-total`,
       officeName: office.officeName,
       categoryName: 'Итого',
-      vsAmount: toNet(office.totals.vsAmount),
-      brigadierAmount: toNet(office.totals.brigadierAmount),
+      vsAmount: toNet(office.totals.vsAmount, office.totals.vsAmountNet),
+      brigadierAmount: toNet(office.totals.brigadierAmount, office.totals.brigadierAmountNet),
       signed: `договоров: ${office.byCategory.reduce((s, c) => s + c.contractsCount, 0)}`,
       closed: '—',
       kind: 'total',
@@ -693,7 +691,7 @@ function PeopleTables({ result }: { result: SalaryCalcResult }) {
                 sortable: true,
                 render: (s) => (
                   <span className={`${dpStyles.amountCell} ${styles.totalCell}`}>
-                    {formatMoney(Math.round(s.amount * netFactor * 100) / 100)}
+                    {formatMoney(netAmount(s.amount, s.amountNet, netFactor))}
                   </span>
                 ),
               },
@@ -1095,8 +1093,8 @@ function ContractsTable({ result }: { result: SalaryCalcResult }) {
   const hasFilters = Boolean(effectiveCategoryId) || Boolean(effectiveOfficeId) || query.length > 0;
 
   if (result.rows.length === 0) return null;
-  // Налог удерживается со всех, кроме менеджеров.
-  const toNet = (value: number) => Math.round(value * result.settings.netFactor * 100) / 100;
+  // Налог удерживается со всех, кроме менеджеров; суммы «нет» — из расчёта (налог мог меняться).
+  const toNet = (value: number, net?: number) => netAmount(value, net, result.settings.netFactor);
   return (
     <CollapsibleSection
       blockKey="contracts"
@@ -1268,7 +1266,23 @@ function ContractsTable({ result }: { result: SalaryCalcResult }) {
             title: '% мен',
             sortable: true,
             sortKey: 'percents.manager',
-            render: (r) => formatPercent(r.percents.manager),
+            render: (r) => {
+              // Ставка берётся на дату события: если внутри периода она менялась — показываем цепочку
+              const chain = r.rateParts
+                ? [...new Set(r.rateParts.map((part) => part.percents.manager))]
+                : [r.percents.manager];
+              return (
+                <span
+                  title={
+                    chain.length > 1
+                      ? 'Ставка менялась внутри периода: части договора рассчитаны по ставке на дату события'
+                      : undefined
+                  }
+                >
+                  {chain.map((percent) => formatPercent(percent)).join(' → ')}
+                </span>
+              );
+            },
           },
           {
             key: 'managerAmount',
@@ -1310,7 +1324,9 @@ function ContractsTable({ result }: { result: SalaryCalcResult }) {
             title: 'Замерщику',
             sortable: true,
             render: (r) => (
-              <span className={dpStyles.amountCell}>{formatMoney(toNet(r.surveyorAmount))}</span>
+              <span className={dpStyles.amountCell}>
+                {formatMoney(toNet(r.surveyorAmount, r.surveyorAmountNet))}
+              </span>
             ),
           },
           {
@@ -1318,7 +1334,9 @@ function ContractsTable({ result }: { result: SalaryCalcResult }) {
             title: 'ВС',
             sortable: true,
             render: (r) => (
-              <span className={dpStyles.amountCell}>{formatMoney(toNet(r.vsAmount))}</span>
+              <span className={dpStyles.amountCell}>
+                {formatMoney(toNet(r.vsAmount, r.vsAmountNet))}
+              </span>
             ),
           },
           {
@@ -1326,7 +1344,9 @@ function ContractsTable({ result }: { result: SalaryCalcResult }) {
             title: 'Бригадиру',
             sortable: true,
             render: (r) => (
-              <span className={dpStyles.amountCell}>{formatMoney(toNet(r.brigadierAmount))}</span>
+              <span className={dpStyles.amountCell}>
+                {formatMoney(toNet(r.brigadierAmount, r.brigadierAmountNet))}
+              </span>
             ),
           },
         ]}

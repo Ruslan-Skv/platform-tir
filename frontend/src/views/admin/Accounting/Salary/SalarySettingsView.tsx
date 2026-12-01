@@ -1,19 +1,41 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
-import type { SalaryCategory, SalarySettings } from '@/shared/api/accounting/admin-salary';
+import type {
+  SalaryCategory,
+  SalaryCategoryRatesPeriodInput,
+  SalaryGlobalParamsPeriod,
+  SalaryGlobalParamsPeriodInput,
+  SalarySettings,
+} from '@/shared/api/accounting/admin-salary';
+import {
+  pickCategoryRateValues,
+  pickGlobalParamValues,
+} from '@/shared/api/accounting/admin-salary';
 import type { CrmUser, Office } from '@/shared/api/admin-crm';
+import { describePeriodRange } from '@/shared/lib/effective-periods';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal/ConfirmModal';
 import { DataTable } from '@/shared/ui/admin/DataTable';
 import dpStyles from '@/views/admin/CRM/MoneyMovements/MoneyMovements.module.css';
 
+import { EmployeePeriodsSection } from './EmployeePeriodsSection';
+import {
+  DisciplineFields,
+  type GlobalParamsFormState,
+  SalesBonusFields,
+  TaxField,
+  describeGlobalParamsChanges,
+} from './GlobalParamsFields';
+import { GlobalPeriodModal } from './GlobalPeriodModal';
 import { SalaryCategoryModal } from './SalaryCategoryModal';
 import styles from './SalaryPage.module.css';
 import { SalaryRateRuleModal } from './SalaryRateRuleModal';
 import { SalarySubstitutionsSection } from './SalarySubstitutionsSection';
 import { useManagerSubstitutions } from './hooks/useManagerSubstitutions';
 import type { SalarySettingsModel } from './hooks/useSalarySettings';
+import { EffectiveDateModal } from './periods/EffectiveDateModal';
+import { EffectivePeriodsList } from './periods/EffectivePeriodsList';
 import { SALARY_ROLE_OPTIONS, formatPercent } from './salary-page.constants';
 
 type SettingsViewProps = {
@@ -22,26 +44,37 @@ type SettingsViewProps = {
   users: CrmUser[];
   settings: SalarySettings | null;
   settingsLoading: boolean;
+  reloadSettings: () => Promise<void>;
 };
 
 function userName(user: CrmUser): string {
   return [user.lastName, user.firstName].filter(Boolean).join(' ') || user.email;
 }
 
-/** Вкладка «Настройки» (только суперадмин): проценты, сплиты, налог, направления, правила по офисам. */
+/** Ставки направления одной строкой — для таблицы. */
+function ratesSummary(c: SalaryCategory): string {
+  return `ВС ${formatPercent(c.vsPercent)} · сплит ${c.splitSign}/${c.splitClose} · мен. ${formatPercent(
+    c.managerPercent
+  )} · зам. ${formatPercent(c.surveyorPercent)} · бриг. ${formatPercent(c.brigadierPercent)}`;
+}
+
+/** Вкладка «Настройки» (только суперадмин): параметры по периодам, назначения, направления, правила. */
 export function SalarySettingsView({
   model,
   offices,
   users,
   settings,
   settingsLoading,
+  reloadSettings,
 }: SettingsViewProps) {
   const categories = settings?.categories ?? [];
   const sortedUsers = useMemo(
-    () => users.slice().sort((a, b) => userName(a).localeCompare(userName(b))),
+    () => users.slice().sort((a, b) => userName(a).localeCompare(userName(b), 'ru')),
     [users]
   );
   const substitutionsModel = useManagerSubstitutions();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const globalForm = model.globalForm;
 
   const columns = useMemo(
     () => [
@@ -56,40 +89,25 @@ export function SalarySettingsView({
         ),
       },
       {
-        key: 'vsPercent',
-        title: '% ВС',
-        sortable: true,
-        render: (c: SalaryCategory) => formatPercent(c.vsPercent),
-      },
-      {
-        key: 'split',
-        title: 'Сплит закл./закр.',
-        render: (c: SalaryCategory) => `${c.splitSign} / ${c.splitClose}`,
-      },
-      {
-        key: 'managerPercent',
-        title: '% менеджера',
-        sortable: true,
-        render: (c: SalaryCategory) => formatPercent(c.managerPercent),
-      },
-      {
-        key: 'surveyorPercent',
-        title: '% замерщика',
-        sortable: true,
-        render: (c: SalaryCategory) => formatPercent(c.surveyorPercent),
-      },
-      {
-        key: 'brigadierPercent',
-        title: '% бригадира',
-        sortable: true,
-        render: (c: SalaryCategory) => formatPercent(c.brigadierPercent),
+        key: 'rates',
+        title: 'Ставки на сегодня',
+        render: (c: SalaryCategory) => (
+          <span className={styles.subline} title={ratesSummary(c)}>
+            {ratesSummary(c)}
+          </span>
+        ),
       },
       {
         key: 'minPrepaidPercent',
-        title: 'Мин. предоплата, %',
-        sortable: true,
+        title: 'Мин. предоплата',
         render: (c: SalaryCategory) =>
           c.minPrepaidPercent > 0 ? formatPercent(c.minPrepaidPercent) : '—',
+      },
+      {
+        key: 'periods',
+        title: 'История ставок',
+        render: (c: SalaryCategory) =>
+          `${c.ratePeriods.length} ${pluralPeriods(c.ratePeriods.length)}`,
       },
       {
         key: 'isActive',
@@ -112,8 +130,8 @@ export function SalarySettingsView({
               type="button"
               className={dpStyles.editEntryBtn}
               onClick={() => model.openEditCategoryModal(c)}
-              title="Исправить направление"
-              aria-label="Исправить направление"
+              title="Изменить направление и ставки"
+              aria-label="Изменить направление"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -164,36 +182,28 @@ export function SalarySettingsView({
     [model]
   );
 
-  if (settingsLoading && !settings) {
+  if ((settingsLoading && !settings) || !settings || !globalForm) {
     return <div className={styles.hintBlock}>Загрузка настроек…</div>;
   }
 
-  if (!settings) {
-    return (
-      <div className={styles.hintBlock}>
-        Не удалось загрузить настройки расчёта з/п. Нажмите «Обновить» в шапке раздела, чтобы
-        повторить.
-      </div>
-    );
-  }
+  const patchGlobal = (patch: Partial<GlobalParamsFormState>) =>
+    model.setGlobalForm((f) => (f ? { ...f, ...patch } : f));
+
+  const describeParamsPeriod = (period: SalaryGlobalParamsPeriod) => {
+    const index = model.paramsPeriods.findIndex((item) => item.id === period.id);
+    return describeGlobalParamsChanges(period, model.paramsPeriods[index - 1] ?? null);
+  };
 
   return (
     <div className={styles.tabSection}>
-      {/* Общие параметры */}
+      {/* Параметры расчёта: показывают период на сегодня; «Сохранить параметры» применяет изменения с даты */}
       <section className={styles.settingsPanel} aria-label="Общие параметры">
         <h2 className={styles.sectionTitle}>Общие параметры</h2>
-        <div className={styles.settingsGridNumbers}>
-          <label className={styles.settingsField}>
-            <span>Налог из фондов, %</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={model.globalForm.taxPercent}
-              onChange={(e) => model.setGlobalForm((f) => ({ ...f, taxPercent: e.target.value }))}
-              disabled={model.globalSaving}
-            />
-          </label>
-        </div>
+        <p className={styles.mutedCell}>
+          Показаны значения периода, действующего на сегодня. Изменения применяются с даты — расчёт
+          за прошедшие периоды остаётся по прежним значениям.
+        </p>
+        <TaxField form={globalForm} onChange={patchGlobal} disabled={model.globalSaving} />
         <p className={styles.mutedCell}>
           Удерживается из фондов ВС, замерщиков и бригадира; з/п менеджеров не уменьшает.
         </p>
@@ -206,11 +216,9 @@ export function SalarySettingsView({
           <label className={styles.settingsField}>
             <span>Бригадир</span>
             <select
-              value={model.globalForm.brigadierUserId}
-              onChange={(e) =>
-                model.setGlobalForm((f) => ({ ...f, brigadierUserId: e.target.value }))
-              }
-              disabled={model.globalSaving}
+              value={model.brigadierUserId}
+              onChange={(e) => void model.changeBrigadier(e.target.value)}
+              disabled={model.brigadierSaving}
             >
               <option value="">— не назначен —</option>
               {sortedUsers.map((u) => (
@@ -227,17 +235,9 @@ export function SalarySettingsView({
                 {!category.isActive ? ' (неактивно)' : ''}
               </span>
               <select
-                value={model.globalForm.leadSpecialistUserIds[category.id] ?? ''}
-                onChange={(e) =>
-                  model.setGlobalForm((f) => ({
-                    ...f,
-                    leadSpecialistUserIds: {
-                      ...f.leadSpecialistUserIds,
-                      [category.id]: e.target.value,
-                    },
-                  }))
-                }
-                disabled={model.globalSaving}
+                value={category.leadSpecialistUserId ?? ''}
+                onChange={(e) => void model.changeLeadSpecialist(category.id, e.target.value)}
+                disabled={model.leadSavingId === category.id}
               >
                 <option value="">— не назначен —</option>
                 {sortedUsers.map((u) => (
@@ -258,377 +258,81 @@ export function SalarySettingsView({
       {/* Контроль дисциплины */}
       <section className={styles.settingsPanel} aria-label="Контроль дисциплины">
         <h2 className={styles.sectionTitle}>Контроль дисциплины</h2>
-        <label className={styles.settingsCheckbox}>
-          <input
-            type="checkbox"
-            checked={model.globalForm.workModeEnforced}
-            onChange={(e) =>
-              model.setGlobalForm((f) => ({ ...f, workModeEnforced: e.target.checked }))
-            }
-            disabled={model.globalSaving}
-          />
-          <span>
-            Контролировать режим работы — за каждое опоздание или убытие раньше графика (сверх
-            согласованных 10 минут) оклад сотрудника уменьшается на{' '}
-            <input
-              type="text"
-              inputMode="decimal"
-              className={styles.inlineAmountInput}
-              value={model.globalForm.workModePenaltyRub}
-              onChange={(e) =>
-                model.setGlobalForm((f) => ({ ...f, workModePenaltyRub: e.target.value }))
-              }
-              disabled={model.globalSaving}
-              aria-label="Удержание за опоздание или ранний уход, ₽"
-              title="Удержание за опоздание или ранний уход, ₽"
-            />{' '}
-            ₽
-          </span>
-        </label>
-        <label className={styles.settingsCheckbox}>
-          <input
-            type="checkbox"
-            checked={model.globalForm.autoCloseEnforced}
-            onChange={(e) =>
-              model.setGlobalForm((f) => ({ ...f, autoCloseEnforced: e.target.checked }))
-            }
-            disabled={model.globalSaving}
-          />
-          <span>
-            Учитывать автозакрытия — за каждый рабочий день, закрытый автоматически по истечении
-            срока (сотрудник не закрыл день сам), оклад сотрудника уменьшается на{' '}
-            <input
-              type="text"
-              inputMode="decimal"
-              className={styles.inlineAmountInput}
-              value={model.globalForm.autoClosePenaltyRub}
-              onChange={(e) =>
-                model.setGlobalForm((f) => ({ ...f, autoClosePenaltyRub: e.target.value }))
-              }
-              disabled={model.globalSaving}
-              aria-label="Удержание за автозакрытие рабочего дня, ₽"
-              title="Удержание за автозакрытие рабочего дня, ₽"
-            />{' '}
-            ₽
-          </span>
-        </label>
-        <label className={styles.settingsCheckbox}>
-          <input
-            type="checkbox"
-            checked={model.globalForm.truancyEnforced}
-            onChange={(e) =>
-              model.setGlobalForm((f) => ({ ...f, truancyEnforced: e.target.checked }))
-            }
-            disabled={model.globalSaving}
-          />
-          <span>
-            Учитывать прогулы — за каждый прогул (рабочий день по графику без явки и без
-            согласованного выходного) из оклада удерживается дневная доля
-          </span>
-        </label>
+        <DisciplineFields form={globalForm} onChange={patchGlobal} disabled={model.globalSaving} />
+        <p className={styles.mutedCell}>
+          Удержание берётся на дату нарушения: если на тот день контроль был выключен, удержания
+          нет.
+        </p>
       </section>
 
       {/* Премии по итогам продаж */}
       <section className={styles.settingsPanel} aria-label="Премии по итогам продаж">
         <h2 className={styles.sectionTitle}>Премии по итогам продаж</h2>
-        <h3 className={styles.settingsSubTitle}>За места по итогам месяца (журнал ДП)</h3>
+        <SalesBonusFields form={globalForm} onChange={patchGlobal} disabled={model.globalSaving} />
         <p className={styles.mutedCell}>
-          Менеджерам по итогам продаж за полностью завершённые месяцы; при продажах ниже минимума
-          премия не начисляется.
+          Премии за месяц считаются по значениям на последний день месяца.
         </p>
-        <div className={styles.settingsGridNumbers}>
-          <label className={styles.settingsField}>
-            <span>1 место, ₽</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={model.globalForm.salesBonusFirstPlace}
-              onChange={(e) =>
-                model.setGlobalForm((f) => ({ ...f, salesBonusFirstPlace: e.target.value }))
-              }
-              disabled={model.globalSaving}
-            />
-          </label>
-          <label className={styles.settingsField}>
-            <span>2 место, ₽</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={model.globalForm.salesBonusSecondPlace}
-              onChange={(e) =>
-                model.setGlobalForm((f) => ({ ...f, salesBonusSecondPlace: e.target.value }))
-              }
-              disabled={model.globalSaving}
-            />
-          </label>
-          <label className={styles.settingsField}>
-            <span>3 место, ₽</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={model.globalForm.salesBonusThirdPlace}
-              onChange={(e) =>
-                model.setGlobalForm((f) => ({ ...f, salesBonusThirdPlace: e.target.value }))
-              }
-              disabled={model.globalSaving}
-            />
-          </label>
-          <label className={styles.settingsField}>
-            <span>Мин. продажи для премии, ₽</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={model.globalForm.salesBonusMinSales}
-              onChange={(e) =>
-                model.setGlobalForm((f) => ({ ...f, salesBonusMinSales: e.target.value }))
-              }
-              disabled={model.globalSaving}
-            />
-          </label>
-        </div>
-        <h3 className={styles.settingsSubTitle}>«QR + Н»</h3>
-        <label className={styles.settingsCheckbox}>
-          <input
-            type="checkbox"
-            checked={model.globalForm.cashQrBonusEnforced}
-            onChange={(e) =>
-              model.setGlobalForm((f) => ({ ...f, cashQrBonusEnforced: e.target.checked }))
-            }
-            disabled={model.globalSaving}
+      </section>
+
+      {/* История параметров */}
+      <section className={styles.settingsPanel} aria-label="История параметров расчёта">
+        <h2 className={styles.sectionTitle}>История параметров расчёта</h2>
+        <button
+          type="button"
+          className={styles.addRuleBtn}
+          onClick={() => setHistoryOpen((open) => !open)}
+          disabled={model.globalSaving}
+        >
+          {historyOpen ? 'Скрыть историю' : `Показать историю (${model.paramsPeriods.length})`}
+        </button>
+        {historyOpen ? (
+          <EffectivePeriodsList
+            periods={model.paramsPeriods}
+            todayIso={model.todayIso}
+            continuous
+            renderValue={describeParamsPeriod}
+            onEdit={model.editParamsPeriod}
+            onDelete={model.requestDeleteParamsPeriod}
+            busy={model.globalSaving}
           />
-          <span>
-            Начислять премию — если за месяц терминал дал менее 50% продаж, менеджер получает{' '}
-            <input
-              type="text"
-              inputMode="decimal"
-              className={styles.inlineAmountInput}
-              value={model.globalForm.cashQrBonusPercent}
-              onChange={(e) =>
-                model.setGlobalForm((f) => ({ ...f, cashQrBonusPercent: e.target.value }))
-              }
-              disabled={model.globalSaving}
-              aria-label="Процент премии «QR + Н»"
-              title="Процент от не терминальных продаж месяца"
-            />{' '}
-            % от остальных продаж (наличные, QR, счёт, перевод на ЛК, банк-приложение)
-          </span>
-        </label>
-        <h3 className={styles.settingsSubTitle}>Планы продаж менеджеров</h3>
-        <p className={styles.mutedCell}>
-          Устанавливаются индивидуально: при достижении порога объёма продаж за месяц — премия в %
-          от з/п менеджера по договорам за этот месяц; действует самый высокий достигнутый порог.
-        </p>
-        {model.globalForm.managerSalesPlans.length > 0 ? (
-          <div className={styles.planRows}>
-            {model.globalForm.managerSalesPlans.map((row, index) => {
-              const patch = (fields: Partial<typeof row>) =>
-                model.setGlobalForm((f) => ({
-                  ...f,
-                  managerSalesPlans: f.managerSalesPlans.map((r, i) =>
-                    i === index ? { ...r, ...fields } : r
-                  ),
-                }));
-              return (
-                <div key={index} className={styles.planRow}>
-                  <select
-                    value={row.userId}
-                    onChange={(e) => patch({ userId: e.target.value })}
-                    disabled={model.globalSaving}
-                    aria-label="Менеджер"
-                  >
-                    <option value="">— выберите менеджера —</option>
-                    {sortedUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {userName(u)}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="порог 1, ₽"
-                    value={row.threshold1}
-                    onChange={(e) => patch({ threshold1: e.target.value })}
-                    disabled={model.globalSaving}
-                    aria-label="Порог 1, ₽ продаж"
-                  />
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="премия 1, %"
-                    value={row.percent1}
-                    onChange={(e) => patch({ percent1: e.target.value })}
-                    disabled={model.globalSaving}
-                    aria-label="Премия за порог 1, %"
-                  />
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="порог 2, ₽"
-                    value={row.threshold2}
-                    onChange={(e) => patch({ threshold2: e.target.value })}
-                    disabled={model.globalSaving}
-                    aria-label="Порог 2, ₽ продаж"
-                  />
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="премия 2, %"
-                    value={row.percent2}
-                    onChange={(e) => patch({ percent2: e.target.value })}
-                    disabled={model.globalSaving}
-                    aria-label="Премия за порог 2, %"
-                  />
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="порог 3, ₽"
-                    value={row.threshold3}
-                    onChange={(e) => patch({ threshold3: e.target.value })}
-                    disabled={model.globalSaving}
-                    aria-label="Порог 3, ₽ продаж"
-                  />
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder="премия 3, %"
-                    value={row.percent3}
-                    onChange={(e) => patch({ percent3: e.target.value })}
-                    disabled={model.globalSaving}
-                    aria-label="Премия за порог 3, %"
-                  />
-                  <button
-                    data-admin-mutation
-                    type="button"
-                    className={styles.salaryRowRemove}
-                    onClick={() =>
-                      model.setGlobalForm((f) => ({
-                        ...f,
-                        managerSalesPlans: f.managerSalesPlans.filter((_, i) => i !== index),
-                      }))
-                    }
-                    disabled={model.globalSaving}
-                    title="Убрать план менеджера"
-                    aria-label="Убрать план менеджера"
-                  >
-                    ×
-                  </button>
-                </div>
-              );
-            })}
-          </div>
         ) : null}
-        <div className={styles.settingsAddRow}>
-          <button
-            data-admin-mutation
-            type="button"
-            className={styles.addRuleBtn}
-            onClick={() =>
-              model.setGlobalForm((f) => ({
-                ...f,
-                managerSalesPlans: [
-                  ...f.managerSalesPlans,
-                  {
-                    userId: '',
-                    threshold1: '',
-                    threshold2: '',
-                    threshold3: '',
-                    percent1: '',
-                    percent2: '',
-                    percent3: '',
-                  },
-                ],
-              }))
-            }
-            disabled={model.globalSaving}
-          >
-            + План менеджера
-          </button>
-        </div>
+      </section>
+
+      {/* Планы продаж менеджеров */}
+      <section className={styles.settingsPanel} aria-label="Планы продаж менеджеров">
+        <h2 className={styles.sectionTitle}>Планы продаж менеджеров</h2>
+        <p className={styles.mutedCell}>
+          Индивидуально каждому менеджеру: при достижении порога объёма продаж за месяц — премия в %
+          от з/п менеджера по договорам за этот месяц; действует самый высокий достигнутый порог.
+          План берётся на последний день завершённого месяца.
+        </p>
+        <EmployeePeriodsSection
+          kind="plan"
+          entries={settings.managerSalesPlans}
+          users={sortedUsers}
+          busy={model.globalSaving}
+          onChanged={reloadSettings}
+          onError={model.showError}
+          onNotice={model.showNotice}
+        />
       </section>
 
       {/* Оклады */}
       <section className={styles.settingsPanel} aria-label="Месячные оклады сотрудников">
         <h2 className={styles.sectionTitle}>Месячные оклады сотрудников</h2>
         <p className={styles.mutedCell}>
-          За каждый день периода начисляется 1/N часть оклада (N — число дней в месяце этого дня).
+          За каждый день периода начисляется 1/N оклада, действующего на этот день (N — число дней в
+          месяце этого дня).
         </p>
-        {model.globalForm.employeeSalaries.length > 0 ? (
-          <div className={styles.salaryRows}>
-            {model.globalForm.employeeSalaries.map((row, index) => (
-              <div key={index} className={styles.salaryRow}>
-                <select
-                  value={row.userId}
-                  onChange={(e) =>
-                    model.setGlobalForm((f) => ({
-                      ...f,
-                      employeeSalaries: f.employeeSalaries.map((r, i) =>
-                        i === index ? { ...r, userId: e.target.value } : r
-                      ),
-                    }))
-                  }
-                  disabled={model.globalSaving}
-                  aria-label="Сотрудник"
-                >
-                  <option value="">— выберите сотрудника —</option>
-                  {sortedUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {userName(u)}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="оклад, ₽/мес"
-                  value={row.monthlySalary}
-                  onChange={(e) =>
-                    model.setGlobalForm((f) => ({
-                      ...f,
-                      employeeSalaries: f.employeeSalaries.map((r, i) =>
-                        i === index ? { ...r, monthlySalary: e.target.value } : r
-                      ),
-                    }))
-                  }
-                  disabled={model.globalSaving}
-                  aria-label="Месячный оклад"
-                />
-                <button
-                  data-admin-mutation
-                  type="button"
-                  className={styles.salaryRowRemove}
-                  onClick={() =>
-                    model.setGlobalForm((f) => ({
-                      ...f,
-                      employeeSalaries: f.employeeSalaries.filter((_, i) => i !== index),
-                    }))
-                  }
-                  disabled={model.globalSaving}
-                  title="Убрать оклад"
-                  aria-label="Убрать оклад"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        <div className={styles.settingsAddRow}>
-          <button
-            data-admin-mutation
-            type="button"
-            className={styles.addRuleBtn}
-            onClick={() =>
-              model.setGlobalForm((f) => ({
-                ...f,
-                employeeSalaries: [...f.employeeSalaries, { userId: '', monthlySalary: '' }],
-              }))
-            }
-            disabled={model.globalSaving}
-          >
-            + Оклад сотрудника
-          </button>
-        </div>
+        <EmployeePeriodsSection
+          kind="salary"
+          entries={settings.employeeSalaries}
+          users={sortedUsers}
+          busy={model.globalSaving}
+          onChanged={reloadSettings}
+          onError={model.showError}
+          onNotice={model.showNotice}
+        />
       </section>
 
       {/* Направления */}
@@ -676,6 +380,8 @@ export function SalarySettingsView({
                       {rule.officeName ?? 'Все офисы'} ·{' '}
                       {SALARY_ROLE_OPTIONS.find((r) => r.value === rule.role)?.label ?? rule.role} ·{' '}
                       {formatPercent(rule.percent)}
+                      {' · '}
+                      {describePeriodRange(rule)}
                       <button
                         data-admin-mutation
                         type="button"
@@ -696,12 +402,67 @@ export function SalarySettingsView({
         </div>
       </div>
 
+      {/* Применить параметры с даты */}
+      <EffectiveDateModal<SalaryGlobalParamsPeriodInput>
+        isOpen={model.applyParamsOpen}
+        onClose={model.closeApplyParams}
+        subject="параметры"
+        periods={model.paramsPeriods}
+        continuous
+        makeDraft={(range) => {
+          // Вызывается только когда форма заполнена верно (иначе применяет draftError)
+          if (!model.globalDraft.values)
+            throw new Error(model.globalDraft.error ?? 'Заполните поля');
+          return { id: undefined, ...range, ...model.globalDraft.values };
+        }}
+        valueOf={pickGlobalParamValues}
+        draftError={model.globalDraft.error}
+        busy={model.globalSaving}
+        onApply={async (next) => {
+          await model.applyParams(next);
+        }}
+      />
+
+      {/* Правка периода параметров */}
+      <GlobalPeriodModal
+        isOpen={model.editingParamsPeriod !== null}
+        onClose={model.closeParamsPeriodModal}
+        period={model.editingParamsPeriod}
+        periods={model.paramsPeriods}
+        busy={model.globalSaving}
+        onSave={model.saveParamsPeriod}
+      />
+
       <SalaryCategoryModal
         isOpen={model.categoryModalOpen}
         onClose={model.closeCategoryModal}
         category={model.editingCategory}
         saving={model.categorySaving}
+        ratesSaving={model.ratesSaving}
+        todayIso={model.todayIso}
         onSubmit={(input) => void model.handleSubmitCategory(input)}
+        onSaveRatesPeriod={(next) => model.saveRatesPeriod(model.editingCategory?.id ?? '', next)}
+        onDeleteRatePeriod={(period) => {
+          if (model.editingCategory) model.requestDeleteRatesPeriod(model.editingCategory, period);
+        }}
+      />
+
+      {/* Применить ставки направления с даты */}
+      <EffectiveDateModal<SalaryCategoryRatesPeriodInput>
+        isOpen={model.pendingRates !== null}
+        onClose={model.closeApplyRates}
+        subject="ставки направления"
+        periods={model.pendingRates?.category.ratePeriods ?? []}
+        continuous
+        makeDraft={(range) => {
+          if (!model.pendingRates) throw new Error('Ставки не выбраны');
+          return { id: undefined, ...range, ...model.pendingRates.rates };
+        }}
+        valueOf={pickCategoryRateValues}
+        busy={model.ratesSaving}
+        onApply={async (next) => {
+          await model.applyCategoryRates(next);
+        }}
       />
 
       <SalaryRateRuleModal
@@ -711,6 +472,26 @@ export function SalarySettingsView({
         offices={offices}
         saving={model.rulesSaving}
         onSubmit={(input) => void model.handleSubmitRule(input)}
+      />
+
+      <ConfirmModal
+        isOpen={model.pendingDeleteParams !== null}
+        onClose={model.cancelDeleteParams}
+        onConfirm={model.confirmDeleteParams}
+        title="Удалить период параметров?"
+        message="Период уже начался: удаление изменит значения на прошедших датах, и расчёт з/п за них будет пересчитан. Продолжить?"
+        confirmText="Удалить"
+        variant="danger"
+      />
+
+      <ConfirmModal
+        isOpen={model.pendingDeleteRates !== null}
+        onClose={model.cancelDeleteRates}
+        onConfirm={model.confirmDeleteRates}
+        title="Удалить период ставок?"
+        message="Период уже начался: удаление изменит ставки на прошедших датах, и расчёт з/п за них будет пересчитан. Продолжить?"
+        confirmText="Удалить"
+        variant="danger"
       />
 
       <ConfirmModal
@@ -746,4 +527,12 @@ export function SalarySettingsView({
       />
     </div>
   );
+}
+
+function pluralPeriods(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'период';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'периода';
+  return 'периодов';
 }

@@ -5247,9 +5247,29 @@ model ManagerSubstitution {
   @@map("manager_substitutions")
 }
 
-/// Глобальные параметры расчёта з/п (одна строка; редактирует суперадмин)
+/// Назначение бригадира для расчёта з/п (одна строка; редактирует суперадмин).
+/// Числовые параметры расчёта датированы и живут в SalaryGlobalParams.
 model SalaryGlobalSetting {
   id String @id @default("singleton")
+
+  /// Пользователь-бригадир, которому начисляется бригадирский фонд
+  /// (может совмещать с ролью замерщика)
+  brigadierUserId String?
+  brigadier       User?   @relation("SalaryGlobalSettingBrigadier", fields: [brigadierUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("salary_global_settings")
+}
+
+/// Общие параметры расчёта з/п, действующие на период: с dateFrom по dateTo включительно
+/// (dateTo = null — бессрочно). Шкала непрерывная: периоды идут вплотную, последний открыт;
+/// до первого периода действует первый. В расчёте значение берётся на дату события.
+model SalaryGlobalParams {
+  id       String    @id @default(cuid())
+  dateFrom DateTime? @db.Date
+  dateTo   DateTime? @db.Date
 
   /// Налог, удерживаемый из фондов, % (в таблице 8% → множитель ×0.92)
   taxPercent Decimal @default(8) @db.Decimal(5, 2)
@@ -5286,24 +5306,47 @@ model SalaryGlobalSetting {
   /// Минимальный уровень продаж менеджера за месяц для права на премию, ₽.
   salesBonusMinSales    Decimal @default(0) @db.Decimal(12, 2)
 
-  /// Пользователь-бригадир, которому начисляется бригадирский фонд
-  /// (может совмещать с ролью замерщика)
-  brigadierUserId String?
-  brigadier       User?   @relation("SalaryGlobalSettingBrigadier", fields: [brigadierUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@map("salary_global_settings")
+  @@index([dateFrom])
+  @@index([dateTo])
+  @@map("salary_global_params")
 }
 
-/// Направление договоров для расчёта з/п (окна, двери, потолки, жалюзи, ремонт, мебель)
+/// Направление договоров для расчёта з/п (окна, двери, потолки, жалюзи, ремонт, мебель).
+/// Ставки направления датированы и живут в SalaryCategoryRates.
 model SalaryCategory {
   id String @id @default(cuid())
 
   /// Код направления (уникальный)
   code String @unique
   name String
+
+  /// Пользователь — ведущий специалист направления, получающий з/п ВС по нему
+  leadSpecialistUserId String?
+  leadSpecialist       User?   @relation("SalaryCategoryLeadSpecialist", fields: [leadSpecialistUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  contracts   SalaryContract[]
+  rateRules   SalaryRateRule[]
+  ratePeriods SalaryCategoryRates[]
+
+  @@map("salary_categories")
+}
+
+/// Ставки направления на период (непрерывная шкала — как у общих параметров):
+/// проценты по должностям, доли при заключении/закрытии и минимальная предоплата.
+/// В расчёте ставка берётся на дату события (заключение / закрытие / доп. соглашение).
+model SalaryCategoryRates {
+  id         String    @id @default(cuid())
+  categoryId String
+  dateFrom   DateTime? @db.Date
+  dateTo     DateTime? @db.Date
 
   /// Процент ведущего специалиста (ВС) от базы, % (окна 1.5, двери+потолки 2, ремонт 1 …)
   vsPercent  Decimal @default(0) @db.Decimal(5, 2)
@@ -5323,22 +5366,19 @@ model SalaryCategory {
   /// (0 — з/п считается с даты заключения без ограничения по предоплате)
   minPrepaidPercent Decimal @default(0) @db.Decimal(5, 2)
 
-  /// Пользователь — ведущий специалист направления, получающий з/п ВС по нему
-  leadSpecialistUserId String?
-  leadSpecialist       User?   @relation("SalaryCategoryLeadSpecialist", fields: [leadSpecialistUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-
-  isActive  Boolean  @default(true)
-  sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  contracts SalaryContract[]
-  rateRules SalaryRateRule[]
+  category SalaryCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
-  @@map("salary_categories")
+  @@index([categoryId, dateFrom])
+  @@index([dateTo])
+  @@map("salary_category_rates")
 }
 
-/// Переопределение процента по должности для направления (опционально — конкретного офиса).
+/// Переопределение процента по должности для направления (опционально — конкретного офиса)
+/// на период: с dateFrom по dateTo включительно, null — без границы. Вне периодов правила
+/// нет (действует ставка направления).
 /// Приоритет: правило (направление+офис) → правило (направление, все офисы) → направление по умолчанию.
 model SalaryRateRule {
   id String @id @default(cuid())
@@ -5348,6 +5388,8 @@ model SalaryRateRule {
   role       SalaryRole
   /// Процент от базы, %
   percent    Decimal    @db.Decimal(5, 2)
+  dateFrom   DateTime?  @db.Date
+  dateTo     DateTime?  @db.Date
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -5356,8 +5398,8 @@ model SalaryRateRule {
   category SalaryCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   office   Office?        @relation(fields: [officeId], references: [id], onDelete: Cascade)
 
-  /// Уникальность (направление+офис+должность) контролируется сервисом:
-  /// officeId NULL («все офисы») не покрывается UNIQUE в Postgres.
+  /// Уникальность (направление+офис+должность) и отсутствие пересечений периодов
+  /// контролируются сервисом: officeId NULL («все офисы») не покрыт UNIQUE в Postgres.
   @@index([categoryId, officeId, role])
   @@index([officeId])
   @@map("salary_rate_rules")
@@ -5431,31 +5473,38 @@ model SalaryContract {
 }
 
 /// Доп. соглашение (дс) к договору: увеличивает стоимость, з/п начисляется по его дате
-/// Месячный оклад сотрудника для расчёта з/п (устанавливается в глобальных параметрах).
-/// При расчёте за период каждому сотруднику с окладом ежедневно начисляется
-/// 1/N часть оклада, где N — число дней в месяце соответствующего дня.
+/// Оклад сотрудника на период: с dateFrom по dateTo включительно (null — без границы).
+/// При расчёте за период каждому дню начисляется 1/N оклада, действующего на этот день
+/// (N — число дней в месяце этого дня). Вне периодов оклада нет.
 model SalaryEmployeeSalary {
   id String @id @default(cuid())
 
   userId        String
-  monthlySalary Decimal @db.Decimal(12, 2)
+  monthlySalary Decimal   @db.Decimal(12, 2)
+  dateFrom      DateTime? @db.Date
+  dateTo        DateTime? @db.Date
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
-  @@unique([userId])
+  /// Отсутствие пересечений периодов одного сотрудника контролируется сервисом.
+  @@index([userId, dateFrom])
+  @@index([dateTo])
   @@map("salary_employee_salaries")
 }
 
-/// Индивидуальный план продаж менеджера: при достижении порога объёма продаж
+/// Индивидуальный план продаж менеджера на период: при достижении порога объёма продаж
 /// за месяц начисляется премия — % от з/п менеджера по договорам за этот месяц
 /// (без оклада и других премий); пороги не суммируются, действует самый высокий.
+/// План берётся на последний день завершённого месяца; вне периодов плана нет.
 model SalaryManagerSalesPlan {
   id String @id @default(cuid())
 
-  userId String
+  userId   String
+  dateFrom DateTime? @db.Date
+  dateTo   DateTime? @db.Date
 
   /// Пороги объёма продаж за месяц, ₽ (порог 1 ≤ порог 2 ≤ порог 3).
   threshold1 Decimal @default(0) @db.Decimal(12, 2)
@@ -5472,7 +5521,9 @@ model SalaryManagerSalesPlan {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
-  @@unique([userId])
+  /// Отсутствие пересечений периодов одного менеджера контролируется сервисом.
+  @@index([userId, dateFrom])
+  @@index([dateTo])
   @@map("salary_manager_sales_plans")
 }
 
