@@ -4,6 +4,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import type { RequestWithUser } from '../../common/types/request-with-user.types';
+import { BankReconciliationLinksService } from './bank-reconciliation-links.service';
 import { BankReconciliationService } from './bank-reconciliation.service';
 import {
   CreateReconciliationLinksDto,
@@ -30,7 +31,10 @@ const RECONCILIATION_ROLES = [
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...RECONCILIATION_ROLES)
 export class BankReconciliationController {
-  constructor(private readonly reconciliation: BankReconciliationService) {}
+  constructor(
+    private readonly reconciliation: BankReconciliationService,
+    private readonly links: BankReconciliationLinksService,
+  ) {}
 
   /** Сверка за период: поступления, покрытие, авто-предложения, оплаты без поступления. */
   @Get('preview')
@@ -55,20 +59,20 @@ export class BankReconciliationController {
   /** Зафиксировать связи поступления с оплатами ДП — суммы выбывают из дальнейших сверок. */
   @Post('links')
   createLinks(@Body() dto: CreateReconciliationLinksDto, @Req() req: RequestWithUser) {
-    return this.reconciliation.createLinks(dto, req.user?.id);
+    return this.links.createLinks(dto, req.user?.id);
   }
 
   /** Снять одну связь (супер-админ): сумма вернётся в будущие сверки. */
   @Delete('links/:linkId')
   @Roles('SUPER_ADMIN')
   removeLink(@Param('linkId') linkId: string) {
-    return this.reconciliation.removeLink(linkId);
+    return this.links.removeLink(linkId);
   }
 
   /** Снять всю фиксацию с поступления (супер-админ). */
   @Delete('entries/:bankEntryId/links')
   @Roles('SUPER_ADMIN')
   removeAllLinks(@Param('bankEntryId') bankEntryId: string) {
-    return this.reconciliation.removeAllLinks(bankEntryId);
+    return this.links.removeAllLinks(bankEntryId);
   }
 }

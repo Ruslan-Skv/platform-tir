@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import { BankEntryType, PaymentForm, Prisma } from '@prisma/client';
 
 import type { PrismaService } from '../../database/prisma.service';
@@ -67,50 +66,33 @@ function entry(input: EntryInput) {
 
 /** Prisma с данными в памяти: where по оплатам применяется как в базе. */
 function makePrisma(entries: ReturnType<typeof entry>[], movements: ReturnType<typeof movement>[]) {
-  const upserts: Array<Record<string, unknown>> = [];
   const findEntries = jest.fn().mockResolvedValue(entries);
   const findMovements = jest.fn().mockImplementation(
     async ({
       where,
     }: {
       where: {
-        id?: { in: string[] };
-        paymentForm?: { in: string[] };
+        paymentForm: { in: string[] };
         /** Открытый период — без верхней границы. */
-        paymentDate?: { gte: Date; lte?: Date };
+        paymentDate: { gte: Date; lte?: Date };
       };
     }) =>
       movements
         .filter((m) => m.deletedAt === null)
-        .filter((m) => (where.id ? where.id.in.includes(m.id) : true))
-        .filter((m) => (where.paymentForm ? where.paymentForm.in.includes(m.paymentForm) : true))
+        .filter((m) => where.paymentForm.in.includes(m.paymentForm))
         .filter(
           (m) =>
-            !where.paymentDate ||
-            (m.paymentDate >= where.paymentDate.gte &&
-              (where.paymentDate.lte == null || m.paymentDate <= where.paymentDate.lte)),
+            m.paymentDate >= where.paymentDate.gte &&
+            (where.paymentDate.lte == null || m.paymentDate <= where.paymentDate.lte),
         ),
   );
   const prisma = {
     contractDocumentGlobalTemplate: { findMany: jest.fn().mockResolvedValue([]) },
-    bankEntry: {
-      findMany: findEntries,
-      findUnique: jest
-        .fn()
-        .mockImplementation(async ({ where }: { where: { id: string } }) =>
-          entries.find((e) => e.id === where.id),
-        ),
-    },
+    bankEntry: { findMany: findEntries },
     moneyMovement: { findMany: findMovements },
-    bankReconciliationLink: {
-      findMany: jest.fn().mockResolvedValue([]),
-      upsert: jest.fn().mockImplementation(async (args: Record<string, unknown>) => {
-        upserts.push(args);
-        return {};
-      }),
-    },
+    bankReconciliationLink: { findMany: jest.fn().mockResolvedValue([]) },
   };
-  return { prisma: prisma as unknown as PrismaService, upserts, findEntries, findMovements };
+  return { prisma: prisma as unknown as PrismaService, findEntries, findMovements };
 }
 
 const PERIOD = { dateFrom: '2026-11-01', dateTo: '2026-11-30', lagDays: 3 };
@@ -335,62 +317,5 @@ describe('BankReconciliationService.preview — окончание период�
       ['m-usual', false],
       ['m-late', true],
     ]);
-  });
-});
-
-describe('BankReconciliationService.createLinks', () => {
-  const entryRow = () =>
-    entry({
-      id: 'e1',
-      date: '2026-11-12',
-      type: 'TERMINAL_QR',
-      amount: 31608,
-      counterparty: BANK_ORG,
-    });
-  const invoiceMovement = () =>
-    movement({ id: 'm1', date: '2026-11-12', amount: 25000, form: 'INVOICE', customer: DP_ORG });
-
-  it('разрешает привязать оплату «по счёту» к зачислению другого типа и предупреждает', async () => {
-    const { prisma, upserts } = makePrisma([entryRow()], [invoiceMovement()]);
-    const result = await new BankReconciliationService(prisma).createLinks({
-      bankEntryId: 'e1',
-      items: [{ moneyMovementId: 'm1' }],
-    });
-
-    expect(result.created).toBe(1);
-    expect(upserts[0].create).toMatchObject({
-      bankEntryId: 'e1',
-      moneyMovementId: 'm1',
-      amount: 25000,
-    });
-    expect(result.warnings).toHaveLength(1);
-    expect(result.warnings[0]).toContain('«По счёту»');
-    expect(result.warnings[0]).toContain('разделе «Банк»');
-  });
-
-  it('не предупреждает, когда способ оплаты совпадает с типом зачисления', async () => {
-    const { prisma } = makePrisma(
-      [entry({ id: 'e1', date: '2026-11-12', type: 'INVOICE_PAYMENT', amount: 31608 })],
-      [invoiceMovement()],
-    );
-    const result = await new BankReconciliationService(prisma).createLinks({
-      bankEntryId: 'e1',
-      items: [{ moneyMovementId: 'm1' }],
-    });
-
-    expect(result.warnings).toEqual([]);
-  });
-
-  it('наличные не привязываются к поступлению банка', async () => {
-    const { prisma } = makePrisma(
-      [entryRow()],
-      [movement({ id: 'cash', date: '2026-11-12', amount: 25000, form: 'CASH' })],
-    );
-    await expect(
-      new BankReconciliationService(prisma).createLinks({
-        bankEntryId: 'e1',
-        items: [{ moneyMovementId: 'cash' }],
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
