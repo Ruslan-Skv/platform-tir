@@ -140,7 +140,7 @@ export function useInstallersPage() {
     (directions: InstallerDirection[]): boolean =>
       Boolean(editItem) &&
       isRepairInstallerDirection(directions) &&
-      (editItem?.gradePeriods.length ?? 0) === 0,
+      (editItem?.gradePeriods?.length ?? 0) === 0,
     [editItem]
   );
 

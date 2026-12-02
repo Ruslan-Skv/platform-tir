@@ -23,6 +23,7 @@ import { buildPackageVersionKeyMoments } from './package-version-key-moments';
 import { ContractDocumentPackageEstimatePresetsService } from './contract-document-package-estimate-presets.service';
 import { ContractDocumentPackageKindSettingsService } from './contract-document-package-kind-settings.service';
 import { ContractDocumentNumberingService } from '../../contract-document-numbering/contract-document-numbering.service';
+import { restoreInstallerGradeOverrides } from './form/installer-grade-overrides';
 
 @Injectable()
 export class ContractDocumentPackageCrudService {
@@ -144,7 +145,12 @@ export class ContractDocumentPackageCrudService {
     };
   }
 
-  async update(id: string, dto: UpdateContractDocumentPackageDto, savedById?: string | null) {
+  async update(
+    id: string,
+    dto: UpdateContractDocumentPackageDto,
+    savedById?: string | null,
+    actorRole?: string | null,
+  ) {
     const row = await this.findOne(id);
     if (dto.formData !== undefined) {
       await this.assertEstimatePresetsExclusive(id, dto.formData, {
@@ -157,7 +163,7 @@ export class ContractDocumentPackageCrudService {
      * _remoteSigning) могли быть записаны ЭП-флоу уже после того, как отправляющая
      * сторона загрузила форму, — устаревшая форма редактора их не затирает.
      */
-    const { formToUpdate, statusToUpdate } = await preserveRemoteSigningStateOnUpdate(this.prisma, {
+    const signingState = await preserveRemoteSigningStateOnUpdate(this.prisma, {
       packageId: id,
       logger: this.logger,
       storedFormData: row.formData,
@@ -165,6 +171,13 @@ export class ContractDocumentPackageCrudService {
       incomingStatus: dto.status,
       storedStatus: row.status,
     });
+    let formToUpdate = signingState.formToUpdate;
+    const statusToUpdate = signingState.statusToUpdate;
+    // Разряд мастеров по договору (installerGradeOverrides) меняет только супер-админ:
+    // остальным сохраняем действующие значения, даже если пришла форма с правками.
+    if (formToUpdate !== undefined && actorRole !== 'SUPER_ADMIN') {
+      formToUpdate = restoreInstallerGradeOverrides(formToUpdate, row.formData);
+    }
 
     const responsibleManagerId =
       dto.responsibleManagerId !== undefined

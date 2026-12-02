@@ -1461,7 +1461,8 @@ export class ContractDocumentPackagesController {
     @Body() dto: UpdateContractDocumentPackageDto,
     @Req() req: RequestWithUser,
   ) {
-    return this.service.update(id, dto, req.user?.id);
+    // Роль — чтобы разряд мастеров по договору мог менять только супер-админ.
+    return this.service.update(id, dto, req.user?.id, req.user?.role);
   }
 
   /** Супер-админ: отмена подписания договора вне 5-секундного окна хаба. */

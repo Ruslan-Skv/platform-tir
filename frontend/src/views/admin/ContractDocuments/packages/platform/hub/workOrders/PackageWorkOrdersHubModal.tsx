@@ -4,6 +4,7 @@ import { PaperAirplaneIcon, PrinterIcon, XMarkIcon } from '@heroicons/react/24/o
 
 import { useState } from 'react';
 
+import { useAuth } from '@/features/auth/context/AuthContext';
 import type { ContractDocumentPackageKind } from '@/shared/api/admin-contract-document-packages';
 import { Modal } from '@/shared/ui/Modal';
 
@@ -11,10 +12,12 @@ import cdBase from '../../../../styles/base.module.css';
 import cdChrome from '../../../../styles/editor-chrome.module.css';
 import cdInteractiveEstimate from '../../../../styles/interactive-estimate.module.css';
 import cdProduct from '../../../../styles/product-package.module.css';
+import { isProductDirectionPackageKind } from '../../../config/productDirectionPackageKind';
 import {
   isPackageWorkOrderShareableHubTab,
   printPackageWorkOrderHubTab,
 } from '../../workOrders/packageWorkOrderHubPrint';
+import { PackageInstallerContractGradesModal } from './PackageInstallerContractGradesModal';
 import {
   type PackageWorkOrderHubContextValue,
   PackageWorkOrderHubProvider,
@@ -89,6 +92,12 @@ function PackageWorkOrdersHubReadyBody({
   const hubCtx = usePackageWorkOrderHub();
   const hubTabs = packageWorkOrderHubTabsForPackage(addendumSlotCount, packageKind);
   const [shareOpen, setShareOpen] = useState(false);
+  const [gradesOpen, setGradesOpen] = useState(false);
+  const { user } = useAuth();
+  // Разряды мастеров по договору меняет только супер-админ (роль проверяется и на бэкенде);
+  // у товарных направлений разряд в заказ-наряде не используется.
+  const canManageGrades =
+    user?.role === 'SUPER_ADMIN' && !isProductDirectionPackageKind(packageKind);
   const canShare = isPackageWorkOrderShareableHubTab(panelTab);
   const shareTitle =
     panelTab === 'finalWorkOrder' && hubCtx.activeFinalWorkOrderDocId !== 'common'
@@ -137,6 +146,16 @@ function PackageWorkOrdersHubReadyBody({
           ))}
         </div>
         <div className={hubStyles.hubToolbarActions}>
+          {canManageGrades ? (
+            <button
+              type="button"
+              className={hubStyles.headerTextBtn}
+              title="Разряды мастеров по этому договору (только супер-админ)"
+              onClick={() => setGradesOpen(true)}
+            >
+              Разряды мастеров
+            </button>
+          ) : null}
           {canShare ? (
             <button
               type="button"
@@ -167,6 +186,10 @@ function PackageWorkOrdersHubReadyBody({
         onClose={() => setShareOpen(false)}
         panelTab={panelTab}
         hubCtx={hubCtx}
+      />
+      <PackageInstallerContractGradesModal
+        isOpen={gradesOpen}
+        onClose={() => setGradesOpen(false)}
       />
     </div>
   );

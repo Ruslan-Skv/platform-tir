@@ -14,7 +14,6 @@ import {
   PACKAGE_TAB_HEAD_ROW_ACTIONS,
   PACKAGE_TAB_TITLE,
 } from '../../ui/packageTabClassNames';
-import { PackageInstallerContractGradeControl } from './PackageInstallerContractGradeControl';
 import { PackageInteractiveInstallerPicker } from './PackageInteractiveInstallerPicker';
 import { usePackageWorkOrderHub } from './PackageWorkOrderHubContext';
 import {
@@ -118,8 +117,6 @@ export function PackageWorkOrdersHubInteractiveEstimatePanel() {
             onActivateInstaller={setActiveInstallerId}
             formatInstallerGradeShort={formatInstallerGradeShort}
           />
-
-          <PackageInstallerContractGradeControl />
 
           {interactiveFinalEstimateSections.length === 0 ? (
             <p className={cdDocPreview.estimateA4Empty}>Нет данных для назначения мастеров.</p>

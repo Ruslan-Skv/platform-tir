@@ -123,12 +123,20 @@ export interface InstallerMaster {
   updatedAt: string;
 }
 
+/**
+ * Ответ старого бэкенда (до истории разрядов) приходит без gradePeriods — приводим к пустому
+ * списку, чтобы страницы не падали при рассинхроне версий фронта и бэка.
+ */
+function withInstallerGradePeriods(installer: InstallerMaster): InstallerMaster {
+  return Array.isArray(installer.gradePeriods) ? installer : { ...installer, gradePeriods: [] };
+}
+
 export async function getInstallers(): Promise<InstallerMaster[]> {
   const res = await apiFetch(`${API_URL}/admin/installers`, {
     headers: getAdminAuthHeaders(),
   });
   if (!res.ok) throw new Error('Не удалось загрузить список мастеров');
-  return res.json();
+  return ((await res.json()) as InstallerMaster[]).map(withInstallerGradePeriods);
 }
 
 export async function createInstaller(data: {
@@ -149,7 +157,7 @@ export async function createInstaller(data: {
     const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
     throw new Error(msg || 'Не удалось создать мастера');
   }
-  return res.json();
+  return withInstallerGradePeriods((await res.json()) as InstallerMaster);
 }
 
 export async function updateInstaller(
@@ -173,7 +181,7 @@ export async function updateInstaller(
     const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
     throw new Error(msg || 'Не удалось обновить мастера');
   }
-  return res.json();
+  return withInstallerGradePeriods((await res.json()) as InstallerMaster);
 }
 
 export async function deleteInstaller(id: string): Promise<void> {
@@ -199,7 +207,7 @@ export async function saveInstallerGradePeriods(
     const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
     throw new Error(msg || 'Не удалось сохранить разряд мастера');
   }
-  return res.json();
+  return withInstallerGradePeriods((await res.json()) as InstallerMaster);
 }
 
 // --- Sales funnel (Воронка продаж) ---

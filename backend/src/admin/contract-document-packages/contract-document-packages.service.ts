@@ -64,8 +64,13 @@ export class ContractDocumentPackagesService {
     return this.crud.findTrash(kind, params);
   }
 
-  update(id: string, dto: UpdateContractDocumentPackageDto, savedById?: string | null) {
-    return this.crud.update(id, dto, savedById);
+  update(
+    id: string,
+    dto: UpdateContractDocumentPackageDto,
+    savedById?: string | null,
+    actorRole?: string | null,
+  ) {
+    return this.crud.update(id, dto, savedById, actorRole);
   }
 
   /** Супер-админ: отмена подписания договора и возврат в работу (без окна хаба). */
