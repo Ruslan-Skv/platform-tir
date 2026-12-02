@@ -6,6 +6,10 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
+// Title и description категории задаются в админке — берём их с бэкенда на каждый запрос,
+// чтобы правки SEO не ждали revalidate-окна, а сбой бэкенда не кэшировал запасной title.
+export const dynamic = 'force-dynamic';
+
 export default async function ServiceCategoryRoutePage({ params }: PageProps) {
   const { slug } = await params;
   return <ServiceCategoryPage slug={slug} />;

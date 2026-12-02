@@ -56,6 +56,38 @@ export class ServiceCatalogPublicService {
     };
   }
 
+  /**
+   * Пункты выпадающего меню «Ремонт квартир»: корневые активные категории без видов работ и фонов.
+   * Шапка запрашивает это на каждой странице — полный каталог ей не нужен (он весит мегабайты).
+   */
+  async getPublicMenu() {
+    const flat = await this.prisma.serviceCatalogCategory.findMany({
+      where: { isActive: true },
+      select: {
+        id: true,
+        parentId: true,
+        name: true,
+        slug: true,
+        icon: true,
+        image: true,
+        sortOrder: true,
+      },
+      orderBy: { sortOrder: 'asc' },
+    });
+
+    // тот же порядок и те же корни, что в полном каталоге (категория с неактивным родителем — тоже корень)
+    const roots = buildCategoryTree(flat as unknown as CategoryWithIncludes[]);
+    return {
+      categories: roots.map((category) => ({
+        id: category.id,
+        name: category.name,
+        slug: category.slug,
+        icon: category.icon,
+        image: category.image,
+      })),
+    };
+  }
+
   async getPublicCategoryBySlug(slug: string) {
     const rootMeta = await this.prisma.serviceCatalogCategory.findFirst({
       where: { slug, isActive: true },

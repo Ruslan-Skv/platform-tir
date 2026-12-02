@@ -2,6 +2,9 @@ import { fetchPhotoGalleryInitialData } from '@/shared/api/photo';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import { PhotoPage } from '@/views/photo/ui/PhotoPage/PhotoPage';
 
+// Динамическая, как и список галереи: см. photo/page.tsx
+export const dynamic = 'force-dynamic';
+
 interface PhotoCategoryPageProps {
   params: Promise<{ slug: string }>;
 }

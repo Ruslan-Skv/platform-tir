@@ -105,6 +105,10 @@ export class ServiceCatalogService {
     return this.catalogPublic.getPublicCatalog();
   }
 
+  getPublicMenu() {
+    return this.catalogPublic.getPublicMenu();
+  }
+
   getPublicCategoryBySlug(slug: string) {
     return this.catalogPublic.getPublicCategoryBySlug(slug);
   }

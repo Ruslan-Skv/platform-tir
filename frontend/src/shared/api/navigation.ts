@@ -27,13 +27,21 @@ export function mapApiItemToNavItem(item: NavItemFromApi): NavigationItem {
   };
 }
 
+/** Тег кэша навигации: его сбрасывает админка меню через POST /api/revalidate. */
+export const NAVIGATION_CACHE_TAG = 'navigation';
+
 /**
- * Загружает навигацию с бэкенда. Используется на сервере (layout) и при клиентском обновлении.
- * При ошибке или пустом ответе возвращает null.
+ * Загружает навигацию с бэкенда для SSR (layout). При ошибке или пустом ответе возвращает null.
+ *
+ * Кэшируется на 60 с. С `cache: 'no-store'` layout делал динамическими все страницы сайта,
+ * и `export const revalidate` на них не работал. Свежесть меню не страдает: после правок
+ * админка сбрасывает кэш по тегу NAVIGATION_CACHE_TAG, а на клиенте меню обновляет NavigationContext.
  */
 export async function fetchNavigation(apiUrl: string): Promise<NavigationItem[] | null> {
   try {
-    const res = await serverFetch(`${apiUrl}/navigation`, { cache: 'no-store' });
+    const res = await serverFetch(`${apiUrl}/navigation`, {
+      next: { revalidate: 60, tags: [NAVIGATION_CACHE_TAG] },
+    } as RequestInit & { next?: { revalidate?: number; tags?: string[] } });
     if (!res.ok) return null;
     const data: NavItemFromApi[] = await res.json();
     if (!Array.isArray(data) || data.length === 0) return null;

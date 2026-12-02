@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useAuth } from '@/features/auth';
+import { NAVIGATION_CACHE_TAG } from '@/shared/api/navigation';
 import { apiFetch } from '@/shared/lib/api-fetch';
 
 import {
@@ -20,6 +21,18 @@ import type {
   NavItem,
   PageMessage,
 } from '../navigation-section-page.types';
+
+/**
+ * Сбрасывает SSR-кэш навигации (тег fetchNavigation в layout), чтобы правки меню сразу
+ * попали в HTML всех страниц. Ответа не ждём: на сохранение он не влияет.
+ */
+function revalidateNavigationCache(): void {
+  apiFetch('/api/revalidate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tags: [NAVIGATION_CACHE_TAG] }),
+  }).catch((e) => console.warn('Revalidate navigation failed:', e));
+}
 
 export function useNavigationSectionPage() {
   const { getAuthHeaders } = useAuth();
@@ -142,6 +155,7 @@ export function useNavigationSectionPage() {
         }),
       });
       if (res.ok) {
+        void revalidateNavigationCache();
         const updated = await res.json();
         setItems((prev) => prev.map((i) => (i.id === editingId ? updated : i)));
         setEditingId(null);
@@ -200,6 +214,7 @@ export function useNavigationSectionPage() {
           headers: getAuthHeaders(),
         });
         if (res.ok) {
+          void revalidateNavigationCache();
           setItems((prev) => prev.filter((i) => i.id !== deleteModal.id));
           showMessage('success', 'Пункт меню удалён');
           setDeleteModal(null);
@@ -212,6 +227,7 @@ export function useNavigationSectionPage() {
           headers: getAuthHeaders(),
         });
         if (res.ok) {
+          void revalidateNavigationCache();
           await load();
           showMessage('success', 'Пункт выпадающего меню удалён');
           setDeleteModal(null);
@@ -224,6 +240,7 @@ export function useNavigationSectionPage() {
           { method: 'DELETE', headers: getAuthHeaders() }
         );
         if (res.ok) {
+          void revalidateNavigationCache();
           await load();
           showMessage('success', 'Подпункт удалён');
           setDeleteModal(null);
@@ -257,6 +274,7 @@ export function useNavigationSectionPage() {
         body: JSON.stringify({ ids }),
       });
       if (res.ok) {
+        void revalidateNavigationCache();
         const data = await res.json();
         setItems(data);
         showMessage('success', 'Порядок обновлён');
@@ -282,6 +300,7 @@ export function useNavigationSectionPage() {
         }),
       });
       if (res.ok) {
+        void revalidateNavigationCache();
         const created = await res.json();
         setItems((prev) => [...prev, created].sort((a, b) => a.sortOrder - b.sortOrder));
         setNewItem(EMPTY_NAV_ITEM_FORM);
@@ -308,6 +327,7 @@ export function useNavigationSectionPage() {
         }),
       });
       if (res.ok) {
+        void revalidateNavigationCache();
         await load();
         setAddingDropdownForNavId(null);
         setNewDropdownItem(EMPTY_DROPDOWN_ITEM_FORM);
@@ -341,6 +361,7 @@ export function useNavigationSectionPage() {
         }
       );
       if (res.ok) {
+        void revalidateNavigationCache();
         await load();
         setEditingDropdownId(null);
         showMessage('success', 'Пункт выпадающего меню сохранён');
@@ -360,6 +381,7 @@ export function useNavigationSectionPage() {
         body: JSON.stringify({ ids }),
       });
       if (res.ok) {
+        void revalidateNavigationCache();
         await load();
         showMessage('success', 'Порядок обновлён');
       } else {
@@ -385,6 +407,7 @@ export function useNavigationSectionPage() {
         }
       );
       if (res.ok) {
+        void revalidateNavigationCache();
         await load();
         setAddingSubForDropdownId(null);
         setNewSubItem(EMPTY_SUB_ITEM_FORM);
@@ -417,6 +440,7 @@ export function useNavigationSectionPage() {
         }
       );
       if (res.ok) {
+        void revalidateNavigationCache();
         await load();
         setEditingSubId(null);
         showMessage('success', 'Подпункт сохранён');
@@ -439,6 +463,7 @@ export function useNavigationSectionPage() {
         }
       );
       if (res.ok) {
+        void revalidateNavigationCache();
         await load();
         showMessage('success', 'Порядок подпунктов обновлён');
       } else {

@@ -2,7 +2,10 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 
-import { SERVICE_CATALOG_QUERY_KEY, useServiceCatalog } from '@/shared/lib/hooks/useServiceCatalog';
+import {
+  SERVICE_CATALOG_MENU_QUERY_KEY,
+  useServiceCatalogMenu,
+} from '@/shared/lib/hooks/useServiceCatalog';
 
 export interface ServiceCategoryForNav {
   id: string;
@@ -15,7 +18,8 @@ export interface ServiceCategoryForNav {
 
 export function useDynamicServiceCategories() {
   const queryClient = useQueryClient();
-  const { data } = useServiceCatalog();
+  // отдельный лёгкий запрос: полный каталог шапка тягала на каждой странице (1,8 МБ)
+  const { data } = useServiceCatalogMenu();
 
   const serviceCategories: ServiceCategoryForNav[] = (data?.categories ?? []).map((cat) => ({
     id: cat.id,
@@ -28,6 +32,6 @@ export function useDynamicServiceCategories() {
 
   return {
     serviceCategories,
-    refetch: () => queryClient.invalidateQueries({ queryKey: SERVICE_CATALOG_QUERY_KEY }),
+    refetch: () => queryClient.invalidateQueries({ queryKey: SERVICE_CATALOG_MENU_QUERY_KEY }),
   };
 }

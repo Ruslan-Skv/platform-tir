@@ -14,6 +14,12 @@ export class ServiceCatalogPublicController {
     return this.service.getPublicCatalog();
   }
 
+  @Get('menu')
+  @ApiOperation({ summary: 'Категории для выпадающего меню «Ремонт квартир» (публичный, лёгкий)' })
+  getMenu() {
+    return this.service.getPublicMenu();
+  }
+
   @Get('categories/:slug')
   @ApiOperation({ summary: 'Категория по slug (публичная)' })
   getCategory(@Param('slug') slug: string) {

@@ -108,6 +108,25 @@ export async function getServiceCatalog(): Promise<ServiceCatalogData> {
   return res.json();
 }
 
+/** Категория для выпадающего меню «Ремонт квартир» в шапке — без видов работ и фонов карточек. */
+export interface ServiceCatalogMenuItem {
+  id: string;
+  name: string;
+  slug: string;
+  icon?: string | null;
+  image?: string | null;
+}
+
+/**
+ * Лёгкий список категорий для меню: шапка запрашивает его на каждой странице,
+ * а полный каталог весит мегабайты.
+ */
+export async function getServiceCatalogMenu(): Promise<{ categories: ServiceCatalogMenuItem[] }> {
+  const res = await apiFetch(`${API_URL}/service-catalog/menu`);
+  if (!res.ok) throw new Error('Не удалось загрузить категории каталога услуг');
+  return res.json();
+}
+
 /**
  * Загружает каталог услуг на сервере (SSR-страница «Ремонт квартир»).
  * При ошибке возвращает null, чтобы страница отработала без начальных данных.
