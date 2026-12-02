@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { CrmUser, InstallerDirection, InstallerMaster } from '@/shared/api/admin-crm';
+import { formatIsoDateRu } from '@/shared/lib/effective-periods';
+import { upcomingInstallerGrade } from '@/shared/lib/installer-grades';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { Modal } from '@/shared/ui/Modal';
 import { AdminSaveNotice } from '@/shared/ui/admin/AdminSaveNotice';
@@ -24,10 +26,26 @@ import type { InstallersPageModel } from './hooks/useInstallersPage';
 import { DIRECTION_LABELS, DIRECTION_OPTIONS } from './installers-page.constants';
 import type { InstallerFormValues } from './installers-page.types';
 import { isRepairInstallerDirection, normalizeInstallerDirections } from './installers-page.utils';
+import { InstallerGradeSection } from './sections/InstallerGradeSection';
 
 type InstallersPageViewProps = {
   model: InstallersPageModel;
 };
+
+/** Разряд мастера: действующий сегодня и запланированный с будущей даты. */
+function GradeCell({ item }: { item: InstallerMaster }) {
+  const upcoming = upcomingInstallerGrade(item.gradePeriods);
+  return (
+    <span className={styles.gradeCell}>
+      <span>{item.grade}</span>
+      {upcoming && upcoming.dateFrom ? (
+        <span className={styles.gradeUpcoming} title="Разряд меняется с этой даты">
+          с {formatIsoDateRu(upcoming.dateFrom)} — {upcoming.grade}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 function installerPhonesList(item: InstallerMaster): string[] {
   if (item.phones?.length) return item.phones.map((p) => p.trim()).filter(Boolean);
@@ -89,6 +107,7 @@ export function InstallersPageView({ model }: InstallersPageViewProps) {
     setFormValues,
     formError,
     submitting,
+    needsFirstGrade,
     openCreateModal,
     openEditModal,
     closeCreateModal,
@@ -171,7 +190,7 @@ export function InstallersPageView({ model }: InstallersPageViewProps) {
       key: 'grade',
       title: 'Разряд',
       render: (item: InstallerMaster) =>
-        isRepairInstallerDirection(item.directions ?? []) ? item.grade : '—',
+        isRepairInstallerDirection(item.directions ?? []) ? <GradeCell item={item} /> : '—',
     },
     {
       key: 'user',
@@ -366,6 +385,7 @@ export function InstallersPageView({ model }: InstallersPageViewProps) {
             formError={formError}
             users={users}
             formatUserLabel={formatUserLabel}
+            gradeInput
           />
           <div data-modal-footer-info data-modal-tone="success" role="status">
             <span data-modal-footer-info-icon aria-hidden="true" />
@@ -380,12 +400,21 @@ export function InstallersPageView({ model }: InstallersPageViewProps) {
 
       <Modal isOpen={Boolean(editItem)} onClose={closeEditModal} title="Изменить мастера" size="md">
         <form data-modal-form onSubmit={handleEdit}>
+          {/* Живая карточка: после сохранения периодов разряда список мастеров перечитывается. */}
           <InstallerForm
             values={formValues}
             onChange={setFormValues}
             formError={formError}
             users={users}
             formatUserLabel={formatUserLabel}
+            installer={
+              editItem
+                ? (installers.find((item) => item.id === editItem.id) ?? editItem)
+                : undefined
+            }
+            gradeInput={(values) => needsFirstGrade(values.directions)}
+            onGradesChanged={refresh}
+            onGradeNotice={(text) => setMessage({ type: 'success', text })}
           />
           <div data-modal-footer-info data-modal-tone="success" role="status">
             <span data-modal-footer-info-icon aria-hidden="true" />
@@ -418,6 +447,10 @@ function InstallerForm({
   formError,
   users,
   formatUserLabel,
+  gradeInput = false,
+  installer,
+  onGradesChanged,
+  onGradeNotice,
 }: {
   values: InstallerFormValues;
   onChange: (next: InstallerFormValues) => void;
@@ -428,8 +461,22 @@ function InstallerForm({
     lastName?: string | null;
     email?: string;
   }) => string;
+  /**
+   * Разряд вводится полем: при создании мастера — всегда; в карточке — функция, пока у мастера
+   * нет ни одного периода. Иначе в карточке показывается история периодов разряда.
+   */
+  gradeInput?: boolean | ((values: InstallerFormValues) => boolean);
+  /** Редактируемый мастер (живая карточка из списка). */
+  installer?: InstallerMaster;
+  /** Периоды разряда сохранены — перечитать список мастеров. */
+  onGradesChanged?: () => Promise<void>;
+  onGradeNotice?: (message: string) => void;
 }) {
   const gradeApplies = isRepairInstallerDirection(values.directions);
+  const inputGrade = typeof gradeInput === 'function' ? gradeInput(values) : gradeInput;
+  // Карточка мастера с направлением «Ремонт» и историей разряда: разряд — периоды, а не поле.
+  const showGradeHistory =
+    !inputGrade && gradeApplies && Boolean(installer && installer.gradePeriods.length > 0);
 
   const toggleDirection = (direction: InstallerDirection, checked: boolean) => {
     const next = checked
@@ -468,23 +515,31 @@ function InstallerForm({
         <p className={styles.fieldHint}>Можно выбрать несколько направлений для одного мастера.</p>
       </div>
 
-      <div data-modal-form-group>
-        <label htmlFor="installer-grade">Разряд{gradeApplies ? ' *' : ''}</label>
-        <input
-          id="installer-grade"
-          type="text"
-          value={values.grade}
-          disabled={!gradeApplies}
-          readOnly={!gradeApplies}
-          onChange={(e) => onChange({ ...values, grade: e.target.value })}
-          placeholder={gradeApplies ? 'Например: 4 разряд' : 'Только если выбрано «Ремонт»'}
-          title={
-            gradeApplies
-              ? undefined
-              : 'Разряд указывается только для мастеров с направлением «Ремонт»'
-          }
+      {showGradeHistory && installer ? (
+        <InstallerGradeSection
+          installer={installer}
+          onChanged={onGradesChanged ?? (async () => undefined)}
+          onNotice={onGradeNotice ?? (() => undefined)}
         />
-      </div>
+      ) : (
+        <div data-modal-form-group>
+          <label htmlFor="installer-grade">Разряд{gradeApplies ? ' *' : ''}</label>
+          <input
+            id="installer-grade"
+            type="text"
+            value={values.grade}
+            disabled={!gradeApplies}
+            readOnly={!gradeApplies}
+            onChange={(e) => onChange({ ...values, grade: e.target.value })}
+            placeholder={gradeApplies ? 'Например: 4 разряд' : 'Только если выбрано «Ремонт»'}
+            title={
+              gradeApplies
+                ? undefined
+                : 'Разряд указывается только для мастеров с направлением «Ремонт»'
+            }
+          />
+        </div>
+      )}
 
       <div data-modal-form-group>
         <label htmlFor="installer-fullname">ФИО *</label>

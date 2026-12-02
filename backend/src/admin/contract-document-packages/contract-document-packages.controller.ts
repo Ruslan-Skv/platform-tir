@@ -902,6 +902,12 @@ export class ContractDocumentPackagesController {
     return this.packageInstallerAdvances.list(id);
   }
 
+  /** Даты самых ранних ведомостей мастеров по договору — запасная дата разряда для старых назначений. */
+  @Get(':id/installer-advance-sheet-dates')
+  packageInstallerSheetDates(@Param('id') id: string) {
+    return this.packageInstallerAdvances.installerSheetDates(id);
+  }
+
   /** Выдача аванса — только супер-админ; остальные только просматривают журнал. */
   @Post(':id/installer-advances')
   @Roles('SUPER_ADMIN')

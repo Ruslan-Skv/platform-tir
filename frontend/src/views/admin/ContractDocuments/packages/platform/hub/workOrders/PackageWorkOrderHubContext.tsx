@@ -5,6 +5,7 @@ import { type ReactNode, createContext, useContext } from 'react';
 import type { ContractDocumentPackageKind } from '@/shared/api/admin-contract-document-packages';
 import type { InstallerMaster } from '@/shared/api/admin-crm';
 import type { InstallationSchedule } from '@/shared/api/crm/admin-installation-schedules';
+import type { ResolvedInstallerGrade } from '@/shared/lib/installer-grades';
 
 import type { PackageFormData } from '../../form/packageForm';
 import type { PackageDocumentTabId } from '../../tabs/packageDocumentTabs';
@@ -42,8 +43,13 @@ export type PackageWorkOrderHubContextValue = {
   ) => void;
   getTemplatePreviewHtml: (tab: PackageDocumentTabId) => string;
   contractInstallers: InstallerMaster[];
+  /** Прикреплённые мастера с разрядом, действующим в этом договоре (на дату прикрепления). */
   selectedInstallers: InstallerMaster[];
   selectedInstallersById: Map<string, InstallerMaster>;
+  /** Разряд каждого прикреплённого мастера: значение, источник и дата справочника. */
+  installerGradesById: Map<string, ResolvedInstallerGrade>;
+  /** Персональный разряд мастера по договору; null — по справочнику на дату прикрепления. */
+  setInstallerGradeOverride: (installerId: string, grade: string | null) => void;
   activeInstallerId: string;
   addInstallerToContract: (installerId: string) => void;
   removeInstallerFromContract: (installerId: string) => void;

@@ -48,6 +48,8 @@ export function buildFormDataForPackageCopy(raw: unknown): Record<string, unknow
     },
     addendumSlots,
     finalEstimateInstallerAssignments: {},
+    installerAttachedAt: {},
+    installerGradeOverrides: {},
     estimateObjectGroupKey: '',
     issuedInvoices: [],
   };

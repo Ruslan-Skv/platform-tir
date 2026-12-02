@@ -9,6 +9,18 @@ export type EffectivePeriod = {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Дата дня по Москве (зона учёта) — «ГГГГ-ММ-ДД». */
+export function moscowDateIso(date: Date): string {
+  // Локаль sv-SE даёт yyyy-mm-dd; при сбое форматирования — дата по UTC.
+  const iso = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(date);
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : date.toISOString().slice(0, 10);
+}
+
+/** Сегодняшний день по Москве — «ГГГГ-ММ-ДД», как getMoscowTodayIso на фронтенде. */
+export function moscowTodayIso(): string {
+  return moscowDateIso(new Date());
+}
+
 export function addDaysUtc(date: Date, days: number): Date {
   return new Date(date.getTime() + days * DAY_MS);
 }
@@ -34,6 +46,23 @@ export function periodsOverlap(a: EffectivePeriod, b: EffectivePeriod): boolean 
   const aStartsBeforeBEnd = a.dateFrom === null || b.dateTo === null || a.dateFrom <= b.dateTo;
   const bStartsBeforeAEnd = b.dateFrom === null || a.dateTo === null || b.dateFrom <= a.dateTo;
   return aStartsBeforeBEnd && bStartsBeforeAEnd;
+}
+
+/**
+ * «Непрерывная» шкала (разряды мастеров): период на дату; до первого периода — первый,
+ * после последнего — последний. Список — в хронологическом порядке (sortPeriods).
+ */
+export function continuousPeriodOn<T extends EffectivePeriod>(
+  sortedPeriods: T[],
+  date: Date,
+): T | null {
+  const first = sortedPeriods[0];
+  if (!first) return null;
+  const exact = findPeriodOn(sortedPeriods, date);
+  if (exact) return exact;
+  return first.dateFrom !== null && first.dateFrom > date
+    ? first
+    : sortedPeriods[sortedPeriods.length - 1]!;
 }
 
 /** Хронологический порядок: без даты начала — первыми, дальше по дате начала; бессрочный конец — позже. */

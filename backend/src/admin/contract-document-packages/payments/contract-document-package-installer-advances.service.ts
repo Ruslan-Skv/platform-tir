@@ -2,6 +2,10 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../database/prisma.service';
+import {
+  loadInstallerSheetDates,
+  sheetDatesByInstaller,
+} from '../../installer-settlements/installer-grade-resolver';
 import { CreateContractDocumentPackageInstallerAdvanceDto } from '../dto/payments/create-contract-document-package-installer-advance.dto';
 import { UpdateContractDocumentPackageInstallerAdvanceDto } from '../dto/payments/update-contract-document-package-installer-advance.dto';
 
@@ -81,6 +85,17 @@ export class ContractDocumentPackageInstallerAdvancesService {
       orderBy: [{ paidAt: 'asc' }, { createdAt: 'asc' }],
     });
     return rows.map((r) => this.serialize(r));
+  }
+
+  /**
+   * Даты создания самых ранних ведомостей мастеров по договору (id мастера → «ГГГГ-ММ-ДД») —
+   * запасная дата разряда для назначений без записанной даты прикрепления; модалка
+   * «Заказ-наряды договора» считает начисления тем же расчётом, что и бэкенд.
+   */
+  async installerSheetDates(packageId: string) {
+    await this.assertPackageExists(packageId);
+    const dates = await loadInstallerSheetDates(this.prisma, [packageId]);
+    return { dates: sheetDatesByInstaller(dates, packageId) };
   }
 
   async create(

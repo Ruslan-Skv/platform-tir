@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import type {
-  ContractDocumentPackageKind,
-  ContractEstimateGroup,
-  ContractEstimatePreset,
+import {
+  type ContractDocumentPackageKind,
+  type ContractEstimateGroup,
+  type ContractEstimatePreset,
+  getContractDocumentPackageInstallerSheetDates,
 } from '@/shared/api/admin-contract-document-packages';
 import type { InstallerMaster } from '@/shared/api/admin-crm';
 import {
@@ -55,6 +56,9 @@ export type UsePackageWorkOrderHubContextOptions = {
   ) => void;
 };
 
+/** Даты ведомостей, пока они не загружены (пустой словарь — стабильная ссылка для мемо). */
+const EMPTY_INSTALLER_SHEET_DATES: Record<string, string> = {};
+
 export function usePackageWorkOrderHubContext(options: UsePackageWorkOrderHubContextOptions) {
   const {
     packageId,
@@ -79,9 +83,36 @@ export function usePackageWorkOrderHubContext(options: UsePackageWorkOrderHubCon
     updateWorkOrder,
   } = options;
 
+  /**
+   * Даты самых ранних ведомостей мастеров по договору — запасная дата разряда для старых
+   * назначений, где дата прикрепления к заказ-наряду не записана (тот же расчёт, что на бэкенде).
+   */
+  const [installerSheetDates, setInstallerSheetDates] = useState<Record<string, string>>(
+    EMPTY_INSTALLER_SHEET_DATES
+  );
+
+  useEffect(() => {
+    if (!packageId.trim()) {
+      setInstallerSheetDates(EMPTY_INSTALLER_SHEET_DATES);
+      return;
+    }
+    let cancelled = false;
+    void getContractDocumentPackageInstallerSheetDates(packageId)
+      .then((dates) => {
+        if (!cancelled) setInstallerSheetDates(dates);
+      })
+      .catch(() => {
+        if (!cancelled) setInstallerSheetDates(EMPTY_INSTALLER_SHEET_DATES);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [packageId]);
+
   const installers = usePackageContractInstallers({
     packageKind,
     contractInstallers,
+    installerSheetDates,
     form,
     setForm,
     activeInstallerId,
@@ -97,6 +128,7 @@ export function usePackageWorkOrderHubContext(options: UsePackageWorkOrderHubCon
     ceilingsWorkOrderCornerPrice,
     selectedInstallers: installers.selectedInstallers,
     selectedInstallersById: installers.selectedInstallersById,
+    installerGradesById: installers.installerGradesById,
     activeFinalWorkOrderDocId,
     setActiveFinalWorkOrderDocId,
   });
@@ -158,6 +190,9 @@ export function usePackageWorkOrderHubContext(options: UsePackageWorkOrderHubCon
       contractInstallers: installers.installersForContract,
       selectedInstallers: installers.selectedInstallers,
       selectedInstallersById: installers.selectedInstallersById,
+      /** Разряд прикреплённых мастеров в этом договоре — на дату прикрепления к заказ-наряду. */
+      installerGradesById: installers.installerGradesById,
+      setInstallerGradeOverride: installers.setInstallerGradeOverride,
       activeInstallerId,
       addInstallerToContract: installers.addInstallerToContract,
       removeInstallerFromContract: installers.removeInstallerFromContract,

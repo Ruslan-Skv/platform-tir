@@ -13,6 +13,7 @@ import {
   isProductLikeKind,
   normalizeProductMarkupPercent,
 } from '../installer-settlements/installer-accrual';
+import { loadInstallerGradeResolver } from '../installer-settlements/installer-grade-resolver';
 import { CreateInstallerAdvanceSheetDto } from './dto/create-installer-advance-sheet.dto';
 import { normalizeInstallerAdvanceSheetItems } from './installer-advance-sheet-items.util';
 import { PayInstallerAdvanceSheetDto } from './dto/pay-installer-advance-sheet.dto';
@@ -171,10 +172,10 @@ export class InstallerAdvanceSheetsService {
       throw new NotFoundException('Договор не найден');
     }
 
-    const installer = await this.prisma.installerMaster.findUnique({
-      where: { id: installerId },
-      select: { id: true, grade: true },
-    });
+    const [installer, gradeResolver] = await Promise.all([
+      this.prisma.installerMaster.findUnique({ where: { id: installerId }, select: { id: true } }),
+      loadInstallerGradeResolver(this.prisma, { packageIds: [packageId] }),
+    ]);
     if (!installer) {
       throw new BadRequestException('Мастер не найден в справочнике');
     }
@@ -195,7 +196,9 @@ export class InstallerAdvanceSheetsService {
       kind: pkg.kind,
       formData: pkg.formData,
       ...(productMarkupPercent !== undefined ? { productMarkupPercent } : {}),
-      installerGradeById: new Map([[installer.id, installer.grade]]),
+      // Разряд мастера — на дату прикрепления к заказ-наряду договора (или переопределённый
+      // для договора), как в «Расчёте мастеров».
+      installerGradeById: gradeResolver.gradesForContract(pkg.formData, packageId),
     });
     const accrued = accruedByInstaller.get(installer.id) ?? null;
 

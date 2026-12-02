@@ -92,6 +92,7 @@ export function PackageWorkOrdersHubInstallerAdvancesPanel() {
       map.set(row.installer.id, {
         installerId: row.installer.id,
         name: row.installer.fullName,
+        // Разряд мастера в этом договоре (на дату прикрепления) — не текущий разряд справочника.
         grade: row.installer.grade,
         accrued: row.total,
         lineCount: row.lineCount,
@@ -104,8 +105,8 @@ export function PackageWorkOrdersHubInstallerAdvancesPanel() {
       if (!key) continue;
       const existing = map.get(key);
       if (existing) {
+        // Разряд из журнала не подставляем: у мастера с начислениями показываем разряд этого договора.
         existing.name = r.installerName ?? existing.name;
-        existing.grade = r.installerGrade ?? existing.grade;
       } else {
         map.set(key, {
           installerId: key,

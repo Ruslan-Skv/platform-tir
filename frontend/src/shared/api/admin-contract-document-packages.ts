@@ -642,6 +642,24 @@ export async function getContractDocumentPackageInstallerAdvances(
   return res.json();
 }
 
+/**
+ * Даты создания самых ранних ведомостей мастеров по договору (id мастера → «ГГГГ-ММ-ДД») —
+ * запасная дата разряда для назначений без записанной даты прикрепления к заказ-наряду.
+ */
+export async function getContractDocumentPackageInstallerSheetDates(
+  packageId: string
+): Promise<Record<string, string>> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/admin/contract-document-packages/${packageId}/installer-advance-sheet-dates`,
+    {
+      headers: getAdminAuthHeaders(),
+    }
+  );
+  if (!res.ok) throw new Error(await readAdminContractPackagesError(res));
+  const data = (await res.json()) as { dates?: Record<string, string> };
+  return data.dates ?? {};
+}
+
 export async function createContractDocumentPackageInstallerAdvance(
   packageId: string,
   body: ContractDocumentPackageInstallerAdvanceInput

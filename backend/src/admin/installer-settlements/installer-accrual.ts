@@ -52,6 +52,8 @@ type FormDataForAccrual = {
     discountAmount?: unknown;
   }> | null;
   finalEstimateInstallerAssignments?: Record<string, { installerId?: unknown }> | null;
+  /** Разряд мастеров, установленный для этого договора: id мастера → разряд («6 разряд»). */
+  installerGradeOverrides?: Record<string, unknown> | null;
 };
 
 /** Неотрицательный процент из поля формы (строки «5», «5,5» и т.п.); пусто/мусор → 0. */
@@ -154,6 +156,32 @@ export function parseInstallerGradePercent(rawGrade: string): 0 | 5 | 10 {
   if (rank >= 6) return 10;
   if (rank >= 5) return 5;
   return 0;
+}
+
+/** Разряд мастера, переопределённый для договора (formData.installerGradeOverrides); null — не задан. */
+export function readInstallerGradeOverride(formData: unknown, installerId: string): string | null {
+  const overrides = (formData as FormDataForAccrual | null)?.installerGradeOverrides;
+  if (!overrides || typeof overrides !== 'object') return null;
+  const grade = (overrides as Record<string, unknown>)[installerId];
+  return typeof grade === 'string' && grade.trim() ? grade.trim() : null;
+}
+
+/**
+ * Разряд строки заказ-наряда: назначенному мастеру — разряд из справочника на дату договора
+ * (карту собирает вызывающий), а если для договора разряд переопределён — его;
+ * мастеру не из справочника — разряд из поля заказ-наряда.
+ */
+function rowGradePercent(
+  form: FormDataForAccrual,
+  installerId: string,
+  installerGradeById: Map<string, string>,
+): 0 | 5 | 10 {
+  const override = readInstallerGradeOverride(form, installerId);
+  if (override !== null) return parseInstallerGradePercent(override);
+  const directoryGrade = installerGradeById.get(installerId);
+  return directoryGrade !== undefined
+    ? parseInstallerGradePercent(directoryGrade)
+    : normalizeWorkOrderGrade(form.workOrder?.gradeIncreasePercent);
 }
 
 /** Наценка заказ-наряда товарного направления из настроек: 0…100 целое, дефолт 33. */
@@ -327,7 +355,12 @@ export function computeInstallerAccrual(params: {
   formData: unknown;
   /** Наценка заказ-наряда товарного направления (из настроек направления). */
   productMarkupPercent?: number;
-  /** Текущие мастера справочника: id → разряд («5 разряд» и т.п.). */
+  /**
+   * Разряды мастеров справочника для этого договора: id → разряд («5 разряд» и т.п.) —
+   * на дату прикрепления мастера к заказ-наряду (собирает InstallerGradeResolver.gradesForContract).
+   * Разряд, переопределённый для договора (formData.installerGradeOverrides), приоритетнее;
+   * мастера нет в карте — разряд из поля заказ-наряда.
+   */
   installerGradeById: Map<string, string>;
 }): Map<string, AccruedInstallerTotal> {
   const form = (
@@ -352,15 +385,12 @@ export function computeInstallerAccrual(params: {
   const productMarkupFactor = 1 - normalizeProductMarkupPercent(params.productMarkupPercent) / 100;
   const taxFactor = 1 - parseWorkOrderPercent(form.workOrder?.taxPercent) / 100;
   const markupFactor = 1 - parseWorkOrderPercent(form.workOrder?.markupPercent) / 100;
-  const fallbackGrade = normalizeWorkOrderGrade(form.workOrder?.gradeIncreasePercent);
 
   const result = new Map<string, AccruedInstallerTotal>();
   for (const row of buildFinalEstimateRows(form)) {
     const installerId = assignments[row.key]?.installerId;
     if (typeof installerId !== 'string' || !installerId.trim()) continue;
-    const grade = params.installerGradeById.has(installerId)
-      ? parseInstallerGradePercent(params.installerGradeById.get(installerId) ?? '')
-      : fallbackGrade;
+    const grade = rowGradePercent(form, installerId, params.installerGradeById);
     const amountAfterDiscount = row.sourceAmounts.reduce(
       (sum, part) => sum + part.amount * discountFactorFor(part.source),
       0,

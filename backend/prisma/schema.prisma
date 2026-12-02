@@ -3518,6 +3518,8 @@ model InstallerMaster {
   /// Направления мастера: REPAIR | WINDOWS | DOORS | CEILINGS | FURNITURE | BLINDS (можно несколько).
   directions String[]
   fullName   String
+  /// Разряд, действующий сегодня (направление «Ремонт»; иначе «—»). Хранится для списков и план-графов,
+  /// сервис поддерживает его равным периоду из gradePeriods на сегодняшнюю дату.
   grade      String
   /// Основной телефон (первый из phones)
   phone      String?
@@ -3534,9 +3536,33 @@ model InstallerMaster {
   advanceSheets             InstallerAdvanceSheet[]
   repairScheduleProjects    RepairScheduleProject[]
   furnitureScheduleProjects FurnitureScheduleProject[]
+  gradePeriods              InstallerMasterGrade[]
 
   @@index([userId])
   @@map("installer_masters")
+}
+
+/// Разряд мастера (направление «Ремонт») на период: с dateFrom по dateTo включительно
+/// (null — без границы). Периоды одного мастера идут непрерывной шкалой без разрывов —
+/// непрерывность контролирует сервис. Заказ-наряды договоров считают разряд на дату
+/// договора, поэтому смена разряда не пересчитывает ранее заключённые договоры.
+model InstallerMasterGrade {
+  id String @id @default(cuid())
+
+  installerId String
+  grade       String
+  dateFrom    DateTime? @db.Date
+  dateTo      DateTime? @db.Date
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  installer InstallerMaster @relation(fields: [installerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  /// Непрерывность периодов одного мастера контролируется сервисом.
+  @@index([installerId, dateFrom])
+  @@index([dateTo])
+  @@map("installer_master_grades")
 }
 
 enum WaybillTaskStatus {

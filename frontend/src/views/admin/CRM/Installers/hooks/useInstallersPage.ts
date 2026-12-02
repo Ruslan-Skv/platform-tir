@@ -135,14 +135,25 @@ export function useInstallersPage() {
     resetForm();
   }, [resetForm]);
 
+  /** В карточке разряд вводится вручную только когда его ещё нет (первый разряд); иначе — история периодов. */
+  const needsFirstGrade = useCallback(
+    (directions: InstallerDirection[]): boolean =>
+      Boolean(editItem) &&
+      isRepairInstallerDirection(directions) &&
+      (editItem?.gradePeriods.length ?? 0) === 0,
+    [editItem]
+  );
+
   const validateForm = useCallback(() => {
     if (!formValues.fullName.trim()) return 'Укажите ФИО мастера';
     if (formValues.directions.length === 0) return 'Укажите хотя бы одно направление';
-    if (isRepairInstallerDirection(formValues.directions) && !formValues.grade.trim()) {
-      return 'Укажите разряд мастера';
-    }
+    // Разряд обязателен: при создании мастера и в карточке, пока у него нет ни одного периода.
+    const gradeRequired = editItem
+      ? needsFirstGrade(formValues.directions)
+      : isRepairInstallerDirection(formValues.directions);
+    if (gradeRequired && !formValues.grade.trim()) return 'Укажите разряд мастера';
     return null;
-  }, [formValues]);
+  }, [formValues, editItem, needsFirstGrade]);
 
   const phonesPayload = () => formValues.phones.map((phone) => phone.trim()).filter(Boolean);
 
@@ -190,10 +201,13 @@ export function useInstallersPage() {
     try {
       const phones = phonesPayload();
       const directions = normalizeInstallerDirections(formValues.directions);
+      // Разряд в карточке меняется через историю периодов; полем он задаётся только первый раз.
+      // Разряд в карточке меняется через историю периодов; полем задаются только первые
+      // его значения — пока периодов нет (например, появилось направление «Ремонт»).
       await updateInstaller(editItem.id, {
         directions,
         fullName: formValues.fullName.trim(),
-        grade: gradeForApi(directions, formValues.grade),
+        ...(needsFirstGrade(directions) ? { grade: formValues.grade.trim() } : {}),
         phones,
         phone: phones[0] ?? null,
         userId: formValues.userId.trim() || null,
@@ -244,6 +258,8 @@ export function useInstallersPage() {
     setFormValues,
     formError,
     submitting,
+    /** В карточке разряд вводится полем, только когда периодов ещё нет. */
+    needsFirstGrade,
     openCreateModal,
     openEditModal,
     closeCreateModal,

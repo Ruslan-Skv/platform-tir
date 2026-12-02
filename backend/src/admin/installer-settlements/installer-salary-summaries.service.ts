@@ -9,6 +9,7 @@ import {
   normalizeProductMarkupPercent,
   summarizeInstallerSalary,
 } from './installer-accrual';
+import { loadInstallerGradeResolver } from './installer-grade-resolver';
 
 /** Товарные направления: наценка заказ-наряда для з/п берётся из настроек направления. */
 const PRODUCT_KINDS = [
@@ -34,7 +35,7 @@ export class InstallerSalarySummariesService {
     const result = new Map<string, InstallerSalarySummary>();
     if (packages.length === 0) return result;
 
-    const [advanceRows, installers, settingsRows] = await Promise.all([
+    const [advanceRows, installers, settingsRows, gradeResolver] = await Promise.all([
       this.prisma.contractDocumentPackageInstallerAdvance.findMany({
         where: { packageId: { in: packages.map((p) => p.id) } },
         select: {
@@ -50,11 +51,12 @@ export class InstallerSalarySummariesService {
         },
         orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
       }),
-      this.prisma.installerMaster.findMany({ select: { id: true, fullName: true, grade: true } }),
+      this.prisma.installerMaster.findMany({ select: { id: true, fullName: true } }),
       this.prisma.contractDocumentRepairSettings.findMany({
         where: { kind: { in: [...PRODUCT_KINDS] } },
         select: { kind: true, windowsWorkOrderMarkupPercent: true },
       }),
+      loadInstallerGradeResolver(this.prisma, { packageIds: packages.map((p) => p.id) }),
     ]);
 
     // Суммы выплат и журналы по договорам; живое имя мастера приоритетнее снимка записи.
@@ -81,9 +83,6 @@ export class InstallerSalarySummariesService {
       journalByPackage.set(row.packageId, journal);
     }
 
-    const installerGradeById = new Map(
-      installers.map((installer) => [installer.id, installer.grade]),
-    );
     const productMarkupByKind = new Map(
       settingsRows.map((row) => [
         row.kind,
@@ -98,7 +97,9 @@ export class InstallerSalarySummariesService {
         ...(isProductLikeKind(pkg.kind)
           ? { productMarkupPercent: productMarkupByKind.get(pkg.kind) }
           : {}),
-        installerGradeById,
+        // Разряд мастера — на дату прикрепления к заказ-наряду договора (переопределение для
+        // договора применится в расчёте): смена разряда в справочнике не пересчитывает прежних назначений.
+        installerGradeById: gradeResolver.gradesForContract(pkg.formData, pkg.id),
       });
       result.set(
         pkg.id,

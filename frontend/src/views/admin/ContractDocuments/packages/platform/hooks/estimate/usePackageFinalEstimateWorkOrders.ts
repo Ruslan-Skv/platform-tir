@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from 'react';
 
 import type { InstallerMaster } from '@/shared/api/admin-crm';
+import type { ResolvedInstallerGrade } from '@/shared/lib/installer-grades';
 
 import { ceilingsCornersQtyByCeiling } from '../../../families/product-like/ceilings/ceilingsSpecification';
 import { normalizeWindowsWorkOrderMarkupPercent } from '../../../families/product-like/print/productWorkOrder';
@@ -29,6 +30,11 @@ export type UsePackageFinalEstimateWorkOrdersOptions = {
   ceilingsWorkOrderCornerPrice?: number | null;
   selectedInstallers: InstallerMaster[];
   selectedInstallersById: Map<string, InstallerMaster>;
+  /**
+   * Разряд каждого прикреплённого мастера в этом договоре (переопределение для договора либо
+   * разряд справочника на дату прикрепления); мастера нет в карте — разряд из поля заказ-наряда.
+   */
+  installerGradesById: Map<string, ResolvedInstallerGrade>;
   activeFinalWorkOrderDocId: string;
   setActiveFinalWorkOrderDocId: (id: string) => void;
 };
@@ -44,6 +50,7 @@ export function usePackageFinalEstimateWorkOrders({
   ceilingsWorkOrderCornerPrice,
   selectedInstallers,
   selectedInstallersById,
+  installerGradesById,
   activeFinalWorkOrderDocId,
   setActiveFinalWorkOrderDocId,
 }: UsePackageFinalEstimateWorkOrdersOptions) {
@@ -352,10 +359,13 @@ export function usePackageFinalEstimateWorkOrders({
         const assignedInstallerId =
           form.finalEstimateInstallerAssignments[line.key]?.installerId ?? '';
         const assignedInstaller = selectedInstallersById.get(assignedInstallerId) ?? null;
+        // Как на бэкенде (rowGradePercent): разряд — переопределение для договора либо разряд
+        // справочника на дату прикрепления мастера; у мастера без истории разряда — из поля заказ-наряда.
+        const resolvedGrade = installerGradesById.get(assignedInstallerId);
         const gradeIncreasePercent = isProductDirectionPackage
           ? 0
-          : assignedInstaller
-            ? parseInstallerGradePercent(assignedInstaller.grade)
+          : resolvedGrade
+            ? parseInstallerGradePercent(resolvedGrade.grade)
             : fallbackGradeIncreasePercent;
         const gradeFactor = isProductDirectionPackage ? 1 : 1 + gradeIncreasePercent / 100;
         // Скидка — по источнику каждой части строки (смета договора / Д/с со своей скидкой),
@@ -480,6 +490,7 @@ export function usePackageFinalEstimateWorkOrders({
     finalEstimateDiscountFactors,
     form.finalEstimateInstallerAssignments,
     selectedInstallersById,
+    installerGradesById,
   ]);
 
   const finalWorkOrderCategorySections = useMemo(() => {

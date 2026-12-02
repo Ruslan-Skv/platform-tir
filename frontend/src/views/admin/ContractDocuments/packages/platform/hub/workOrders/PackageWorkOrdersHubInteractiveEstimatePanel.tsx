@@ -14,6 +14,7 @@ import {
   PACKAGE_TAB_HEAD_ROW_ACTIONS,
   PACKAGE_TAB_TITLE,
 } from '../../ui/packageTabClassNames';
+import { PackageInstallerContractGradeControl } from './PackageInstallerContractGradeControl';
 import { PackageInteractiveInstallerPicker } from './PackageInteractiveInstallerPicker';
 import { usePackageWorkOrderHub } from './PackageWorkOrderHubContext';
 import {
@@ -32,6 +33,7 @@ export function PackageWorkOrdersHubInteractiveEstimatePanel() {
     contractInstallers,
     selectedInstallers,
     selectedInstallersById,
+    installerGradesById,
     activeInstallerId,
     addInstallerToContract,
     removeInstallerFromContract,
@@ -108,6 +110,7 @@ export function PackageWorkOrdersHubInteractiveEstimatePanel() {
             allInstallers={contractInstallers}
             emptyListHint={`Нет мастеров по направлению «${directionLabel}». Добавьте их в CRM → Мастера.`}
             selectedInstallers={selectedInstallers}
+            installerGradesById={installerGradesById}
             activeInstallerId={activeInstallerId}
             installerAssignedCounts={installerAssignedCounts}
             onAddInstaller={addInstallerToContract}
@@ -115,6 +118,8 @@ export function PackageWorkOrdersHubInteractiveEstimatePanel() {
             onActivateInstaller={setActiveInstallerId}
             formatInstallerGradeShort={formatInstallerGradeShort}
           />
+
+          <PackageInstallerContractGradeControl />
 
           {interactiveFinalEstimateSections.length === 0 ? (
             <p className={cdDocPreview.estimateA4Empty}>Нет данных для назначения мастеров.</p>

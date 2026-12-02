@@ -145,6 +145,8 @@ export function defaultPackageFormData(): PackageFormData {
     },
     selectedRepairInstallerIds: [],
     finalEstimateInstallerAssignments: {},
+    installerAttachedAt: {},
+    installerGradeOverrides: {},
     estimateObjectGroupKey: '',
     managerQuestionnaire1: defaultPackageManagerQuestionnaire1Block(),
     postWorkQuestionnaire2: defaultPackagePostWorkQuestionnaire2Block(),

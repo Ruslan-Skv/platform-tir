@@ -93,11 +93,22 @@ export type InstallerDirection =
   | 'FURNITURE'
   | 'BLINDS';
 
+/** Период разряда мастера («Ремонт»): границы «ГГГГ-ММ-ДД», null — без границы; шкала непрерывная. */
+export interface InstallerGradePeriod {
+  id: string;
+  grade: string;
+  dateFrom: string | null;
+  dateTo: string | null;
+}
+
 export interface InstallerMaster {
   id: string;
   directions: InstallerDirection[];
   fullName: string;
+  /** Разряд, действующий сегодня (для направлений без «Ремонта» — «—»). */
   grade: string;
+  /** История разряда: по ней заказ-наряды договоров берут разряд на дату прикрепления мастера. */
+  gradePeriods: InstallerGradePeriod[];
   phone: string | null;
   phones: string[];
   userId: string | null;
@@ -171,6 +182,24 @@ export async function deleteInstaller(id: string): Promise<void> {
     headers: getAdminAuthHeaders(),
   });
   if (!res.ok) throw new Error('Не удалось удалить мастера');
+}
+
+/** Полный список периодов разряда мастера (непрерывная шкала): смена разряда «с даты». */
+export async function saveInstallerGradePeriods(
+  id: string,
+  periods: Array<{ id?: string; grade: string; dateFrom: string | null; dateTo: string | null }>
+): Promise<InstallerMaster> {
+  const res = await apiFetch(`${API_URL}/admin/installers/${id}/grades`, {
+    method: 'PUT',
+    headers: getAdminAuthHeaders(),
+    body: JSON.stringify({ periods }),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { message?: string | string[] };
+    const msg = Array.isArray(err.message) ? err.message.join(', ') : err.message;
+    throw new Error(msg || 'Не удалось сохранить разряд мастера');
+  }
+  return res.json();
 }
 
 // --- Sales funnel (Воронка продаж) ---

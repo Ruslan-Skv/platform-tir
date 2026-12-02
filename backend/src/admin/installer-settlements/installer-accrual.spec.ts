@@ -164,6 +164,58 @@ describe('computeInstallerAccrual', () => {
     expect(accrued.size).toBe(0);
   });
 
+  it('разряд, переопределённый для договора, приоритетнее разряда справочника на дату договора', () => {
+    // Справочник на дату договора: master-a — 5 разряд (5%), master-b в справочнике нет.
+    const gradesOnDate = new Map<string, string>([['master-a', '5 разряд']]);
+    const formData = {
+      contract: { discountPercent: '0' },
+      workOrder: { taxPercent: '0', markupPercent: '0', gradeIncreasePercent: 0 },
+      estimate: {
+        snapshot: {
+          rooms: [{ name: 'Зал', lines: [ROOM_LINE('Полы', 'м²', 10, 1000)] }],
+        },
+      },
+      finalEstimateInstallerAssignments: { 'Зал::Полы::м²': { installerId: 'master-a' } },
+    };
+
+    // Без переопределения: разряд справочника → 1000 × 1.05
+    const byDirectory = computeInstallerAccrual({
+      kind: ContractDocumentPackageKind.REPAIR,
+      installerGradeById: gradesOnDate,
+      formData,
+    });
+    expect(byDirectory.get('master-a')?.total).toBeCloseTo(1050, 6);
+
+    // Переопределение для этого договора: 6 разряд → 1000 × 1.10
+    const overridden = computeInstallerAccrual({
+      kind: ContractDocumentPackageKind.REPAIR,
+      installerGradeById: gradesOnDate,
+      formData: {
+        ...formData,
+        installerGradeOverrides: { 'master-a': '6 разряд' },
+      },
+    });
+    expect(overridden.get('master-a')?.total).toBeCloseTo(1100, 6);
+  });
+
+  it('переопределение действует и для мастера, которого нет в карте разрядов', () => {
+    const accrued = computeInstallerAccrual({
+      kind: ContractDocumentPackageKind.REPAIR,
+      installerGradeById: new Map(),
+      formData: {
+        contract: { discountPercent: '0' },
+        workOrder: { taxPercent: '0', markupPercent: '0', gradeIncreasePercent: 10 },
+        estimate: {
+          snapshot: { rooms: [{ name: 'Зал', lines: [ROOM_LINE('Полы', 'м²', 10, 1000)] }] },
+        },
+        finalEstimateInstallerAssignments: { 'Зал::Полы::м²': { installerId: 'master-x' } },
+        // Без переопределения был бы разряд из поля заказ-наряда (10%) — здесь 0%
+        installerGradeOverrides: { 'master-x': '4 разряд' },
+      },
+    });
+    expect(accrued.get('master-x')?.total).toBe(1000);
+  });
+
   it('скидка по источникам: своя скидка Д/с замещает договоровую', () => {
     const accrued = computeInstallerAccrual({
       kind: ContractDocumentPackageKind.REPAIR,

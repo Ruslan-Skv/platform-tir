@@ -97,6 +97,10 @@ type Props<T extends { dateFrom: string | null; dateTo: string | null; id?: stri
   busy: boolean;
   /** Дополнительное содержимое над полями дат (например, сводка значений). */
   children?: ReactNode;
+  /** Пояснение над полями дат (по умолчанию — про расчёт з/п за прошедшие периоды). */
+  description?: ReactNode;
+  /** Предупреждение, когда изменение затрагивает прошедшие дни (по умолчанию — про расчёт з/п). */
+  affectsPastWarning?: (args: { dateFrom: string | null }) => ReactNode;
   onApply: (next: T[]) => Promise<void>;
 };
 
@@ -119,6 +123,8 @@ export function EffectiveDateModal<
   draftError,
   busy,
   children,
+  description,
+  affectsPastWarning,
   onApply,
 }: Props<T>) {
   return (
@@ -136,6 +142,8 @@ export function EffectiveDateModal<
         draftError,
         busy,
         children,
+        description,
+        affectsPastWarning,
         onApply,
       }}
     />
@@ -156,6 +164,8 @@ function EffectiveDateModalInner<
   draftError,
   busy,
   children,
+  description,
+  affectsPastWarning,
   onApply,
 }: Props<T>) {
   const replacing = replaceId ? periods.find((period) => period.id === replaceId) : undefined;
@@ -239,8 +249,8 @@ function EffectiveDateModalInner<
     >
       <div data-modal-form data-modal-density="compact">
         <p data-modal-form-hint>
-          Значения начнут действовать с указанной даты. Расчёт за прошедшие периоды остаётся по
-          прежним значениям.
+          {description ??
+            'Значения начнут действовать с указанной даты. Расчёт за прошедшие периоды остаётся по прежним значениям.'}
         </p>
 
         {children}
@@ -281,9 +291,11 @@ function EffectiveDateModalInner<
 
         {preview.affectsPast ? (
           <p className={styles.warning}>
-            {range.dateFrom
-              ? `Дата уже наступила: расчёт з/п за прошедшие дни с ${formatIsoDateRu(range.dateFrom)} будет пересчитан по новым значениям.`
-              : 'Изменение затрагивает прошедшие периоды: расчёт з/п за них будет пересчитан по новым значениям.'}
+            {affectsPastWarning
+              ? affectsPastWarning({ dateFrom: range.dateFrom || null })
+              : range.dateFrom
+                ? `Дата уже наступила: расчёт з/п за прошедшие дни с ${formatIsoDateRu(range.dateFrom)} будет пересчитан по новым значениям.`
+                : 'Изменение затрагивает прошедшие периоды: расчёт з/п за них будет пересчитан по новым значениям.'}
           </p>
         ) : null}
 

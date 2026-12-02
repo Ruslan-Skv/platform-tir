@@ -5,6 +5,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useMemo, useState } from 'react';
 
 import type { InstallerMaster } from '@/shared/api/admin-crm';
+import type { ResolvedInstallerGrade } from '@/shared/lib/installer-grades';
 
 import {
   PACKAGE_TAB_BTN,
@@ -20,7 +21,10 @@ export type PackageInteractiveInstallerPickerProps = {
   allInstallers: InstallerMaster[];
   /** Подсказка, если список мастеров для выбора пуст (например, по направлению). */
   emptyListHint?: string;
+  /** Прикреплённые мастера с разрядом, действующим в этом договоре (на дату прикрепления). */
   selectedInstallers: InstallerMaster[];
+  /** Разряд прикреплённых мастеров в договоре — отметка «изменён для договора». */
+  installerGradesById?: Map<string, ResolvedInstallerGrade>;
   activeInstallerId: string;
   installerAssignedCounts: Map<string, number>;
   onAddInstaller: (installerId: string) => void;
@@ -33,6 +37,7 @@ export function PackageInteractiveInstallerPicker({
   allInstallers,
   emptyListHint,
   selectedInstallers,
+  installerGradesById,
   activeInstallerId,
   installerAssignedCounts,
   onAddInstaller,
@@ -91,6 +96,9 @@ export function PackageInteractiveInstallerPicker({
           {selectedInstallers.map((installer) => {
             const isActive = activeInstallerId === installer.id;
             const assignedCount = installerAssignedCounts.get(installer.id) ?? 0;
+            // Разряд изменён для этого договора — отмечаем: в справочнике мастер другой.
+            const contractGrade = installerGradesById?.get(installer.id) ?? null;
+            const overridden = contractGrade?.source === 'override';
             return (
               <div key={installer.id} className={styles.installerChip} role="listitem">
                 <button
@@ -100,10 +108,15 @@ export function PackageInteractiveInstallerPicker({
                     isActive ? PACKAGE_TAB_BTN_PRIMARY : PACKAGE_TAB_BTN_SECONDARY
                   }`}
                   onClick={() => onActivateInstaller(installer.id)}
-                  title="Сделать активным для назначения позиций"
+                  title={
+                    overridden
+                      ? `Разряд ${formatInstallerGradeShort(contractGrade.grade)} установлен для этого договора. Клик — сделать активным`
+                      : 'Сделать активным для назначения позиций'
+                  }
                 >
                   <span className={styles.installerChipName}>
-                    {installer.fullName} ({formatInstallerGradeShort(installer.grade)})
+                    {installer.fullName} ({formatInstallerGradeShort(installer.grade)}
+                    {overridden ? ' — по договору' : ''})
                   </span>
                   <span
                     className={`${styles.assignedCount} ${

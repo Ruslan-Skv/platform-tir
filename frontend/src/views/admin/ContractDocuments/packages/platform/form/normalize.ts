@@ -275,6 +275,16 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
+/** Словарь «id мастера → непустая строка» (даты прикрепления, переопределения разряда). */
+function normalizeInstallerStringMap(raw: unknown): Record<string, string> {
+  if (!isPlainObject(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw)
+      .map(([key, value]) => [key.trim(), typeof value === 'string' ? value.trim() : ''])
+      .filter(([key, value]) => key.length > 0 && value.length > 0)
+  );
+}
+
 function mergeDeep<T extends Record<string, unknown>>(base: T, patch: Record<string, unknown>): T {
   const out = { ...base } as Record<string, unknown>;
   for (const key of Object.keys(patch)) {
@@ -563,6 +573,12 @@ export function mergePackageFormData(raw: unknown): PackageFormData {
             .map(([key, installerId]) => [key, { installerId }])
         )
       : {},
+    installerAttachedAt: normalizeInstallerStringMap(
+      (merged as unknown as Record<string, unknown>).installerAttachedAt
+    ),
+    installerGradeOverrides: normalizeInstallerStringMap(
+      (merged as unknown as Record<string, unknown>).installerGradeOverrides
+    ),
     managerQuestionnaire1: normalizeManagerQuestionnaire1AfterLoad(
       merged.managerQuestionnaire1 as PackageManagerQuestionnaire1Block & {
         trafficSource?: string;

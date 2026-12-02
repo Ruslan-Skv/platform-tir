@@ -143,6 +143,45 @@
   min-width: 0;
 }
 
+/* Разряд: текущий, запланированный и действия с историей периодов */
+.gradeCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gradeUpcoming {
+  font-size: var(--admin-font-size-xs, 0.75rem);
+  color: var(--admin-warning-text, #92400e);
+}
+
+.gradeSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--admin-space-xs, 4px) var(--admin-space-md, 8px);
+  margin-top: var(--admin-space-sm, 6px);
+}
+
+.gradeCurrent {
+  font-size: var(--admin-font-size-base);
+  font-weight: 600;
+}
+
+.gradeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-sm, 6px);
+  margin-top: var(--admin-space-sm, 6px);
+}
+
+.gradeField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-2xs, 2px);
+  font-weight: 600;
+}
+
 .fieldHint {
   margin: var(--admin-space-sm) 0 0;
   font-size: var(--admin-font-size-sm);

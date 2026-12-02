@@ -9,6 +9,7 @@ import {
   isProductLikeKind,
   normalizeProductMarkupPercent,
 } from './installer-accrual';
+import { loadInstallerGradeResolver } from './installer-grade-resolver';
 
 const KIND_TO_DIRECTION_NAME = Object.fromEntries(
   PACKAGE_DIRECTION_REGISTRY.map((d) => [d.kind, d.name]),
@@ -71,6 +72,11 @@ type CandidateRawRow = {
   id: string;
   kind: ContractDocumentPackageKind;
   contractNumber: string | null;
+  /** Дата договора из данных пакета — запасная дата разряда (прикрепление и ведомости важнее). */
+  contractDate: string | null;
+  contractConcludedAt: string | null;
+  /** Даты прикрепления мастеров к заказ-наряду (formData.installerAttachedAt) — по ним берётся разряд. */
+  installerAttachedAt: unknown;
   customerName: string | null;
   discountPercent: string | null;
   discountType: string | null;
@@ -78,6 +84,8 @@ type CandidateRawRow = {
   taxPercent: string | null;
   markupPercent: string | null;
   gradeIncreasePercent: string | null;
+  /** Разряды мастеров, переопределённые для договора (formData.installerGradeOverrides). */
+  installerGradeOverrides: unknown;
   addendumSlotCountText: string | null;
   assignments: unknown;
   estimateSnapshot: unknown;
@@ -204,6 +212,9 @@ export class InstallerSettlementsService {
       this.prisma.$queryRaw<CandidateRawRow[]>(Prisma.sql`
           SELECT p."id", p."kind",
             p."formData"->'contract'->>'number' AS "contractNumber",
+            p."formData"->'contract'->>'date' AS "contractDate",
+            p."formData"->>'contractConcludedAt' AS "contractConcludedAt",
+            p."formData"->'installerAttachedAt' AS "installerAttachedAt",
             p."formData"->'customer'->>'fullName' AS "customerName",
             p."formData"->'contract'->>'discountPercent' AS "discountPercent",
             p."formData"->'contract'->>'discountType' AS "discountType",
@@ -211,6 +222,7 @@ export class InstallerSettlementsService {
             p."formData"->'workOrder'->>'taxPercent' AS "taxPercent",
             p."formData"->'workOrder'->>'markupPercent' AS "markupPercent",
             p."formData"->'workOrder'->>'gradeIncreasePercent' AS "gradeIncreasePercent",
+            p."formData"->'installerGradeOverrides' AS "installerGradeOverrides",
             p."formData"->'addendumSlotCount' AS "addendumSlotCountText",
             p."formData"->'finalEstimateInstallerAssignments' AS "assignments",
             p."formData"->'estimate'->'snapshot' AS "estimateSnapshot",
@@ -285,44 +297,52 @@ export class InstallerSettlementsService {
         normalizeProductMarkupPercent(row.windowsWorkOrderMarkupPercent ?? undefined),
       ]),
     );
+    // Ведомости нужны только по договорам сводки — запасная дата разряда для старых назначений.
+    const gradeResolver = await loadInstallerGradeResolver(this.prisma, {
+      packageIds: candidates.map((c) => c.id),
+    });
 
     // «Начислено» по мастерам каждого договора-кандидата (порт расчёта заказ-наряда).
-    const installerGradeById = new Map(
-      [...installerById.entries()].map(([id, master]) => [id, master.grade]),
-    );
+    // Разряд мастера — на дату прикрепления к заказ-наряду договора (переопределение для
+    // договора применится в расчёте): смена разряда в справочнике не пересчитывает прежних назначений.
     const accruedByPackage = new Map<string, Map<string, AccruedInstallerTotal>>();
     for (const pkg of candidates) {
       const gradeRaw = pkg.gradeIncreasePercent != null ? Number(pkg.gradeIncreasePercent) : NaN;
+      const formData = {
+        contract: {
+          date: pkg.contractDate,
+          discountPercent: pkg.discountPercent,
+          discountType: pkg.discountType,
+          discountAmount: pkg.discountAmount,
+        },
+        contractConcludedAt: pkg.contractConcludedAt,
+        installerAttachedAt: (pkg.installerAttachedAt ?? null) as never,
+        installerGradeOverrides: (pkg.installerGradeOverrides ?? null) as never,
+        workOrder: {
+          taxPercent: pkg.taxPercent,
+          markupPercent: pkg.markupPercent,
+          gradeIncreasePercent: Number.isFinite(gradeRaw) ? gradeRaw : undefined,
+        },
+        estimate: { snapshot: (pkg.estimateSnapshot ?? null) as never },
+        addendumSlotCount: Number(pkg.addendumSlotCountText ?? 0) || 0,
+        addendumSlots: (pkg.addendumSnapshots ?? []).map((snapshot, index) => ({
+          snapshot: (snapshot ?? null) as never,
+          excludedSnapshot: ((pkg.addendumExcludedSnapshots ?? [])[index] ?? null) as never,
+          discountType: (pkg.addendumSlotDiscountTypes ?? [])[index] ?? null,
+          discountPercent: (pkg.addendumSlotDiscountPercents ?? [])[index] ?? null,
+          discountAmount: (pkg.addendumSlotDiscountAmounts ?? [])[index] ?? null,
+        })),
+        finalEstimateInstallerAssignments: (pkg.assignments ?? null) as never,
+      };
       accruedByPackage.set(
         pkg.id,
         computeInstallerAccrual({
           kind: pkg.kind,
-          formData: {
-            contract: {
-              discountPercent: pkg.discountPercent,
-              discountType: pkg.discountType,
-              discountAmount: pkg.discountAmount,
-            },
-            workOrder: {
-              taxPercent: pkg.taxPercent,
-              markupPercent: pkg.markupPercent,
-              gradeIncreasePercent: Number.isFinite(gradeRaw) ? gradeRaw : undefined,
-            },
-            estimate: { snapshot: (pkg.estimateSnapshot ?? null) as never },
-            addendumSlotCount: Number(pkg.addendumSlotCountText ?? 0) || 0,
-            addendumSlots: (pkg.addendumSnapshots ?? []).map((snapshot, index) => ({
-              snapshot: (snapshot ?? null) as never,
-              excludedSnapshot: ((pkg.addendumExcludedSnapshots ?? [])[index] ?? null) as never,
-              discountType: (pkg.addendumSlotDiscountTypes ?? [])[index] ?? null,
-              discountPercent: (pkg.addendumSlotDiscountPercents ?? [])[index] ?? null,
-              discountAmount: (pkg.addendumSlotDiscountAmounts ?? [])[index] ?? null,
-            })),
-            finalEstimateInstallerAssignments: (pkg.assignments ?? null) as never,
-          },
+          formData,
           ...(isProductLikeKind(pkg.kind)
             ? { productMarkupPercent: productMarkupByKind.get(pkg.kind) }
             : {}),
-          installerGradeById,
+          installerGradeById: gradeResolver.gradesForContract(formData, pkg.id),
         }),
       );
     }
