@@ -19,12 +19,16 @@ import {
   UpdateSalaryCategoryDto,
   UpsertSalaryRateRuleDto,
 } from '../dto/salary-category.dto';
-import { UpdateSalaryBrigadierDto } from '../dto/save-salary-global-settings.dto';
+import {
+  UpdateSalaryBrigadierDto,
+  UpdateSalaryMaterialsLeadDto,
+} from '../dto/save-salary-global-settings.dto';
 import {
   BRIGADIER_INCLUDE,
   CATEGORY_LEAD_SPECIALIST_INCLUDE,
   CATEGORY_RATE_KEYS,
   GLOBAL_PARAM_KEYS,
+  MATERIALS_LEAD_INCLUDE,
   PERSON_SELECT,
   type UserPeriodRow,
   ensureCategory,
@@ -60,39 +64,47 @@ export class SalarySettingsService {
   /** Полные настройки: общие параметры и ставки по периодам, направления с правилами. */
   async getSettings() {
     await this.ensureDefaults();
-    const [global, paramsPeriods, categories, salaryRows, planRows] = await Promise.all([
-      this.prisma.salaryGlobalSetting.findUnique({
-        where: { id: 'singleton' },
-        include: BRIGADIER_INCLUDE,
-      }),
-      this.prisma.salaryGlobalParams.findMany({
-        orderBy: [{ dateFrom: { sort: 'asc', nulls: 'first' } }],
-      }),
-      this.prisma.salaryCategory.findMany({
-        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-        include: {
-          rateRules: { include: { office: { select: { id: true, name: true } } } },
-          ratePeriods: true,
-          ...CATEGORY_LEAD_SPECIALIST_INCLUDE,
-        },
-      }),
-      this.prisma.salaryEmployeeSalary.findMany({
-        where: { monthlySalary: { gt: 0 } },
-        include: { user: { select: PERSON_SELECT } },
-        orderBy: [{ userId: 'asc' }, { dateFrom: { sort: 'asc', nulls: 'first' } }],
-      }),
-      this.prisma.salaryManagerSalesPlan.findMany({
-        where: {
-          OR: [{ threshold1: { gt: 0 } }, { threshold2: { gt: 0 } }, { threshold3: { gt: 0 } }],
-        },
-        include: { user: { select: PERSON_SELECT } },
-        orderBy: [{ userId: 'asc' }, { dateFrom: { sort: 'asc', nulls: 'first' } }],
-      }),
-    ]);
+    const [global, paramsPeriods, categories, salaryRows, transportRows, planRows] =
+      await Promise.all([
+        this.prisma.salaryGlobalSetting.findUnique({
+          where: { id: 'singleton' },
+          include: { ...BRIGADIER_INCLUDE, ...MATERIALS_LEAD_INCLUDE },
+        }),
+        this.prisma.salaryGlobalParams.findMany({
+          orderBy: [{ dateFrom: { sort: 'asc', nulls: 'first' } }],
+        }),
+        this.prisma.salaryCategory.findMany({
+          orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+          include: {
+            rateRules: { include: { office: { select: { id: true, name: true } } } },
+            ratePeriods: true,
+            ...CATEGORY_LEAD_SPECIALIST_INCLUDE,
+          },
+        }),
+        this.prisma.salaryEmployeeSalary.findMany({
+          where: { monthlySalary: { gt: 0 } },
+          include: { user: { select: PERSON_SELECT } },
+          orderBy: [{ userId: 'asc' }, { dateFrom: { sort: 'asc', nulls: 'first' } }],
+        }),
+        this.prisma.salaryEmployeeTransport.findMany({
+          where: { monthlyAmount: { gt: 0 } },
+          include: { user: { select: PERSON_SELECT } },
+          orderBy: [{ userId: 'asc' }, { dateFrom: { sort: 'asc', nulls: 'first' } }],
+        }),
+        this.prisma.salaryManagerSalesPlan.findMany({
+          where: {
+            OR: [{ threshold1: { gt: 0 } }, { threshold2: { gt: 0 } }, { threshold3: { gt: 0 } }],
+          },
+          include: { user: { select: PERSON_SELECT } },
+          orderBy: [{ userId: 'asc' }, { dateFrom: { sort: 'asc', nulls: 'first' } }],
+        }),
+      ]);
     return {
       global: {
         brigadierUserId: global?.brigadierUserId ?? null,
         brigadierName: userFullName(global?.brigadier),
+        materialsLeadSpecialistUserId: global?.materialsLeadSpecialistUserId ?? null,
+        materialsLeadSpecialistName: userFullName(global?.materialsLeadSpecialist),
         updatedAt: global?.updatedAt ?? null,
         paramsPeriods: paramsPeriods.map((p) => ({
           ...serializePeriod(
@@ -104,6 +116,9 @@ export class SalarySettingsService {
       employeeSalaries: groupUserPeriods(salaryRows, (row) => ({
         monthlySalary: toNum(row.monthlySalary),
       })),
+      employeeTransports: groupUserPeriods(transportRows, (row) => ({
+        monthlyAmount: toNum(row.monthlyAmount),
+      })),
       managerSalesPlans: groupUserPeriods(
         planRows as unknown as (UserPeriodRow & { id: string })[],
         (row) => planValues(row as unknown as Record<string, unknown>),
@@ -113,7 +128,7 @@ export class SalarySettingsService {
     };
   }
 
-  // --- Назначение бригадира (не датировано) ---
+  // --- Назначения (не датированы): бригадир и ведущий специалист по «Материалам» ---
 
   async saveBrigadier(dto: UpdateSalaryBrigadierDto) {
     await this.ensureGlobalRow();
@@ -125,6 +140,23 @@ export class SalarySettingsService {
     return {
       brigadierUserId: updated.brigadierUserId,
       brigadierName: userFullName(updated.brigadier),
+      updatedAt: updated.updatedAt,
+    };
+  }
+
+  /** Ведущий специалист по «Материалам» — получатель фонда ВС с оплат журнала ДП. */
+  async saveMaterialsLeadSpecialist(dto: UpdateSalaryMaterialsLeadDto) {
+    await this.ensureGlobalRow();
+    const updated = await this.prisma.salaryGlobalSetting.update({
+      where: { id: 'singleton' },
+      data: {
+        materialsLeadSpecialistUserId: await resolveUserId(this.prisma, dto.userId),
+      },
+      include: MATERIALS_LEAD_INCLUDE,
+    });
+    return {
+      materialsLeadSpecialistUserId: updated.materialsLeadSpecialistUserId,
+      materialsLeadSpecialistName: userFullName(updated.materialsLeadSpecialist),
       updatedAt: updated.updatedAt,
     };
   }

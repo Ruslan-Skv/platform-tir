@@ -62,6 +62,12 @@ export interface SalaryGlobalParamsValues {
   salesBonusThirdPlace: number;
   /** Минимальный уровень продаж менеджера за месяц для права на премию, ₽. */
   salesBonusMinSales: number;
+  /** «Материалы» (оплаты журнала ДП с направлением «Материалы»): % менеджера от суммы оплаты. */
+  materialsManagerPercent: number;
+  /** «Материалы»: % ведущего специалиста от суммы оплаты. */
+  materialsVsPercent: number;
+  /** «Материалы»: удерживать налог из фонда ВС (по умолчанию налог не применяется). */
+  materialsTaxEnforced: boolean;
 }
 
 export type SalaryGlobalParamsPeriod = SalaryPeriodDates & SalaryGlobalParamsValues;
@@ -98,6 +104,19 @@ export interface SalaryEmployeeSalaryEntry {
   periods: SalaryEmployeeSalaryPeriod[];
 }
 
+/** Период доплаты «транспортные» сотрудника. */
+export interface SalaryEmployeeTransportPeriod extends SalaryPeriodDates {
+  monthlyAmount: number;
+}
+export type SalaryEmployeeTransportPeriodInput = SalaryPeriodInputBase & { monthlyAmount: number };
+
+/** Доплата «транспортные» сотрудника: периоды действия (вне периодов доплаты нет). */
+export interface SalaryEmployeeTransportEntry {
+  userId: string;
+  userName: string | null;
+  periods: SalaryEmployeeTransportPeriod[];
+}
+
 /** Индивидуальный план продаж менеджера: 3 порога объёма за месяц + премии за них. */
 export interface SalarySalesPlanValues {
   threshold1: number;
@@ -121,6 +140,9 @@ export interface SalaryGlobalSettings {
   /** Пользователь-бригадир (получатель бригадирского фонда); null — не назначен. */
   brigadierUserId: string | null;
   brigadierName: string | null;
+  /** Ведущий специалист по «Материалам» (получатель фонда ВС с оплат журнала ДП); null — не назначен. */
+  materialsLeadSpecialistUserId: string | null;
+  materialsLeadSpecialistName: string | null;
   updatedAt: string | null;
   /** Общие параметры по периодам (хронологически). */
   paramsPeriods: SalaryGlobalParamsPeriod[];
@@ -186,6 +208,7 @@ export type SalaryCategoryUpdateInput = Partial<
 export interface SalarySettings {
   global: SalaryGlobalSettings;
   employeeSalaries: SalaryEmployeeSalaryEntry[];
+  employeeTransports: SalaryEmployeeTransportEntry[];
   managerSalesPlans: SalarySalesPlanEntry[];
   roles: Record<string, string>;
   categories: SalaryCategory[];
@@ -316,6 +339,61 @@ export interface SalaryCalcRow {
   totalAmount: number;
 }
 
+/** Оплата «Материалы» журнала ДП (направление записи — «Материалы»), вошедшая в расчёт з/п. */
+export interface SalaryMaterialsRow {
+  /** Id записи журнала ДП. */
+  id: string;
+  /** Дата оплаты (YYYY-MM-DD). */
+  paymentDate: string;
+  /** Сумма оплаты со знаком: изъятие/возврат — отрицательная. */
+  amount: number;
+  contractNumber: string | null;
+  customerName: string | null;
+  /** Основание записи ДП. */
+  basis: string | null;
+  managerId: string | null;
+  managerName: string | null;
+  /** Ставки на дату оплаты, %. */
+  percents: { manager: number; vs: number };
+  /** Удерживается ли налог из фонда ВС на дату оплаты. */
+  taxEnforced: boolean;
+  /** З/п менеджера (без вычета налога). */
+  managerAmount: number;
+  /** Фонд ВС: начислено и к выплате. */
+  vsAmount: number;
+  vsAmountNet: number;
+  /** Кому фактически начислена доля менеджера: менеджер записи, кроме периода подмены
+   *  (отпуск/больничный) — тогда она уходит подменяющему. */
+  creditedManagers?: Array<{
+    userId: string | null;
+    userName: string | null;
+    amount: number;
+    /** За кого начислено подменяющему (иначе null). */
+    substitutedForManagerId: string | null;
+    substitutedForManagerName: string | null;
+  }>;
+  /** Сумма ушла подменяющему за менеджера записи (бейдж «подмена»). */
+  substitutionApplied?: boolean;
+}
+
+/** Итоги «Материалов» за период расчёта. */
+export interface SalaryMaterialsSummary {
+  /** Ставки на конец периода расчёта — для справки. */
+  managerPercent: number;
+  vsPercent: number;
+  taxEnforced: boolean;
+  /** Ведущий специалист по «Материалам» (из настроек); null — не назначен. */
+  leadSpecialistUserId: string | null;
+  leadSpecialistName: string | null;
+  /** Сумма оплат «Материалы», вошедших в период (со знаком). */
+  paymentsAmount: number;
+  /** Начислено менеджерам (без налога). */
+  managerAmount: number;
+  /** Фонд ВС: начислено и к выплате. */
+  vsAmount: number;
+  vsAmountNet: number;
+}
+
 export interface SalaryCalcResult {
   period: { from: string; to: string };
   settings: {
@@ -336,6 +414,8 @@ export interface SalaryCalcResult {
     vsTotal: number;
     /** Сумма окладов, начисленных за период. */
     salariesTotal?: number;
+    /** Сумма доплат «транспортные», начисленных за период. */
+    transportAllowancesTotal?: number;
     /** Сумма премий за места по итогам продаж. */
     salesBonusesTotal?: number;
     /** Сумма премий за выполнение плана продаж. */
@@ -365,6 +445,24 @@ export interface SalaryCalcResult {
       dateFrom: string;
       dateTo: string;
       monthlySalary: number;
+      days: number;
+      amount: number;
+    }>;
+    amount: number;
+  }>;
+  /** Доплаты «транспортные» за период: индивидуальная месячная сумма сотрудника
+   * начисляется по дням, как оклад (1/N за каждый день), без удержаний. */
+  transportAllowances?: Array<{
+    userId: string;
+    userName: string | null;
+    /** Месячная сумма, действующая на последний начисленный день периода. */
+    monthlyAmount: number;
+    days: number;
+    /** Начисление по периодам доплаты (несколько, если сумма менялась внутри периода). */
+    parts?: Array<{
+      dateFrom: string;
+      dateTo: string;
+      monthlyAmount: number;
       days: number;
       amount: number;
     }>;
@@ -432,6 +530,8 @@ export interface SalaryCalcResult {
     managerName: string;
     amount: number;
     contractsCount: number;
+    /** Из начислений — оплаты «Материалов» журнала ДП (входят в сумму менеджера). */
+    materialsPaymentsCount?: number;
   }>;
   bySurveyor: Array<{
     surveyorId: string | null;
@@ -470,6 +570,10 @@ export interface SalaryCalcResult {
     };
   }>;
   rows: SalaryCalcRow[];
+  /** «Материалы» — оплаты журнала ДП с направлением «Материалы»: итоги и строки расчёта
+   * (менеджеру — % от суммы оплаты, ведущему специалисту по «Материалам» — % от суммы;
+   * налог на фонд ВС — только если включён в настройках). */
+  materials?: SalaryMaterialsSummary & { rows: SalaryMaterialsRow[] };
 }
 
 export interface SalarySettlementListItem {
@@ -526,6 +630,9 @@ const GLOBAL_PARAM_KEYS = [
   'salesBonusSecondPlace',
   'salesBonusThirdPlace',
   'salesBonusMinSales',
+  'materialsManagerPercent',
+  'materialsVsPercent',
+  'materialsTaxEnforced',
 ] as const satisfies readonly (keyof SalaryGlobalParamsValues)[];
 
 export const SALARY_GLOBAL_PARAM_KEYS = GLOBAL_PARAM_KEYS;
@@ -618,6 +725,22 @@ export function saveSalaryBrigadier(
   );
 }
 
+/** Назначение ведущего специалиста по «Материалам» (не датировано). */
+export function saveSalaryMaterialsLeadSpecialist(
+  userId: string | null
+): Promise<
+  Pick<
+    SalaryGlobalSettings,
+    'materialsLeadSpecialistUserId' | 'materialsLeadSpecialistName' | 'updatedAt'
+  >
+> {
+  return request(
+    `${API_URL}/admin/salary/settings/materials-lead-specialist`,
+    { method: 'PUT', body: JSON.stringify({ userId }) },
+    'Не удалось сохранить ведущего специалиста по «Материалам»'
+  );
+}
+
 export function createSalaryCategory(dto: SalaryCategoryCreateInput): Promise<unknown> {
   return request(
     `${API_URL}/admin/salary/settings/categories`,
@@ -693,6 +816,29 @@ export function deleteSalaryEmployeePeriods(userId: string): Promise<{ ok: boole
     `${API_URL}/admin/salary/settings/employee-salaries/${userId}`,
     { method: 'DELETE' },
     'Не удалось удалить оклад'
+  );
+}
+
+/** Доплата «транспортные» сотрудника: полный список периодов. */
+export function saveSalaryEmployeeTransportPeriods(
+  userId: string,
+  periods: SalaryEmployeeTransportPeriodInput[]
+): Promise<SalaryEmployeeTransportEntry> {
+  return request(
+    `${API_URL}/admin/salary/settings/employee-transports/${userId}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ periods: toPeriodInputs(periods, ['monthlyAmount'] as const) }),
+    },
+    'Не удалось сохранить доплату «транспортные»'
+  );
+}
+
+export function deleteSalaryEmployeeTransportPeriods(userId: string): Promise<{ ok: boolean }> {
+  return request(
+    `${API_URL}/admin/salary/settings/employee-transports/${userId}`,
+    { method: 'DELETE' },
+    'Не удалось удалить доплату «транспортные»'
   );
 }
 
@@ -875,6 +1021,8 @@ export interface MySalaryResult {
   payouts: {
     manager: number;
     managerContracts: number;
+    /** Оплаты «Материалов» журнала ДП — входят в сумму менеджера. */
+    managerMaterialsPayments?: number;
     surveyor: number;
     surveyorContracts: number;
     vs: number;
@@ -883,6 +1031,8 @@ export interface MySalaryResult {
     isBrigadier: boolean;
     /** Оклад за период (1/N оклада за каждый день). */
     salary?: number;
+    /** Доплата «транспортные» за период (1/N месячной суммы за каждый день). */
+    transport?: number;
     /** Премия за место по итогам продаж за прошедшие месяцы. */
     bonus?: number;
     /** Премия за выполнение плана продаж. */
@@ -892,8 +1042,24 @@ export interface MySalaryResult {
     total: number;
   };
   contracts: MySalaryContract[];
+  /** Оплаты «Материалов» журнала ДП, по которым сотрудник получил начисление. */
+  materialsPayments?: MySalaryMaterialsPayment[];
   /** Расшифровка удержаний из оклада: дата, основание, минуты, сумма. */
   deductions?: MySalaryDeduction[];
+}
+
+/** Оплата «Материалов» в личном расчёте: роль сотрудника и сумма по ней. */
+export interface MySalaryMaterialsPayment {
+  id: string;
+  /** Дата оплаты (YYYY-MM-DD). */
+  paymentDate: string;
+  /** Сумма оплаты (со знаком). */
+  amount: number;
+  contractNumber: string | null;
+  customerName: string | null;
+  roles: string[];
+  parts: MySalaryContractPart[];
+  payout: number;
 }
 
 /** Одно удержание из оклада (контроль режима, автозакрытия, прогулы). */

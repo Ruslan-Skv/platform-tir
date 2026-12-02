@@ -7,6 +7,7 @@ import {
 import { toNum } from '../salary.constants';
 import {
   SaveSalaryEmployeeSalaryPeriodsDto,
+  SaveSalaryEmployeeTransportPeriodsDto,
   SaveSalaryGlobalParamsDto,
   SaveSalarySalesPlanPeriodsDto,
 } from '../dto/save-salary-global-settings.dto';
@@ -31,7 +32,7 @@ import {
 
 /**
  * Запись датированных параметров расчёта з/п: общие параметры и ставки направлений
- * (непрерывная шкала), оклады и планы продаж (периоды без пересечений).
+ * (непрерывная шкала), оклады, доплаты «транспортные» и планы продаж (периоды без пересечений).
  */
 @Injectable()
 export class SalaryPeriodSettingsService {
@@ -132,6 +133,41 @@ export class SalaryPeriodSettingsService {
     return { ok: true };
   }
 
+  /** Доплата «транспортные» сотрудника: полный список периодов (без пересечений). */
+  async saveEmployeeTransportPeriods(userId: string, dto: SaveSalaryEmployeeTransportPeriodsDto) {
+    await resolveUserId(this.prisma, userId);
+    const parsed = dto.periods.map((p, i) => parsePeriod(p, `Период доплаты №${i + 1}`));
+    assertNoOverlap(parsed, 'Периоды доплаты');
+    const existing = await this.prisma.salaryEmployeeTransport.findMany({
+      where: { userId },
+      select: { id: true },
+    });
+    assertOwnIds(parsed, new Set(existing.map((e) => e.id)), 'Доплата «транспортные»');
+    await this.prisma.$transaction((tx) =>
+      syncPeriods(tx, parsed, {
+        removeMissing: (keepIds) =>
+          tx.salaryEmployeeTransport.deleteMany({
+            where: { userId, ...(keepIds.length > 0 ? { id: { notIn: keepIds } } : {}) },
+          }),
+        update: (tx, period) =>
+          tx.salaryEmployeeTransport.update({
+            where: { id: period.id! },
+            data: { monthlyAmount: period.monthlyAmount, ...this.dates(period) },
+          }),
+        create: (tx, period) =>
+          tx.salaryEmployeeTransport.create({
+            data: { userId, monthlyAmount: period.monthlyAmount, ...this.dates(period) },
+          }),
+      }),
+    );
+    return this.getUserPeriods('transport', userId);
+  }
+
+  async removeEmployeeTransports(userId: string) {
+    await this.prisma.salaryEmployeeTransport.deleteMany({ where: { userId } });
+    return { ok: true };
+  }
+
   /** План продаж менеджера: полный список периодов (без пересечений). */
   async saveSalesPlanPeriods(userId: string, dto: SaveSalarySalesPlanPeriodsDto) {
     await resolveUserId(this.prisma, userId);
@@ -185,8 +221,8 @@ export class SalaryPeriodSettingsService {
     }));
   }
 
-  /** Периоды оклада / плана одного сотрудника с его ФИО. */
-  private async getUserPeriods(kind: 'salary' | 'plan', userId: string) {
+  /** Периоды оклада / доплаты / плана одного сотрудника с его ФИО. */
+  private async getUserPeriods(kind: 'salary' | 'transport' | 'plan', userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: PERSON_SELECT,
@@ -198,6 +234,16 @@ export class SalaryPeriodSettingsService {
         userName: userFullName(user),
         periods: sortPeriods(rows).map((row) =>
           serializePeriod(row, { monthlySalary: toNum(row.monthlySalary) }),
+        ),
+      };
+    }
+    if (kind === 'transport') {
+      const rows = await this.prisma.salaryEmployeeTransport.findMany({ where: { userId } });
+      return {
+        userId,
+        userName: userFullName(user),
+        periods: sortPeriods(rows).map((row) =>
+          serializePeriod(row, { monthlyAmount: toNum(row.monthlyAmount) }),
         ),
       };
     }

@@ -113,6 +113,7 @@ export class SalaryContractsSyncService {
         rates,
         rules: [],
         salaries: [],
+        transports: [],
         plans: [],
         brigadier: null,
       }),

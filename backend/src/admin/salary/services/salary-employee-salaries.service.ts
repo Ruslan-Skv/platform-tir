@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service';
 import { WorkDayJournalService } from '../../work-days/services/work-day-journal.service';
 import { round2, toDateIso } from '../salary.constants';
+import { accrueByDays, daysInMonthOf } from './salary-daily-accrual.helper';
 import { type SalaryRateResolver } from './salary-rate-resolver';
 
 /** Расшифровка одного удержания из оклада: за что, когда и на какую сумму. */
@@ -45,10 +46,6 @@ export type SalaryEmployeePayout = {
 };
 
 type DeductionKind = SalaryDeduction['kind'];
-
-function daysInMonthOf(date: Date): number {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
-}
 
 /**
  * Оклады сотрудников за период расчёта з/п:
@@ -229,34 +226,19 @@ export class SalaryEmployeeSalariesService {
     const salaries = users.map((user): SalaryEmployeePayout => {
       const userId = user.userId;
       // Начисление по дням: оклад на каждый день периода (не позже сегодняшнего)
-      let amount = 0;
-      const parts: SalaryAccrualPart[] = [];
-      const day = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
-      const end = new Date(Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate()));
-      while (day.getTime() <= end.getTime()) {
-        if (day.getTime() > todayUtc) break;
-        const monthlySalary = resolver.salaryAt(userId, day);
-        if (monthlySalary > 0) {
-          const dayAmount = monthlySalary / daysInMonthOf(day);
-          amount += dayAmount;
-          const iso = toDateIso(day) ?? '';
-          const last = parts[parts.length - 1];
-          if (last && last.monthlySalary === monthlySalary) {
-            last.dateTo = iso;
-            last.days += 1;
-            last.amount = round2(last.amount + dayAmount);
-          } else {
-            parts.push({
-              dateFrom: iso,
-              dateTo: iso,
-              monthlySalary,
-              days: 1,
-              amount: round2(dayAmount),
-            });
-          }
-        }
-        day.setUTCDate(day.getUTCDate() + 1);
-      }
+      const accrued = accrueByDays({
+        from,
+        to,
+        todayUtc,
+        monthlyAt: (day) => resolver.salaryAt(userId, day),
+      });
+      const parts: SalaryAccrualPart[] = accrued.parts.map((part) => ({
+        dateFrom: part.dateFrom,
+        dateTo: part.dateTo,
+        monthlySalary: part.monthlyAmount,
+        days: part.days,
+        amount: part.amount,
+      }));
 
       const deductions = (deductionsByUser.get(userId) ?? [])
         .slice()
@@ -280,7 +262,7 @@ export class SalaryEmployeeSalariesService {
         truancyDeduction,
         deductions,
         parts,
-        amount: round2(Math.max(0, amount - penalty - autoClosePenalty - truancyDeduction)),
+        amount: round2(Math.max(0, accrued.amount - penalty - autoClosePenalty - truancyDeduction)),
       };
     });
     return { salaries, salariesTotal: round2(salaries.reduce((sum, s) => sum + s.amount, 0)) };

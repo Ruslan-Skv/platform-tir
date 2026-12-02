@@ -1,16 +1,24 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import {
-  ManagerSubstitutionPeriod,
-  substituteManagerIdAt,
+  type ManagerSubstitutionPeriod,
   substitutionsOverlapping,
 } from '../../../common/utils/manager-substitutions.helper';
 import { PrismaService } from '../../../database/prisma.service';
 import { SalaryBonusesService } from './salary-bonuses.service';
 import { buildSalaryCalcRows, CONTRACT_CALC_INCLUDE } from './salary-calc-rows';
+import { buildLeadSpecialistTotals } from './salary-lead-specialists';
+import { applySubstitutionCredits } from './salary-manager-credits';
+import {
+  buildSalaryMaterialsRows,
+  MATERIALS_MOVEMENT_SELECT,
+  materialsMovementsWhere,
+  summarizeMaterialsRows,
+} from './salary-materials-rows';
 import { SalaryEmployeeSalariesService } from './salary-employee-salaries.service';
 import { fromDateIso, round2, toDateIso, toNum } from '../salary.constants';
 import { loadSalaryRateResolver } from './salary-rate-resolver';
 import { loadPaidAmounts, loadPrepaidReachedDates } from './salary-prepaid.helper';
+import { calculateTransportAllowances } from './salary-transport-allowances.helper';
 
 /** Данные пользователя (id + ФИО) для ответов расчёта. */
 const PERSON_SELECT = { id: true, firstName: true, lastName: true } as const;
@@ -30,7 +38,11 @@ const PERSON_SELECT = { id: true, firstName: true, lastName: true } as const;
  *  - бригадир = з/п менеджера × %бриг / %мен (ремонтные направления, обычно 8.5%)
  *    и получает только свой фонд (общий пул упразднён);
  *  - налог из настроек удерживается из всех фондов, кроме з/п менеджеров:
- *    менеджеры получают начисления по своей ставке целиком.
+ *    менеджеры получают начисления по своей ставке целиком;
+ *  - «Материалы» — не направление договоров: з/п начисляется на оплаты журнала ДП с
+ *    направлением «Материалы» (менеджеру — % от суммы оплаты, ведущему специалисту
+ *    по «Материалам» — % от суммы; налог на фонд ВС «Материалов» — только если он
+ *    включён в настройках).
  */
 @Injectable()
 export class SalaryCalculationService {
@@ -183,75 +195,46 @@ export class SalaryCalculationService {
       paidByPackage,
     });
 
-    // --- Подмены менеджеров (отпуск/больничный): в период подмены з/п по договорам
-    // отсутствующего менеджера начисляется подменяющему. Атрибуция — по датам
-    // событий (заключение/закрытие/Д/с): часть события в периоде подмены уходит
-    // подменяющему, вне периода — остаётся менеджеру договора. ---
+    // --- «Материалы»: оплаты журнала ДП с направлением «Материалы» (договоров у них нет).
+    // З/п менеджера и фонд ВС — % от суммы оплаты по ставкам на дату оплаты. ---
+    const materialsRows = buildSalaryMaterialsRows({
+      movements: await this.prisma.moneyMovement.findMany({
+        where: materialsMovementsWhere({
+          from,
+          to,
+          employeeId: input.employeeId,
+          isMaterialsLead:
+            input.employeeId != null && resolver.materialsLeadSpecialist?.id === input.employeeId,
+          absentManagerIds: absentIdsForEmployee,
+        }),
+        select: MATERIALS_MOVEMENT_SELECT,
+      }),
+      resolver,
+      from,
+      to,
+    });
 
-    const substitutionNameById = new Map<string, string>();
-    for (const s of allSubstitutions) {
-      substitutionNameById.set(
-        s.absentManagerId,
-        [s.absentManager.lastName, s.absentManager.firstName].filter(Boolean).join(' ').trim() ||
-          s.absentManager.email,
-      );
-      substitutionNameById.set(
-        s.substituteManagerId,
-        [s.substituteManager.lastName, s.substituteManager.firstName]
-          .filter(Boolean)
-          .join(' ')
-          .trim() || s.substituteManager.email,
-      );
-    }
-    /** Кому уходит сумма события (доля з/п менеджера) на указанную дату. */
-    const creditTargetAt = (
-      managerId: string | null,
-      dateIso: string | null,
-    ): { userId: string | null; substitutedForId: string | null } => {
-      const date = dateIso ? new Date(dateIso) : null;
-      const subId = date ? substituteManagerIdAt(subPeriods, managerId, date) : null;
-      return subId
-        ? { userId: subId, substitutedForId: managerId }
-        : { userId: managerId, substitutedForId: null };
-    };
-    for (const row of rows) {
-      const credits = new Map<
-        string,
-        { userId: string | null; substitutedForId: string | null; amount: number }
-      >();
-      const addCredit = (dateIso: string | null, amount: number) => {
-        if (amount === 0) return;
-        const target = creditTargetAt(row.managerId, dateIso);
-        const key = `${target.userId ?? 'null'}|${target.substitutedForId ?? ''}`;
-        const agg = credits.get(key) ?? { ...target, amount: 0 };
-        agg.amount = round2(agg.amount + amount);
-        credits.set(key, agg);
-      };
-      addCredit(row.signDate, row.parts.sign);
-      addCredit(row.closedAt, row.parts.close);
-      for (const bill of row.extraBills) {
-        addCredit(bill.date, round2(bill.amount * (bill.percent / 100)));
-      }
-      row.creditedManagers = [...credits.values()].map((c) => ({
-        userId: c.userId,
-        userName:
-          c.substitutedForId || (c.userId !== row.managerId && c.userId != null)
-            ? (substitutionNameById.get(c.userId ?? '') ?? row.managerName)
-            : row.managerName,
-        amount: c.amount,
-        /** Договор подменного менеджера: за кого начислена сумма. */
-        substitutedForManagerId: c.substitutedForId,
-        substitutedForManagerName: c.substitutedForId
-          ? (substitutionNameById.get(c.substitutedForId) ?? null)
-          : null,
-      }));
-      row.substitutionApplied = row.creditedManagers.some((c) => c.substitutedForManagerId);
-    }
+    // --- Подмены менеджеров (отпуск/больничный): доля з/п отсутствующего менеджера
+    // начисляется подменяющему — по договорам на дату события (заключение/закрытие/Д/с),
+    // по оплатам «Материалов» на дату оплаты. ---
+    applySubstitutionCredits({
+      contractRows: rows,
+      materialsRows,
+      subPeriods,
+      substitutions: allSubstitutions,
+    });
+    /** Итоги «Материалов» за период (ставки — на конец периода, получатель фонда ВС). */
+    const materials = summarizeMaterialsRows(
+      materialsRows,
+      resolver.globalParamsAt(to),
+      resolver.materialsLeadSpecialist,
+    );
     /** Периоды подмен для переатрибуции продаж в премиях (без имён). */
     const bonusSubstitutions: ManagerSubstitutionPeriod[] = subPeriods;
 
     // --- Оклады (1/N за день, удержания за режим, автозакрытия и прогулы) и премии
-    // (места по продажам, план продаж, «QR + Н») — выделенные сервисы. ---
+    // (места по продажам, план продаж, «QR + Н») — выделенные сервисы;
+    // доплата «транспортные» — по дням, как оклад. ---
 
     const today = new Date();
     const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
@@ -276,11 +259,26 @@ export class SalaryCalculationService {
       cashQrBonusesTotal,
     } = bonuses;
 
+    // --- Доплата «транспортные»: месячная сумма сотрудника по дням, как оклад (без удержаний). ---
+    const { transportAllowances, transportAllowancesTotal } = calculateTransportAllowances({
+      resolver,
+      from,
+      to,
+      todayUtc,
+    });
+
     // --- Агрегации ---
 
     const byManager = new Map<
       string,
-      { managerId: string | null; managerName: string; amount: number; contractsCount: number }
+      {
+        managerId: string | null;
+        managerName: string;
+        amount: number;
+        contractsCount: number;
+        /** Из них — оплаты «Материалов» журнала ДП. */
+        materialsPaymentsCount: number;
+      }
     >();
     const bySurveyor = new Map<
       string,
@@ -330,6 +328,30 @@ export class SalaryCalculationService {
     const netTotal = (gross: number, netSum: number) =>
       round2(uniformTax ? gross * (periodNetFactor as number) : netSum);
 
+    /** Зачесть менеджеру долю з/п — по договору или по оплате «Материалов». */
+    const creditManager = (
+      credit: { userId: string | null; userName: string | null; amount: number },
+      source: 'contract' | 'payment',
+    ) => {
+      if (!credit.userName) return;
+      const key = credit.userId ?? `name:${credit.userName}`;
+      const agg = byManager.get(key) ?? {
+        managerId: credit.userId,
+        managerName: credit.userName,
+        amount: 0,
+        contractsCount: 0,
+        materialsPaymentsCount: 0,
+      };
+      agg.amount = round2(agg.amount + credit.amount);
+      if (source === 'contract') agg.contractsCount += 1;
+      else agg.materialsPaymentsCount += 1;
+      byManager.set(key, agg);
+    };
+    // Оплаты «Материалов»: доля менеджера записи (в подмену — подменяющего на дату оплаты).
+    for (const row of materialsRows) {
+      if (row.managerAmount !== 0) creditManager(row.creditedManagers[0]!, 'payment');
+    }
+
     for (const row of rows) {
       // Личная з/п менеджера — по договорам с известным менеджером. В период
       // подмены доли отсутствующего начисляются подменяющему (creditedManagers).
@@ -337,19 +359,7 @@ export class SalaryCalculationService {
         row.creditedManagers.length > 0
           ? row.creditedManagers
           : [{ userId: row.managerId, userName: row.managerName, amount: row.managerAmount }];
-      for (const credit of creditParts) {
-        if (!credit.userName) continue;
-        const key = credit.userId ?? `name:${credit.userName}`;
-        const agg = byManager.get(key) ?? {
-          managerId: credit.userId,
-          managerName: credit.userName,
-          amount: 0,
-          contractsCount: 0,
-        };
-        agg.amount = round2(agg.amount + credit.amount);
-        agg.contractsCount += 1;
-        byManager.set(key, agg);
-      }
+      for (const credit of creditParts) creditManager(credit, 'contract');
       // Личная з/п замерщика — только где замерщик известен (amount уже 0 без замера);
       // отрицательные суммы (возвраты по доп. соглашениям) уменьшают итог.
       if (row.surveyorName && row.surveyorAmount !== 0) {
@@ -440,35 +450,9 @@ export class SalaryCalculationService {
       };
     });
 
-    // З/п ведущих специалистов — по получателям из привязок направлений
-    // (один сотрудник может вести несколько направлений).
-    const byLeadSpecialistMap = new Map<
-      string,
-      {
-        userId: string;
-        userName: string | null;
-        categories: string[];
-        amount: number;
-        amountNet: number;
-      }
-    >();
-    for (const v of vsByCategory) {
-      if (!v.userId || v.gross <= 0) continue;
-      const agg = byLeadSpecialistMap.get(v.userId) ?? {
-        userId: v.userId,
-        userName: v.userName,
-        categories: [],
-        amount: 0,
-        amountNet: 0,
-      };
-      agg.categories.push(v.categoryName);
-      agg.amount = round2(agg.amount + v.gross);
-      agg.amountNet = round2(agg.amountNet + v.net);
-      byLeadSpecialistMap.set(v.userId, agg);
-    }
-    const byLeadSpecialist = Array.from(byLeadSpecialistMap.values())
-      .sort((a, b) => b.amount - a.amount)
-      .map((e) => ({ ...e, amountNet: netTotal(e.amount, e.amountNet) }));
+    // З/п ведущих специалистов — по получателям фондов ВС направлений и фонда ВС
+    // «Материалов» (назначение в настройках).
+    const byLeadSpecialist = buildLeadSpecialistTotals(vsByCategory, materials, netTotal);
 
     const brigadierFund = round2(rows.reduce((s, r) => s + r.brigadierAmount, 0));
     const brigadierFundNetSum = rows.reduce((s, r) => s + r.brigadierAmountNet, 0);
@@ -531,8 +515,11 @@ export class SalaryCalculationService {
         brigadierFund,
         brigadierTotal,
         brigadierTotalNet,
-        vsTotal: round2(vsByCategory.reduce((s, v) => s + v.gross, 0)),
+        // Фонды ВС направлений + фонд ВС «Материалов»
+        vsTotal: round2(vsByCategory.reduce((s, v) => s + v.gross, 0) + materials.vsAmount),
         salariesTotal,
+        /** Сумма доплат «транспортные», начисленных за период. */
+        transportAllowancesTotal,
         salesBonusesTotal,
         salesPlanBonusesTotal,
         cashQrBonusesTotal,
@@ -544,8 +531,12 @@ export class SalaryCalculationService {
         total: brigadierTotal,
         totalNet: brigadierTotalNet,
       },
+      /** «Материалы»: оплаты журнала ДП с направлением «Материалы» — итоги и строки расчёта. */
+      materials: { ...materials, rows: materialsRows },
       /** Оклады за период (начисляются целиком, без вычета налога из фондов). */
       salaries,
+      /** Доплаты «транспортные» за период (индивидуальная месячная сумма по дням, без удержаний). */
+      transportAllowances,
       /** Премии за места по итогам продаж за завершённые месяцы (журнал ДП). */
       salesBonuses,
       /** Премии за выполнение плана продаж (пороги объёма → % от з/п по договорам). */

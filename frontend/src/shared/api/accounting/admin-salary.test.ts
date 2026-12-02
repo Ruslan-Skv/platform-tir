@@ -7,7 +7,9 @@ import {
   saveSalaryBrigadier,
   saveSalaryCategoryRates,
   saveSalaryEmployeePeriods,
+  saveSalaryEmployeeTransportPeriods,
   saveSalaryGlobalParams,
+  saveSalaryMaterialsLeadSpecialist,
   saveSalarySalesPlanPeriods,
 } from './admin-salary';
 
@@ -41,16 +43,22 @@ const params: SalaryGlobalParamsPeriod = {
   salesBonusSecondPlace: 0,
   salesBonusThirdPlace: 0,
   salesBonusMinSales: 0,
+  materialsManagerPercent: 0,
+  materialsVsPercent: 0,
+  materialsTaxEnforced: false,
 };
 
 const serverSettings = {
   global: {
     brigadierUserId: null,
     brigadierName: null,
+    materialsLeadSpecialistUserId: 'u5',
+    materialsLeadSpecialistName: 'Ольга Тестова',
     updatedAt: null,
     paramsPeriods: [params],
   },
   employeeSalaries: [{ userId: 'u1', userName: 'Иван Тестов', periods: [] }],
+  employeeTransports: [{ userId: 'u2', userName: 'Пётр Тестов', periods: [] }],
   managerSalesPlans: [],
   roles: { MANAGER: 'Менеджер' },
   categories: [
@@ -109,6 +117,16 @@ describe('getSalarySettings', () => {
     expect(doors.vsPercent).toBe(2);
     // Периоды отсортированы хронологически: «с начала учёта» первым
     expect(doors.ratePeriods.map((p) => p.id)).toEqual(['r4', 'r3']);
+
+    // Доплаты «транспортные» — отдельный список по сотрудникам, как оклады
+    expect(settings.employeeTransports).toEqual([
+      { userId: 'u2', userName: 'Пётр Тестов', periods: [] },
+    ]);
+    // Ведущий специалист по «Материалам» — назначение синглтона настроек
+    expect(settings.global).toMatchObject({
+      materialsLeadSpecialistUserId: 'u5',
+      materialsLeadSpecialistName: 'Ольга Тестова',
+    });
   });
 
   it('у направления без периодов ставки — нули', async () => {
@@ -152,6 +170,9 @@ describe('периоды в запросах сохранения', () => {
         'dateFrom',
         'dateTo',
         'id',
+        'materialsManagerPercent',
+        'materialsTaxEnforced',
+        'materialsVsPercent',
         'salesBonusFirstPlace',
         'salesBonusMinSales',
         'salesBonusSecondPlace',
@@ -164,10 +185,13 @@ describe('периоды в запросах сохранения', () => {
     );
   });
 
-  it('ставки направления, оклад и план уходят на свои маршруты', async () => {
+  it('ставки направления, оклад, транспортные и план уходят на свои маршруты', async () => {
     await saveSalaryCategoryRates('c1', [{ id: 'r1', dateFrom: null, dateTo: null, ...rates }]);
     await saveSalaryEmployeePeriods('u1', [
       { id: undefined, dateFrom: '2026-12-01', dateTo: null, monthlySalary: 50000 },
+    ]);
+    await saveSalaryEmployeeTransportPeriods('u4', [
+      { id: 't1', dateFrom: '2026-12-01', dateTo: null, monthlyAmount: 7000 },
     ]);
     await saveSalarySalesPlanPeriods('u2', [
       {
@@ -183,13 +207,16 @@ describe('периоды в запросах сохранения', () => {
       },
     ]);
     await saveSalaryBrigadier('u3');
+    await saveSalaryMaterialsLeadSpecialist('u5');
 
     const urls = mockedApiFetch.mock.calls.map((call) => String(call[0]));
     expect(urls).toEqual([
       'http://localhost:3001/api/v1/admin/salary/settings/categories/c1/rates',
       'http://localhost:3001/api/v1/admin/salary/settings/employee-salaries/u1',
+      'http://localhost:3001/api/v1/admin/salary/settings/employee-transports/u4',
       'http://localhost:3001/api/v1/admin/salary/settings/sales-plans/u2',
       'http://localhost:3001/api/v1/admin/salary/settings/global',
+      'http://localhost:3001/api/v1/admin/salary/settings/materials-lead-specialist',
     ]);
     expect(JSON.parse(String(mockedApiFetch.mock.calls[0]![1]!.body))).toEqual({
       periods: [{ id: 'r1', dateFrom: null, dateTo: null, ...rates }],
@@ -197,8 +224,15 @@ describe('периоды в запросах сохранения', () => {
     expect(JSON.parse(String(mockedApiFetch.mock.calls[1]![1]!.body))).toEqual({
       periods: [{ dateFrom: '2026-12-01', dateTo: null, monthlySalary: 50000 }],
     });
-    expect(JSON.parse(String(mockedApiFetch.mock.calls[3]![1]!.body))).toEqual({
+    // Доплата: только границы и сумма, в порядке хронологии
+    expect(JSON.parse(String(mockedApiFetch.mock.calls[2]![1]!.body))).toEqual({
+      periods: [{ id: 't1', dateFrom: '2026-12-01', dateTo: null, monthlyAmount: 7000 }],
+    });
+    expect(JSON.parse(String(mockedApiFetch.mock.calls[4]![1]!.body))).toEqual({
       brigadierUserId: 'u3',
+    });
+    expect(JSON.parse(String(mockedApiFetch.mock.calls[5]![1]!.body))).toEqual({
+      userId: 'u5',
     });
   });
 

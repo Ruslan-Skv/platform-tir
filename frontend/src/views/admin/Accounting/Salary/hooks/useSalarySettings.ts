@@ -20,6 +20,7 @@ import {
   saveSalaryBrigadier,
   saveSalaryCategoryRates,
   saveSalaryGlobalParams,
+  saveSalaryMaterialsLeadSpecialist,
   updateSalaryCategory,
   upsertSalaryRateRule,
 } from '@/shared/api/accounting/admin-salary';
@@ -187,7 +188,8 @@ export function useSalarySettings(
     if (target) void saveParamsPeriods(removeContinuousPeriod(paramsPeriods, target.id));
   }, [pendingDeleteParams, paramsPeriods, saveParamsPeriods]);
 
-  // ===== Назначения (не датированы): бригадир и ведущие специалисты направлений =====
+  // ===== Назначения (не датированы): бригадир, ведущий специалист по «Материалам»
+  // и ведущие специалисты направлений =====
 
   const [brigadierSaving, setBrigadierSaving] = useState(false);
   const brigadierUserId = settings?.global.brigadierUserId ?? '';
@@ -197,6 +199,21 @@ export function useSalarySettings(
       setBrigadierSaving(true);
       await run(() => saveSalaryBrigadier(userId || null), 'Бригадир назначен');
       setBrigadierSaving(false);
+    },
+    [run]
+  );
+
+  const [materialsLeadSaving, setMaterialsLeadSaving] = useState(false);
+  const materialsLeadSpecialistUserId = settings?.global.materialsLeadSpecialistUserId ?? '';
+
+  const changeMaterialsLeadSpecialist = useCallback(
+    async (userId: string) => {
+      setMaterialsLeadSaving(true);
+      await run(
+        () => saveSalaryMaterialsLeadSpecialist(userId || null),
+        'Ведущий специалист по «Материалам» назначен'
+      );
+      setMaterialsLeadSaving(false);
     },
     [run]
   );
@@ -394,6 +411,9 @@ export function useSalarySettings(
     brigadierUserId,
     brigadierSaving,
     changeBrigadier,
+    materialsLeadSpecialistUserId,
+    materialsLeadSaving,
+    changeMaterialsLeadSpecialist,
     leadSavingId,
     changeLeadSpecialist,
     // направления

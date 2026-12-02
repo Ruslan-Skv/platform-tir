@@ -27,6 +27,11 @@ export type GlobalParamsValues = {
   salesBonusSecondPlace: number;
   salesBonusThirdPlace: number;
   salesBonusMinSales: number;
+  /** «Материалы»: % менеджера и % ведущего специалиста от суммы оплаты журнала ДП. */
+  materialsManagerPercent: number;
+  materialsVsPercent: number;
+  /** «Материалы»: удерживать налог из фонда ВС (по умолчанию налог не применяется). */
+  materialsTaxEnforced: boolean;
 };
 
 export type CategoryRatesValues = {
@@ -56,6 +61,16 @@ type SalaryRow = Prisma.SalaryEmployeeSalaryGetPayload<{
   };
 }>;
 type PlanRow = Prisma.SalaryManagerSalesPlanGetPayload<Record<string, never>>;
+type TransportRow = Prisma.SalaryEmployeeTransportGetPayload<{
+  select: {
+    id: true;
+    userId: true;
+    dateFrom: true;
+    dateTo: true;
+    monthlyAmount: true;
+    user: { select: { id: true; firstName: true; lastName: true } };
+  };
+}>;
 
 /** Поля значения: Decimal из Prisma либо число. */
 type NumericFields<K extends string> = { [P in K]: Prisma.Decimal | number | string | null };
@@ -72,7 +87,9 @@ type GlobalParamsKey =
   | 'salesBonusFirstPlace'
   | 'salesBonusSecondPlace'
   | 'salesBonusThirdPlace'
-  | 'salesBonusMinSales';
+  | 'salesBonusMinSales'
+  | 'materialsManagerPercent'
+  | 'materialsVsPercent';
 
 export function toGlobalParamsValues(
   row: NumericFields<GlobalParamsKey> & {
@@ -80,6 +97,7 @@ export function toGlobalParamsValues(
     autoCloseEnforced: boolean;
     cashQrBonusEnforced: boolean;
     truancyEnforced: boolean;
+    materialsTaxEnforced: boolean;
   },
 ): GlobalParamsValues {
   const taxPercent = toNum(row.taxPercent);
@@ -97,6 +115,9 @@ export function toGlobalParamsValues(
     salesBonusSecondPlace: toNum(row.salesBonusSecondPlace),
     salesBonusThirdPlace: toNum(row.salesBonusThirdPlace),
     salesBonusMinSales: toNum(row.salesBonusMinSales),
+    materialsManagerPercent: toNum(row.materialsManagerPercent),
+    materialsVsPercent: toNum(row.materialsVsPercent),
+    materialsTaxEnforced: row.materialsTaxEnforced,
   };
 }
 
@@ -138,24 +159,32 @@ function continuousAt<T extends EffectivePeriod>(sorted: T[], date: Date): T | n
   return first.dateFrom !== null && first.dateFrom > date ? first : sorted[sorted.length - 1]!;
 }
 
+type SettingsPerson = { id: string; firstName: string | null; lastName: string | null } | null;
+
 export class SalaryRateResolver {
   private paramsSorted: ParamsRow[];
   private ratesByCategory = new Map<string, RatesRow[]>();
   private rulesByKey = new Map<string, RuleRow[]>();
   private salariesByUser = new Map<string, SalaryRow[]>();
+  private transportsByUser = new Map<string, TransportRow[]>();
   private plansByUser = new Map<string, PlanRow[]>();
-  readonly brigadier: { id: string; firstName: string | null; lastName: string | null } | null;
+  readonly brigadier: SettingsPerson;
+  /** Ведущий специалист по «Материалам» — получатель фонда ВС с оплат журнала ДП. */
+  readonly materialsLeadSpecialist: SettingsPerson;
 
   constructor(data: {
     params: ParamsRow[];
     rates: RatesRow[];
     rules: RuleRow[];
     salaries: SalaryRow[];
+    transports: TransportRow[];
     plans: PlanRow[];
-    brigadier: SalaryRateResolver['brigadier'];
+    brigadier: SettingsPerson;
+    materialsLeadSpecialist?: SettingsPerson;
   }) {
     this.paramsSorted = sortPeriods(data.params);
     this.brigadier = data.brigadier;
+    this.materialsLeadSpecialist = data.materialsLeadSpecialist ?? null;
     for (const row of data.rates) {
       const list = this.ratesByCategory.get(row.categoryId) ?? [];
       list.push(row);
@@ -172,6 +201,11 @@ export class SalaryRateResolver {
       list.push(row);
       this.salariesByUser.set(row.userId, list);
     }
+    for (const row of data.transports) {
+      const list = this.transportsByUser.get(row.userId) ?? [];
+      list.push(row);
+      this.transportsByUser.set(row.userId, list);
+    }
     for (const row of data.plans) {
       const list = this.plansByUser.get(row.userId) ?? [];
       list.push(row);
@@ -181,6 +215,9 @@ export class SalaryRateResolver {
     this.ratesByCategory = new Map([...this.ratesByCategory].map(([k, v]) => [k, sortPeriods(v)]));
     this.rulesByKey = new Map([...this.rulesByKey].map(([k, v]) => [k, sortPeriods(v)]));
     this.salariesByUser = new Map([...this.salariesByUser].map(([k, v]) => [k, sortPeriods(v)]));
+    this.transportsByUser = new Map(
+      [...this.transportsByUser].map(([k, v]) => [k, sortPeriods(v)]),
+    );
     this.plansByUser = new Map([...this.plansByUser].map(([k, v]) => [k, sortPeriods(v)]));
   }
 
@@ -213,23 +250,19 @@ export class SalaryRateResolver {
   }
 
   /** Сотрудники с окладом (периоды загружены с именами для выплат). */
-  salaryUsers(): Array<{ userId: string; firstName: string | null; lastName: string | null }> {
-    const seen = new Map<
-      string,
-      { userId: string; firstName: string | null; lastName: string | null }
-    >();
-    for (const list of this.salariesByUser.values()) {
-      for (const row of list) {
-        if (!seen.has(row.userId)) {
-          seen.set(row.userId, {
-            userId: row.userId,
-            firstName: row.user.firstName,
-            lastName: row.user.lastName,
-          });
-        }
-      }
-    }
-    return [...seen.values()];
+  salaryUsers(): SalaryPerson[] {
+    return usersWithPeriods(this.salariesByUser.values());
+  }
+
+  /** Доплата «транспортные» сотрудника на день; 0 — доплаты на эту дату нет. */
+  transportAt(userId: string, date: Date): number {
+    const row = findPeriodOn(this.transportsByUser.get(userId) ?? [], date);
+    return row ? toNum(row.monthlyAmount) : 0;
+  }
+
+  /** Сотрудники с доплатой «транспортные» (периоды загружены с именами для выплат). */
+  transportUsers(): SalaryPerson[] {
+    return usersWithPeriods(this.transportsByUser.values());
   }
 
   /** Пороги плана продаж менеджера на дату; null — плана на эту дату нет. */
@@ -269,12 +302,36 @@ function ruleKey(categoryId: string, officeId: string | null, role: SalaryRole):
   return `${categoryId}|${officeId ?? '*'}|${role}`;
 }
 
-/** Загрузка всех периодов настроек для расчёта (оклады можно ограничить сотрудником). */
+/** Сотрудник с датированными начислениями (оклад, доплата): id + ФИО. */
+type SalaryPerson = { userId: string; firstName: string | null; lastName: string | null };
+
+/** Сотрудники, у которых есть периоды, без повторов — для списков начислений. */
+function usersWithPeriods(
+  groups: Iterable<
+    Array<{ userId: string; user: { firstName: string | null; lastName: string | null } }>
+  >,
+): SalaryPerson[] {
+  const seen = new Map<string, SalaryPerson>();
+  for (const list of groups) {
+    for (const row of list) {
+      if (!seen.has(row.userId)) {
+        seen.set(row.userId, {
+          userId: row.userId,
+          firstName: row.user.firstName,
+          lastName: row.user.lastName,
+        });
+      }
+    }
+  }
+  return [...seen.values()];
+}
+
+/** Загрузка всех периодов настроек для расчёта (оклады и доплаты можно ограничить сотрудником). */
 export async function loadSalaryRateResolver(
   prisma: PrismaService,
   options: { employeeId?: string } = {},
 ): Promise<SalaryRateResolver> {
-  const [params, rates, rules, salaries, plans, globalSetting] = await Promise.all([
+  const [params, rates, rules, salaries, transports, plans, globalSetting] = await Promise.all([
     prisma.salaryGlobalParams.findMany(),
     prisma.salaryCategoryRates.findMany(),
     prisma.salaryRateRule.findMany({ where: { isActive: true } }),
@@ -292,10 +349,27 @@ export async function loadSalaryRateResolver(
         user: { select: { id: true, firstName: true, lastName: true } },
       },
     }),
+    prisma.salaryEmployeeTransport.findMany({
+      where: {
+        monthlyAmount: { gt: 0 },
+        ...(options.employeeId ? { userId: options.employeeId } : {}),
+      },
+      select: {
+        id: true,
+        userId: true,
+        dateFrom: true,
+        dateTo: true,
+        monthlyAmount: true,
+        user: { select: { id: true, firstName: true, lastName: true } },
+      },
+    }),
     prisma.salaryManagerSalesPlan.findMany(),
     prisma.salaryGlobalSetting.findUnique({
       where: { id: 'singleton' },
-      include: { brigadier: { select: { id: true, firstName: true, lastName: true } } },
+      include: {
+        brigadier: { select: { id: true, firstName: true, lastName: true } },
+        materialsLeadSpecialist: { select: { id: true, firstName: true, lastName: true } },
+      },
     }),
   ]);
   return new SalaryRateResolver({
@@ -303,7 +377,9 @@ export async function loadSalaryRateResolver(
     rates,
     rules,
     salaries,
+    transports,
     plans,
     brigadier: globalSetting?.brigadier ?? null,
+    materialsLeadSpecialist: globalSetting?.materialsLeadSpecialist ?? null,
   });
 }

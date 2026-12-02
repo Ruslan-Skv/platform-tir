@@ -63,6 +63,7 @@ function resolver(data: {
     rates: data.rates ?? [rates(null, null)],
     rules: data.rules ?? [],
     salaries: [],
+    transports: [],
     plans: [],
     brigadier: null,
   } as unknown as ConstructorParameters<typeof SalaryRateResolver>[0]);

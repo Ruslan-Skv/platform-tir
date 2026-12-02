@@ -29,6 +29,9 @@ export const GLOBAL_PARAM_KEYS = [
   'salesBonusSecondPlace',
   'salesBonusThirdPlace',
   'salesBonusMinSales',
+  'materialsManagerPercent',
+  'materialsVsPercent',
+  'materialsTaxEnforced',
 ] as const;
 
 /** Поля ставок направления (датированы — периоды salary_category_rates). */
@@ -55,6 +58,9 @@ export const PLAN_KEYS = [
 /** Пользователь для ответов настроек: id + ФИО. */
 export const PERSON_SELECT = { id: true, firstName: true, lastName: true } as const;
 export const BRIGADIER_INCLUDE = { brigadier: { select: PERSON_SELECT } } as const;
+export const MATERIALS_LEAD_INCLUDE = {
+  materialsLeadSpecialist: { select: PERSON_SELECT },
+} as const;
 export const CATEGORY_LEAD_SPECIALIST_INCLUDE = {
   leadSpecialist: { select: PERSON_SELECT },
 } as const;

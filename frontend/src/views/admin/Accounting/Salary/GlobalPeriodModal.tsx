@@ -51,6 +51,9 @@ const EMPTY_VALUES: SalaryGlobalParamsPeriod = {
   salesBonusSecondPlace: 0,
   salesBonusThirdPlace: 0,
   salesBonusMinSales: 0,
+  materialsManagerPercent: 0,
+  materialsVsPercent: 0,
+  materialsTaxEnforced: false,
 };
 
 /** Правка существующего периода общих параметров: границы и значения. */

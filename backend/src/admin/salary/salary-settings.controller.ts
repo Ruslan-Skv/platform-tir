@@ -7,9 +7,11 @@ import { SalarySettingsService } from './services/salary-settings.service';
 import { SalaryPeriodSettingsService } from './services/salary-period-settings.service';
 import {
   SaveSalaryEmployeeSalaryPeriodsDto,
+  SaveSalaryEmployeeTransportPeriodsDto,
   SaveSalaryGlobalParamsDto,
   SaveSalarySalesPlanPeriodsDto,
   UpdateSalaryBrigadierDto,
+  UpdateSalaryMaterialsLeadDto,
 } from './dto/save-salary-global-settings.dto';
 import {
   CreateSalaryCategoryDto,
@@ -59,7 +61,14 @@ export class SalarySettingsController {
     return this.settings.saveBrigadier(dto);
   }
 
-  // --- Оклады и планы продаж: периоды по сотруднику ---
+  /** Ведущий специалист по «Материалам» — получатель фонда ВС с оплат журнала ДП. */
+  @Put('materials-lead-specialist')
+  @Roles('SUPER_ADMIN')
+  saveMaterialsLeadSpecialist(@Body() dto: UpdateSalaryMaterialsLeadDto) {
+    return this.settings.saveMaterialsLeadSpecialist(dto);
+  }
+
+  // --- Оклады, доплаты «транспортные» и планы продаж: периоды по сотруднику ---
 
   @Put('employee-salaries/:userId')
   @Roles('SUPER_ADMIN')
@@ -74,6 +83,21 @@ export class SalarySettingsController {
   @Roles('SUPER_ADMIN')
   removeEmployeeSalaries(@Param('userId') userId: string) {
     return this.periods.removeEmployeeSalaries(userId);
+  }
+
+  @Put('employee-transports/:userId')
+  @Roles('SUPER_ADMIN')
+  saveEmployeeTransports(
+    @Param('userId') userId: string,
+    @Body() dto: SaveSalaryEmployeeTransportPeriodsDto,
+  ) {
+    return this.periods.saveEmployeeTransportPeriods(userId, dto);
+  }
+
+  @Delete('employee-transports/:userId')
+  @Roles('SUPER_ADMIN')
+  removeEmployeeTransports(@Param('userId') userId: string) {
+    return this.periods.removeEmployeeTransports(userId);
   }
 
   @Put('sales-plans/:userId')

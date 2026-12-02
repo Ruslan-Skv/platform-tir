@@ -30,6 +30,12 @@ export type GlobalParamsFormState = {
   salesBonusThirdPlace: string;
   /** Минимальный уровень продаж менеджера для права на премию, ₽. */
   salesBonusMinSales: string;
+  /** «Материалы» (оплаты журнала ДП): % менеджера от суммы оплаты. */
+  materialsManagerPercent: string;
+  /** «Материалы»: % ведущего специалиста от суммы оплаты. */
+  materialsVsPercent: string;
+  /** «Материалы»: удерживать налог из фонда ВС (по умолчанию налог не применяется). */
+  materialsTaxEnforced: boolean;
 };
 
 type Patch = (patch: Partial<GlobalParamsFormState>) => void;
@@ -59,6 +65,9 @@ export function globalParamsFormFromValues(
     salesBonusSecondPlace: String(values.salesBonusSecondPlace),
     salesBonusThirdPlace: String(values.salesBonusThirdPlace),
     salesBonusMinSales: String(values.salesBonusMinSales),
+    materialsManagerPercent: String(values.materialsManagerPercent),
+    materialsVsPercent: String(values.materialsVsPercent),
+    materialsTaxEnforced: values.materialsTaxEnforced,
   };
 }
 
@@ -75,6 +84,8 @@ export function globalParamsValuesFromForm(
     salesBonusSecondPlace: parseDecimal(form.salesBonusSecondPlace),
     salesBonusThirdPlace: parseDecimal(form.salesBonusThirdPlace),
     salesBonusMinSales: parseDecimal(form.salesBonusMinSales),
+    materialsManagerPercent: parseDecimal(form.materialsManagerPercent),
+    materialsVsPercent: parseDecimal(form.materialsVsPercent),
   };
   if (Object.values(numbers).some((value) => value === null || value < 0)) return null;
   return {
@@ -90,6 +101,9 @@ export function globalParamsValuesFromForm(
     salesBonusSecondPlace: numbers.salesBonusSecondPlace!,
     salesBonusThirdPlace: numbers.salesBonusThirdPlace!,
     salesBonusMinSales: numbers.salesBonusMinSales!,
+    materialsManagerPercent: numbers.materialsManagerPercent!,
+    materialsVsPercent: numbers.materialsVsPercent!,
+    materialsTaxEnforced: form.materialsTaxEnforced,
   };
 }
 
@@ -108,6 +122,9 @@ export function pickGlobalParamFields(form: GlobalParamsFormState): GlobalParams
     salesBonusSecondPlace,
     salesBonusThirdPlace,
     salesBonusMinSales,
+    materialsManagerPercent,
+    materialsVsPercent,
+    materialsTaxEnforced,
   } = form;
   return {
     taxPercent,
@@ -122,6 +139,9 @@ export function pickGlobalParamFields(form: GlobalParamsFormState): GlobalParams
     salesBonusSecondPlace,
     salesBonusThirdPlace,
     salesBonusMinSales,
+    materialsManagerPercent,
+    materialsVsPercent,
+    materialsTaxEnforced,
   };
 }
 
@@ -145,6 +165,13 @@ export function describeGlobalParamsDiff(
     ['salesBonusSecondPlace', '2 место', (v) => `${v} ₽`],
     ['salesBonusThirdPlace', '3 место', (v) => `${v} ₽`],
     ['salesBonusMinSales', 'мин. продажи для премии', (v) => `${v} ₽`],
+    ['materialsManagerPercent', '% менеджера «Материалы»', (v) => `${v}%`],
+    ['materialsVsPercent', '% ВС «Материалы»', (v) => `${v}%`],
+    [
+      'materialsTaxEnforced',
+      'налог на «Материалы»',
+      (v) => (v ? 'удерживается' : 'не удерживается'),
+    ],
   ];
   const changes: string[] = [];
   for (const [key, label, format] of labels) {
@@ -344,6 +371,44 @@ export function SalesBonusFields({ form, onChange, disabled, idPrefix = 'gp' }: 
   );
 }
 
+/** «Материалы»: з/п менеджеру и ведущему специалисту с оплат журнала ДП. */
+export function MaterialsFields({ form, onChange, disabled, idPrefix = 'gp' }: FieldsProps) {
+  return (
+    <>
+      <div className={styles.settingsGridNumbers}>
+        {numberField(
+          `${idPrefix}_materials_manager`,
+          '% менеджера от суммы оплаты',
+          form.materialsManagerPercent,
+          onChange,
+          'materialsManagerPercent',
+          disabled
+        )}
+        {numberField(
+          `${idPrefix}_materials_vs`,
+          '% ВС от суммы оплаты',
+          form.materialsVsPercent,
+          onChange,
+          'materialsVsPercent',
+          disabled
+        )}
+      </div>
+      <label className={styles.settingsCheckbox}>
+        <input
+          type="checkbox"
+          checked={form.materialsTaxEnforced}
+          onChange={(e) => onChange({ materialsTaxEnforced: e.target.checked })}
+          disabled={disabled}
+        />
+        <span>
+          Удерживать налог из фонда ВС «Материалов» (по умолчанию налог к «Материалам» не
+          применяется)
+        </span>
+      </label>
+    </>
+  );
+}
+
 /** Все поля общих параметров подряд — для модалки правки периода. */
 export function GlobalParamsFields(props: FieldsProps) {
   return (
@@ -351,6 +416,7 @@ export function GlobalParamsFields(props: FieldsProps) {
       <TaxField {...props} />
       <DisciplineFields {...props} />
       <SalesBonusFields {...props} />
+      <MaterialsFields {...props} />
     </>
   );
 }

@@ -19,6 +19,14 @@ export class UpdateSalaryBrigadierDto {
   brigadierUserId?: string | null;
 }
 
+/** Назначение ведущего специалиста по «Материалам» (не датировано). */
+export class UpdateSalaryMaterialsLeadDto {
+  /** Получатель фонда ВС с оплат журнала ДП «Материалы»; '' / null — не назначен. */
+  @IsOptional()
+  @IsString()
+  userId?: string | null;
+}
+
 /** Общие параметры на период: налог, дисциплина, премии за места, «QR + Н». */
 export class SalaryGlobalParamsPeriodDto extends SalaryPeriodDatesDto {
   /** Налог, удерживаемый из фондов, % */
@@ -72,6 +80,22 @@ export class SalaryGlobalParamsPeriodDto extends SalaryPeriodDatesDto {
   @IsNumber()
   @Min(0)
   salesBonusMinSales: number;
+
+  /** «Материалы»: % менеджера от суммы оплаты журнала ДП с направлением «Материалы». */
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  materialsManagerPercent: number;
+
+  /** «Материалы»: % ведущего специалиста от суммы оплаты. */
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  materialsVsPercent: number;
+
+  /** «Материалы»: удерживать налог из фонда ВС (по умолчанию налог не применяется). */
+  @IsBoolean()
+  materialsTaxEnforced: boolean;
 }
 
 /** Полный список периодов общих параметров (непрерывная шкала). */
@@ -95,6 +119,21 @@ export class SaveSalaryEmployeeSalaryPeriodsDto {
   @ValidateNested({ each: true })
   @Type(() => SalaryEmployeeSalaryPeriodDto)
   periods: SalaryEmployeeSalaryPeriodDto[];
+}
+
+export class SalaryEmployeeTransportPeriodDto extends SalaryPeriodDatesDto {
+  /** Месячная сумма доплаты «транспортные», ₽. */
+  @IsNumber()
+  @Min(0)
+  monthlyAmount: number;
+}
+
+/** Полный список периодов доплаты «транспортные» сотрудника. */
+export class SaveSalaryEmployeeTransportPeriodsDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SalaryEmployeeTransportPeriodDto)
+  periods: SalaryEmployeeTransportPeriodDto[];
 }
 
 export class SalaryManagerSalesPlanPeriodDto extends SalaryPeriodDatesDto {

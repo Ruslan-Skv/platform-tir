@@ -6,13 +6,18 @@ import {
   type SalaryEmployeeSalaryEntry,
   type SalaryEmployeeSalaryPeriod,
   type SalaryEmployeeSalaryPeriodInput,
+  type SalaryEmployeeTransportEntry,
+  type SalaryEmployeeTransportPeriod,
+  type SalaryEmployeeTransportPeriodInput,
   type SalarySalesPlanEntry,
   type SalarySalesPlanPeriod,
   type SalarySalesPlanPeriodInput,
   type SalarySalesPlanValues,
   deleteSalaryEmployeePeriods,
+  deleteSalaryEmployeeTransportPeriods,
   deleteSalarySalesPlanPeriods,
   saveSalaryEmployeePeriods,
+  saveSalaryEmployeeTransportPeriods,
   saveSalarySalesPlanPeriods,
 } from '@/shared/api/accounting/admin-salary';
 import type { CrmUser } from '@/shared/api/admin-crm';
@@ -24,11 +29,14 @@ import { EffectiveDateModal } from './periods/EffectiveDateModal';
 import { EffectivePeriodsList } from './periods/EffectivePeriodsList';
 import { formatMoneyShort, parseDecimal } from './salary-page.constants';
 
-type Kind = 'salary' | 'plan';
+type Kind = 'salary' | 'transport' | 'plan';
 
-type Entry = SalaryEmployeeSalaryEntry | SalarySalesPlanEntry;
-type Period = SalaryEmployeeSalaryPeriod | SalarySalesPlanPeriod;
-type PeriodInput = SalaryEmployeeSalaryPeriodInput | SalarySalesPlanPeriodInput;
+type Entry = SalaryEmployeeSalaryEntry | SalaryEmployeeTransportEntry | SalarySalesPlanEntry;
+type Period = SalaryEmployeeSalaryPeriod | SalaryEmployeeTransportPeriod | SalarySalesPlanPeriod;
+type PeriodInput =
+  | SalaryEmployeeSalaryPeriodInput
+  | SalaryEmployeeTransportPeriodInput
+  | SalarySalesPlanPeriodInput;
 
 type Props = {
   kind: Kind;
@@ -59,6 +67,14 @@ const COPY = {
     saved: 'Оклад сохранён',
     removed: 'Оклад убран',
   },
+  transport: {
+    one: 'транспортные',
+    addEmployee: '+ Транспортные сотрудника',
+    addPeriod: '+ Добавить период транспортных',
+    empty: 'Доплат «транспортные» пока нет.',
+    saved: 'Доплата «транспортные» сохранена',
+    removed: 'Доплата «транспортные» убрана',
+  },
   plan: {
     one: 'план продаж',
     addEmployee: '+ План менеджера',
@@ -69,13 +85,30 @@ const COPY = {
   },
 } as const;
 
+/** Виды с одной месячной суммой (оклад, доплата «транспортные»): поле суммы в периоде, подпись и текст ошибки. */
+const AMOUNT = {
+  salary: {
+    field: 'monthlySalary',
+    label: 'Месячный оклад, ₽ *',
+    placeholder: '50 000',
+    invalid: 'Укажите оклад неотрицательным числом',
+  },
+  transport: {
+    field: 'monthlyAmount',
+    label: 'Транспортные, ₽/мес *',
+    placeholder: '5 000',
+    invalid: 'Укажите сумму доплаты неотрицательным числом',
+  },
+} as const;
+
 function userName(user: CrmUser): string {
   return [user.lastName, user.firstName].filter(Boolean).join(' ') || user.email;
 }
 
-/** Значение периода для списка: оклад или пороги плана с премиями. */
+/** Значение периода для списка: оклад, транспортные или пороги плана с премиями. */
 function periodValue(period: Period): string {
   if ('monthlySalary' in period) return `${formatMoneyShort(period.monthlySalary)} / мес`;
+  if ('monthlyAmount' in period) return `${formatMoneyShort(period.monthlyAmount)} / мес`;
   return (
     PLAN_FIELDS.filter((field) => field.key.startsWith('threshold'))
       .map((field, index) => {
@@ -91,12 +124,13 @@ function periodValue(period: Period): string {
 /** Ключ значения периода — для сравнения «затрагивает прошедшие дни». */
 function periodValueKey(period: PeriodInput): string {
   if ('monthlySalary' in period) return `salary:${period.monthlySalary}`;
+  if ('monthlyAmount' in period) return `transport:${period.monthlyAmount}`;
   return PLAN_FIELDS.map((field) => `${field.key}:${period[field.key]}`).join('|');
 }
 
 /**
- * Оклады / планы продаж по сотрудникам: текущее значение, история периодов,
- * добавление «с даты» и правка периода. Сохраняется сразу.
+ * Оклады, доплаты «транспортные» и планы продаж по сотрудникам: текущее значение, история
+ * периодов, добавление «с даты» и правка периода. Сохраняется сразу.
  */
 export function EmployeePeriodsSection({
   kind,
@@ -119,27 +153,23 @@ export function EmployeePeriodsSection({
     null
   );
 
+  /** Поля месячной суммы (оклад, доплата); null — у плана продаж пороги и премии. */
+  const amount = kind === 'plan' ? null : AMOUNT[kind];
+
   useEffect(() => {
     if (!modal) return;
     setDraftUserId(modal.entry?.userId ?? '');
     const editing = modal.replaceId
       ? modal.entry?.periods.find((period) => period.id === modal.replaceId)
       : undefined;
+    const valueOf = (key: string) =>
+      String((editing as Record<string, unknown> | undefined)?.[key] ?? '');
     setDraft(
-      kind === 'salary'
-        ? {
-            monthlySalary: String(
-              (editing as SalaryEmployeeSalaryPeriod | undefined)?.monthlySalary ?? ''
-            ),
-          }
-        : Object.fromEntries(
-            PLAN_FIELDS.map((field) => [
-              field.key,
-              String((editing as SalarySalesPlanPeriod | undefined)?.[field.key] ?? ''),
-            ])
-          )
+      amount
+        ? { [amount.field]: valueOf(amount.field) }
+        : Object.fromEntries(PLAN_FIELDS.map((field) => [field.key, valueOf(field.key)]))
     );
-  }, [modal, kind]);
+  }, [modal, kind, amount]);
 
   const run = async (action: () => Promise<unknown>, successMessage: string) => {
     setSaving(true);
@@ -158,11 +188,11 @@ export function EmployeePeriodsSection({
 
   /** Значения из полей; текст ошибки, если какое-то поле не число. */
   const draftValues = (): { values: Record<string, number>; error: string | null } => {
-    if (kind === 'salary') {
-      const monthlySalary = parseDecimal(draft.monthlySalary ?? '');
-      return monthlySalary === null || monthlySalary < 0
-        ? { values: {}, error: 'Укажите оклад неотрицательным числом' }
-        : { values: { monthlySalary }, error: null };
+    if (amount) {
+      const value = parseDecimal(draft[amount.field] ?? '');
+      return value === null || value < 0
+        ? { values: {}, error: amount.invalid }
+        : { values: { [amount.field]: value }, error: null };
     }
     const values: Record<string, number> = {};
     for (const field of PLAN_FIELDS) {
@@ -181,22 +211,32 @@ export function EmployeePeriodsSection({
   const modalEntry = modal?.entry ?? null;
   const modalUserId = modalEntry?.userId ?? draftUserId;
   const modalPeriods = (modalEntry?.periods ?? []) as Period[];
-  const { values: draftNumbers, error: draftError } = useMemo(draftValues, [draft, kind]);
+  const { values: draftNumbers, error: draftError } = useMemo(draftValues, [draft, amount]);
 
-  const savePeriods = (userId: string, next: PeriodInput[]) =>
-    kind === 'salary'
-      ? saveSalaryEmployeePeriods(userId, next as SalaryEmployeeSalaryPeriodInput[])
-      : saveSalarySalesPlanPeriods(userId, next as SalarySalesPlanPeriodInput[]);
+  /** Сохранить полный список периодов сотрудника — маршрут зависит от вида настройки. */
+  const savePeriods = (userId: string, next: PeriodInput[]) => {
+    if (kind === 'salary') {
+      return saveSalaryEmployeePeriods(userId, next as SalaryEmployeeSalaryPeriodInput[]);
+    }
+    if (kind === 'transport') {
+      return saveSalaryEmployeeTransportPeriods(
+        userId,
+        next as SalaryEmployeeTransportPeriodInput[]
+      );
+    }
+    return saveSalarySalesPlanPeriods(userId, next as SalarySalesPlanPeriodInput[]);
+  };
+
+  /** Удалить все периоды сотрудника (оклад, доплата или план больше не действуют). */
+  const removeAllPeriods = (userId: string) => {
+    if (kind === 'salary') return deleteSalaryEmployeePeriods(userId);
+    if (kind === 'transport') return deleteSalaryEmployeeTransportPeriods(userId);
+    return deleteSalarySalesPlanPeriods(userId);
+  };
 
   const removePeriods = async (entry: Entry, next: Period[]) => {
     if (next.length === 0) {
-      const ok = await run(
-        () =>
-          kind === 'salary'
-            ? deleteSalaryEmployeePeriods(entry.userId)
-            : deleteSalarySalesPlanPeriods(entry.userId),
-        copy.removed
-      );
+      const ok = await run(() => removeAllPeriods(entry.userId), copy.removed);
       if (ok) setExpandedUserId((current) => (current === entry.userId ? null : current));
       return;
     }
@@ -304,17 +344,17 @@ export function EmployeePeriodsSection({
               </select>
             </label>
           )}
-          {kind === 'salary' ? (
+          {amount ? (
             <label className={styles.settingsField}>
-              <span>Месячный оклад, ₽ *</span>
+              <span>{amount.label}</span>
               <input
                 type="text"
                 inputMode="decimal"
-                placeholder="50 000"
-                value={draft.monthlySalary ?? ''}
+                placeholder={amount.placeholder}
+                value={draft[amount.field] ?? ''}
                 disabled={saving}
                 onChange={(e) =>
-                  setDraft((current) => ({ ...current, monthlySalary: e.target.value }))
+                  setDraft((current) => ({ ...current, [amount.field]: e.target.value }))
                 }
               />
             </label>

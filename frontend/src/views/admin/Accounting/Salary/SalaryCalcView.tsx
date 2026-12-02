@@ -272,6 +272,8 @@ export function SalaryCalcView({ model, offices, users, canEdit }: CalcViewProps
             <OfficesTable result={shown} />
             <PeopleTables result={shown} />
             <SalariesTable result={shown} />
+            <TransportAllowancesTable result={shown} />
+            <MaterialsPaymentsTable result={shown} />
             <ContractsTable result={shown} />
           </>
         )}
@@ -307,6 +309,8 @@ type EmployeeTotalsRowItem = {
   brigadier: number;
   vs: number;
   salary: number;
+  /** Доплата «транспортные». */
+  transport: number;
   bonus: number;
   gross: number;
 };
@@ -325,6 +329,7 @@ function employeeTotalsRows(result: SalaryCalcResult): EmployeeTotalsRowItem[] {
       brigadier: 0,
       vs: 0,
       salary: 0,
+      transport: 0,
       bonus: 0,
       gross: 0,
     };
@@ -351,9 +356,19 @@ function employeeTotalsRows(result: SalaryCalcResult): EmployeeTotalsRowItem[] {
       acc(v.userId, v.userName ?? 'Ведущий специалист').vs += v.net;
     }
   }
+  // Фонд ВС «Материалов» — ведущему специалисту по «Материалам» (из настроек).
+  const materials = result.materials;
+  if (materials?.leadSpecialistUserId && materials.vsAmount > 0) {
+    acc(materials.leadSpecialistUserId, materials.leadSpecialistName ?? 'Ведущий специалист').vs +=
+      materials.vsAmountNet;
+  }
   // Оклады за период — сотрудникам с установленным окладом.
   for (const s of result.salaries ?? []) {
     acc(s.userId, s.userName ?? 'Сотрудник').salary += s.amount;
+  }
+  // Доплата «транспортные» за период — сотрудникам, у кого она установлена.
+  for (const t of result.transportAllowances ?? []) {
+    acc(t.userId, t.userName ?? 'Сотрудник').transport += t.amount;
   }
   // Премии за места по итогам продаж (журнал ДП).
   for (const b of result.salesBonuses ?? []) {
@@ -368,7 +383,10 @@ function employeeTotalsRows(result: SalaryCalcResult): EmployeeTotalsRowItem[] {
     acc(b.userId, b.userName ?? 'Менеджер').bonus += b.amount;
   }
   return [...byKey.values()]
-    .map((e) => ({ ...e, gross: e.manager + e.surveyor + e.brigadier + e.vs + e.salary + e.bonus }))
+    .map((e) => ({
+      ...e,
+      gross: e.manager + e.surveyor + e.brigadier + e.vs + e.salary + e.transport + e.bonus,
+    }))
     .filter((e) => e.gross > 0)
     .sort((a, b) => b.gross - a.gross);
 }
@@ -384,6 +402,7 @@ function employeePartsList(
   return [
     e.salary > 0 ? `оклад ${formatMoneyShort(e.salary)}` : null,
     e.salary > 0 && retention > 0 ? `удержание −${formatMoneyShort(retention)}` : null,
+    e.transport > 0 ? `транспортные ${formatMoneyShort(e.transport)}` : null,
     e.bonus > 0 ? `премия ${formatMoneyShort(e.bonus)}` : null,
     e.manager > 0 ? `менеджер ${formatMoneyShort(e.manager)}` : null,
     e.surveyor > 0 ? `замеры ${formatMoneyShort(e.surveyor)}` : null,
@@ -394,7 +413,7 @@ function employeePartsList(
 
 /** Итог сотрудника к выплате: з/п менеджера — целиком, остальные роли — за вычетом налога. */
 function employeePayout(e: EmployeeTotalsRowItem): number {
-  return e.manager + e.surveyor + e.vs + e.brigadier + e.salary + e.bonus;
+  return e.manager + e.surveyor + e.vs + e.brigadier + e.salary + e.transport + e.bonus;
 }
 
 /** Плитки итогов по сотрудникам: к выплате по всем ролям. */
@@ -405,7 +424,9 @@ function EmployeeTotalsRow({ result }: { result: SalaryCalcResult }) {
     totals.surveyorFundNet +
     totals.managerPersonalNet +
     result.vsByCategory.reduce((sum, v) => sum + v.net, 0) +
+    (result.materials?.vsAmountNet ?? 0) +
     (totals.salariesTotal ?? 0) +
+    (totals.transportAllowancesTotal ?? 0) +
     (totals.salesBonusesTotal ?? 0) +
     (totals.salesPlanBonusesTotal ?? 0) +
     (totals.cashQrBonusesTotal ?? 0);
@@ -505,6 +526,24 @@ function FundsTable({ result }: { result: SalaryCalcResult }) {
             }`,
             kind: 'total' as const,
           })),
+          // «Материалы» — не направление договоров: фонд ВС с оплат журнала ДП
+          ...(result.materials && result.materials.vsAmount !== 0
+            ? [
+                {
+                  id: 'vs-materials',
+                  name: 'ВС — Материалы (оплаты ДП)',
+                  amount: result.materials.vsAmountNet,
+                  comment: `ставка ВС ${formatPercent(
+                    result.materials.vsPercent
+                  )} от оплат · налог ${
+                    result.materials.taxEnforced ? 'удерживается' : 'не удерживается'
+                  } · получатель: ${
+                    result.materials.leadSpecialistName ?? 'не назначен в настройках'
+                  }`,
+                  kind: 'total' as const,
+                },
+              ]
+            : []),
           ...result.vsByCategory
             .filter((v) => v.categoryCode !== 'REPAIR' && surveyorAggs.has(v.categoryId))
             .map((v) => surveyorRow(v.categoryId, v.categoryName)),
@@ -512,7 +551,13 @@ function FundsTable({ result }: { result: SalaryCalcResult }) {
             id: 'manager',
             name: 'Менеджеры',
             amount: totals.managerPersonalTotal,
-            comment: 'личные начисления по договорам',
+            // З/п менеджеров: по договорам и (если были) оплаты «Материалов» — без вычета налога
+            comment:
+              result.materials && result.materials.managerAmount !== 0
+                ? `личные начисления по договорам и оплаты «Материалы» (${formatMoney(
+                    result.materials.managerAmount
+                  )})`
+                : 'личные начисления по договорам',
             kind: 'total' as const,
           },
         ]}
@@ -650,7 +695,20 @@ function PeopleTables({ result }: { result: SalaryCalcResult }) {
                 key: 'contractsCount',
                 title: 'Договоров',
                 sortable: true,
-                render: (m) => <span className={styles.numCell}>{m.contractsCount}</span>,
+                // «5 + 2 опл.» — договоры и оплаты «Материалов» журнала ДП
+                render: (m) => (
+                  <span
+                    className={styles.numCell}
+                    title={
+                      m.materialsPaymentsCount
+                        ? 'договоров + оплат «Материалы» журнала ДП'
+                        : undefined
+                    }
+                  >
+                    {m.contractsCount}
+                    {m.materialsPaymentsCount ? ` + ${m.materialsPaymentsCount} опл.` : ''}
+                  </span>
+                ),
               },
               {
                 key: 'amount',
@@ -1048,6 +1106,165 @@ function SalariesTable({ result }: { result: SalaryCalcResult }) {
         ]}
         keyExtractor={(s) => s.userId}
         emptyMessage="Нет начислений"
+      />
+    </CollapsibleSection>
+  );
+}
+
+/** Доплата «транспортные» за период — отдельным блоком на всю ширину. */
+function TransportAllowancesTable({ result }: { result: SalaryCalcResult }) {
+  const allowances = result.transportAllowances ?? [];
+  if (allowances.length === 0) return null;
+  // Подсказка-расшифровка начисления: дни с одной месячной суммой и сумма по ним
+  const partsTooltip = (t: NonNullable<SalaryCalcResult['transportAllowances']>[number]) => {
+    const lines = (t.parts ?? []).map((part) => {
+      const range =
+        part.dateFrom === part.dateTo
+          ? formatDate(part.dateFrom)
+          : `${formatDate(part.dateFrom)} — ${formatDate(part.dateTo)}`;
+      return `${range} (${part.days} дн.): ${formatMoney(part.amount)}`;
+    });
+    return lines.length > 0
+      ? lines.join('\n')
+      : 'В периоде доплата не действует: месячная сумма установлена на другие даты';
+  };
+  return (
+    <CollapsibleSection blockKey="transport" title="Транспортные (доплата)">
+      <DataTable
+        data={allowances}
+        columns={[
+          {
+            key: 'userName',
+            title: 'Сотрудник',
+            sortable: true,
+            render: (t) => <span className={styles.nameCell}>{t.userName ?? '—'}</span>,
+          },
+          {
+            key: 'monthlyAmount',
+            title: 'Транспортные, ₽/мес',
+            sortable: true,
+            render: (t) => (
+              <span className={dpStyles.amountCell}>{formatMoney(t.monthlyAmount)}</span>
+            ),
+          },
+          {
+            key: 'days',
+            title: 'Дней в периоде',
+            sortable: true,
+            render: (t) => (
+              <span className={styles.numCell} title={partsTooltip(t)}>
+                {t.days}
+              </span>
+            ),
+          },
+          {
+            key: 'amount',
+            title: 'К выплате',
+            sortable: true,
+            render: (t) => (
+              <span className={`${dpStyles.amountCell} ${styles.totalCell}`}>
+                {formatMoney(t.amount)}
+              </span>
+            ),
+          },
+        ]}
+        keyExtractor={(t) => t.userId}
+        emptyMessage="Нет начислений"
+      />
+    </CollapsibleSection>
+  );
+}
+
+/** Оплаты «Материалы» журнала ДП, вошедшие в расчёт (менеджеру — % от суммы, ВС — % от суммы). */
+function MaterialsPaymentsTable({ result }: { result: SalaryCalcResult }) {
+  const materials = result.materials;
+  const rows = materials?.rows ?? [];
+  if (!materials || rows.length === 0) return null;
+  return (
+    <CollapsibleSection
+      blockKey="materials"
+      title={`Оплаты «Материалы» в расчёте (${rows.length})`}
+    >
+      <p className={styles.mutedCell}>
+        Записи журнала ДП с направлением «Материалы»: менеджеру и ведущему специалисту — % от суммы
+        оплаты по ставке на дату оплаты. Налог из фонда ВС
+        {materials.taxEnforced ? ' удерживается.' : ' не удерживается.'}
+      </p>
+      <DataTable
+        data={rows}
+        columns={[
+          {
+            key: 'paymentDate',
+            title: 'Дата оплаты',
+            sortable: true,
+            render: (r) => formatDate(r.paymentDate),
+          },
+          {
+            key: 'contractNumber',
+            title: '№ договора',
+            sortable: true,
+            render: (r) => <span className={styles.nameCell}>{r.contractNumber ?? '—'}</span>,
+          },
+          {
+            key: 'customerName',
+            title: 'Заказчик',
+            sortable: true,
+            render: (r) => <span className={styles.mutedCell}>{r.customerName ?? '—'}</span>,
+          },
+          {
+            key: 'managerName',
+            title: 'Менеджер',
+            sortable: true,
+            render: (r) => {
+              // Подмена (отпуск/больничный): сумма начислена подменяющему на дату оплаты.
+              const credit = r.creditedManagers?.[0];
+              return (
+                <span className={styles.nameCell}>
+                  {credit?.substitutedForManagerName
+                    ? `${credit.userName ?? '—'} (за ${r.managerName ?? '—'})`
+                    : (credit?.userName ?? r.managerName ?? '—')}
+                </span>
+              );
+            },
+          },
+          {
+            key: 'amount',
+            title: 'Сумма оплаты',
+            sortable: true,
+            render: (r) => <span className={dpStyles.amountCell}>{formatMoney(r.amount)}</span>,
+          },
+          {
+            key: 'percents',
+            title: '% мен. / ВС',
+            sortable: true,
+            sortKey: 'percents.manager',
+            render: (r) => (
+              <span className={styles.numCell}>
+                {formatPercent(r.percents.manager)} / {formatPercent(r.percents.vs)}
+              </span>
+            ),
+          },
+          {
+            key: 'managerAmount',
+            title: 'Менеджеру',
+            sortable: true,
+            render: (r) => (
+              <span className={dpStyles.amountCell}>{formatMoney(r.managerAmount)}</span>
+            ),
+          },
+          {
+            key: 'vsAmountNet',
+            title: 'ВС (к выплате)',
+            sortable: true,
+            render: (r) => (
+              <span className={`${dpStyles.amountCell} ${styles.totalCell}`}>
+                {formatMoney(r.vsAmountNet)}
+              </span>
+            ),
+          },
+        ]}
+        keyExtractor={(r) => r.id}
+        emptyMessage="Оплат «Материалы» в периоде нет"
       />
     </CollapsibleSection>
   );

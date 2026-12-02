@@ -34,7 +34,14 @@ export const DEFAULT_GLOBAL_PARAMS = {
   salesBonusSecondPlace: 0,
   salesBonusThirdPlace: 0,
   salesBonusMinSales: 0,
+  // «Материалы»: ставки не заданы (з/п за оплаты не начисляется) и налог не применяется
+  materialsManagerPercent: 0,
+  materialsVsPercent: 0,
+  materialsTaxEnforced: false,
 } as const;
+
+/** Подпись направления «Материалы» в ответах расчёта (оплата журнала ДП, не направление договоров). */
+export const MATERIALS_LABEL = 'Материалы';
 
 /** Направления по умолчанию — переносятся из Google-таблицы «Новая таблица 2025». */
 export const DEFAULT_SALARY_CATEGORIES: ReadonlyArray<{

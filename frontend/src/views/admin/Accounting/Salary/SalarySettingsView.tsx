@@ -23,6 +23,7 @@ import { EmployeePeriodsSection } from './EmployeePeriodsSection';
 import {
   DisciplineFields,
   type GlobalParamsFormState,
+  MaterialsFields,
   SalesBonusFields,
   TaxField,
   describeGlobalParamsChanges,
@@ -248,10 +249,26 @@ export function SalarySettingsView({
               </select>
             </label>
           ))}
+          {/* «Материалы» — не направление договоров: получатель фонда ВС с оплат журнала ДП */}
+          <label className={styles.settingsField}>
+            <span>ВС — Материалы (оплаты ДП)</span>
+            <select
+              value={model.materialsLeadSpecialistUserId}
+              onChange={(e) => void model.changeMaterialsLeadSpecialist(e.target.value)}
+              disabled={model.materialsLeadSaving}
+            >
+              <option value="">— не назначен —</option>
+              {sortedUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {userName(u)}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <p className={styles.mutedCell}>
           Бригадир получает бригадирский фонд; ведущий специалист (ВС) — з/п ВС по своему
-          направлению.
+          направлению и по «Материалам» (если назначен).
         </p>
       </section>
 
@@ -272,6 +289,17 @@ export function SalarySettingsView({
         <p className={styles.mutedCell}>
           Премии за месяц считаются по значениям на последний день месяца.
         </p>
+      </section>
+
+      {/* Материалы: з/п с оплат журнала ДП */}
+      <section className={styles.settingsPanel} aria-label="Материалы (оплаты журнала ДП)">
+        <h2 className={styles.sectionTitle}>Материалы (оплаты журнала ДП)</h2>
+        <p className={styles.mutedCell}>
+          «Материалы» — не направление договоров: з/п начисляется на записи журнала ДП с
+          направлением «Материалы». Менеджер записи получает % от суммы оплаты, ведущий специалист
+          по «Материалам» (назначается выше) — свой % от суммы. Ставки берутся на дату оплаты.
+        </p>
+        <MaterialsFields form={globalForm} onChange={patchGlobal} disabled={model.globalSaving} />
       </section>
 
       {/* История параметров */}
@@ -327,6 +355,25 @@ export function SalarySettingsView({
         <EmployeePeriodsSection
           kind="salary"
           entries={settings.employeeSalaries}
+          users={sortedUsers}
+          busy={model.globalSaving}
+          onChanged={reloadSettings}
+          onError={model.showError}
+          onNotice={model.showNotice}
+        />
+      </section>
+
+      {/* Доплата «транспортные» */}
+      <section className={styles.settingsPanel} aria-label="Доплата «транспортные»">
+        <h2 className={styles.sectionTitle}>Доплата «транспортные»</h2>
+        <p className={styles.mutedCell}>
+          Назначается нужным сотрудникам, сумма у каждого своя. Начисляется по дням как оклад: за
+          каждый день периода — 1/N месячной суммы, действующей на этот день (N — число дней в
+          месяце этого дня); удержания из оклада на доплату не распространяются.
+        </p>
+        <EmployeePeriodsSection
+          kind="transport"
+          entries={settings.employeeTransports}
           users={sortedUsers}
           busy={model.globalSaving}
           onChanged={reloadSettings}

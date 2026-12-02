@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-import type { MySalaryResult } from '@/shared/api/accounting/admin-salary';
+import type { MySalaryContract, MySalaryResult } from '@/shared/api/accounting/admin-salary';
 import { AdminListRefreshButton } from '@/shared/ui/admin/AdminToolbarIconButton';
 import { DataTable } from '@/shared/ui/admin/DataTable';
 import dpStyles from '@/views/admin/CRM/MoneyMovements/MoneyMovements.module.css';
@@ -62,8 +62,14 @@ export function MySalaryPageView({ model }: Props) {
   const { dateFrom, setDateFrom, dateTo, setDateTo, setPeriod, reload, result, loading, error } =
     model;
 
+  /** Счётчик в шапке: договоры расчёта и оплаты «Материалы» с начислением. */
   const contractsTitle = result
-    ? `${result.contracts.length} ${pluralContracts(result.contracts.length)}`
+    ? [
+        `${result.contracts.length} ${pluralContracts(result.contracts.length)}`,
+        ...(result.materialsPayments?.length
+          ? [`${result.materialsPayments.length} опл. «Материалы»`]
+          : []),
+      ].join(' · ')
     : '';
 
   const iconActions = (placement: 'desktop' | 'mobile') => (
@@ -183,6 +189,9 @@ const DEDUCTION_KIND_LABELS: Record<string, string> = {
 
 function MySalaryBody({ result }: { result: MySalaryResult }) {
   const p = result.payouts;
+  const materialsCount = p.managerMaterialsPayments ?? 0;
+  /** Оплаты «Материалы» журнала ДП, по которым есть начисление (менеджеру или ВС). */
+  const materialsPayments = result.materialsPayments ?? [];
   const roles: ReactNode[] = [];
   if (p.manager !== 0) {
     roles.push(
@@ -190,8 +199,10 @@ function MySalaryBody({ result }: { result: MySalaryResult }) {
         'manager',
         'Менеджер',
         p.manager,
-        `договоров: ${p.managerContracts}`,
-        'З/п менеджера по договорам (по ставке, без вычета налога)'
+        `договоров: ${p.managerContracts}${
+          materialsCount > 0 ? ` · оплат «Материалы»: ${materialsCount}` : ''
+        }`,
+        'З/п менеджера по договорам и оплатам «Материалы» журнала ДП (по ставке, без вычета налога)'
       )
     );
   }
@@ -213,7 +224,7 @@ function MySalaryBody({ result }: { result: MySalaryResult }) {
         'ВС',
         p.vs,
         p.vsCategories.length > 0 ? p.vsCategories.join(', ') : '',
-        'З/п ведущего специалиста по закреплённым за вами направлениям'
+        'З/п ведущего специалиста по закреплённым за вами направлениям и по «Материалам»'
       )
     );
   }
@@ -228,6 +239,17 @@ function MySalaryBody({ result }: { result: MySalaryResult }) {
         p.salary ?? 0,
         '',
         'Оклад: за каждый день периода начисляется 1/N часть (N — дней в месяце)'
+      )
+    );
+  }
+  if ((p.transport ?? 0) !== 0) {
+    roles.push(
+      roleTile(
+        'transport',
+        'Транспортные',
+        p.transport ?? 0,
+        '',
+        'Доплата «транспортные»: установленная вам месячная сумма по дням периода (1/N за каждый день)'
       )
     );
   }
@@ -324,11 +346,13 @@ function MySalaryBody({ result }: { result: MySalaryResult }) {
         </div>
       ) : null}
 
-      {result.contracts.length === 0 ? (
+      {result.contracts.length === 0 && materialsPayments.length === 0 ? (
         <div className={styles.hintBlock}>
-          За период начислений нет — договоров с вашим участием не найдено.
+          За период начислений нет — договоров и оплат «Материалы» с вашим участием не найдено.
         </div>
-      ) : (
+      ) : null}
+
+      {result.contracts.length > 0 ? (
         <div className={styles.tableBlock}>
           <h2 className={styles.sectionTitle}>
             Договоры в моём расчёте ({result.contracts.length})
@@ -368,48 +392,103 @@ function MySalaryBody({ result }: { result: MySalaryResult }) {
                 key: 'roles',
                 title: 'Моя роль',
                 sortable: true,
-                render: (c) => {
-                  // Подмена: часть «менеджер» начислена за отсутствующего менеджера.
-                  const substitutedFor =
-                    c.parts.find((part) => part.substitutedFor)?.substitutedFor ?? null;
-                  return (
-                    <span className={styles.mutedCell}>
-                      {c.roles.join(' + ') || '—'}
-                      {substitutedFor ? (
-                        <span className={styles.substitutionInlineTag}>
-                          {' '}
-                          подмена за {substitutedFor}
-                        </span>
-                      ) : null}
-                    </span>
-                  );
-                },
+                render: (c) => <RoleCell roles={c.roles} parts={c.parts} />,
               },
               {
                 key: 'payout',
                 title: 'К выплате',
                 sortable: true,
-                render: (c) => (
-                  <span
-                    className={`${dpStyles.amountCell} ${styles.totalCell}`}
-                    title={c.parts
-                      .map((part) =>
-                        part.substitutedFor
-                          ? `${part.role} (подмена за ${part.substitutedFor}): ${formatMoney(part.amount)}`
-                          : `${part.role}: ${formatMoney(part.amount)}`
-                      )
-                      .join('\n')}
-                  >
-                    {formatMoney(c.payout)}
-                  </span>
-                ),
+                render: (c) => <PayoutCell payout={c.payout} parts={c.parts} />,
               },
             ]}
             keyExtractor={(c) => c.id}
             emptyMessage="Договоров в расчёте нет"
           />
         </div>
-      )}
+      ) : null}
+
+      {materialsPayments.length > 0 ? (
+        <div className={styles.tableBlock}>
+          <h2 className={styles.sectionTitle}>
+            Оплаты «Материалы» в моём расчёте ({materialsPayments.length})
+          </h2>
+          <DataTable
+            data={materialsPayments}
+            columns={[
+              {
+                key: 'paymentDate',
+                title: 'Дата оплаты',
+                sortable: true,
+                render: (p) => formatDate(p.paymentDate),
+              },
+              {
+                key: 'contractNumber',
+                title: '№ договора',
+                sortable: true,
+                render: (p) => <span className={styles.nameCell}>{p.contractNumber ?? '—'}</span>,
+              },
+              {
+                key: 'customerName',
+                title: 'Заказчик',
+                sortable: true,
+                render: (p) => <span className={styles.mutedCell}>{p.customerName ?? '—'}</span>,
+              },
+              {
+                key: 'amount',
+                title: 'Сумма оплаты',
+                sortable: true,
+                render: (p) => <span className={dpStyles.amountCell}>{formatMoney(p.amount)}</span>,
+              },
+              {
+                key: 'roles',
+                title: 'Моя роль',
+                sortable: true,
+                render: (p) => <RoleCell roles={p.roles} parts={p.parts} />,
+              },
+              {
+                key: 'payout',
+                title: 'К выплате',
+                sortable: true,
+                render: (p) => <PayoutCell payout={p.payout} parts={p.parts} />,
+              },
+            ]}
+            keyExtractor={(p) => p.id}
+            emptyMessage="Оплат в расчёте нет"
+          />
+        </div>
+      ) : null}
     </>
+  );
+}
+
+/** Роль сотрудника в строке расчёта (договор или оплата) с пометкой подмены. */
+function RoleCell({ roles, parts }: Pick<MySalaryContract, 'roles' | 'parts'>) {
+  // Подмена: часть «менеджер» начислена за отсутствующего менеджера.
+  const substitutedFor = parts.find((part) => part.substitutedFor)?.substitutedFor ?? null;
+  return (
+    <span className={styles.mutedCell}>
+      {roles.join(' + ') || '—'}
+      {substitutedFor ? (
+        <span className={styles.substitutionInlineTag}> подмена за {substitutedFor}</span>
+      ) : null}
+    </span>
+  );
+}
+
+/** К выплате по строке расчёта; подсказка — расшифровка по ролям. */
+function PayoutCell({ payout, parts }: Pick<MySalaryContract, 'payout' | 'parts'>) {
+  return (
+    <span
+      className={`${dpStyles.amountCell} ${styles.totalCell}`}
+      title={parts
+        .map((part) =>
+          part.substitutedFor
+            ? `${part.role} (подмена за ${part.substitutedFor}): ${formatMoney(part.amount)}`
+            : `${part.role}: ${formatMoney(part.amount)}`
+        )
+        .join('\n')}
+    >
+      {formatMoney(payout)}
+    </span>
   );
 }
