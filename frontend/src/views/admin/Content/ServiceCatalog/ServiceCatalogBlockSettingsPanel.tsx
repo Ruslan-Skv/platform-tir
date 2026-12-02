@@ -29,9 +29,12 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
     handleStepFileSelect,
     removeStepBackground,
     handleSave,
+    uploadingField,
+    uploadingStepIndex,
     maxHeroNotes,
     maxSteps,
   } = model;
+  const uploadingImage = uploadingField !== null || uploadingStepIndex !== null;
 
   if (loading || !form) {
     return (
@@ -95,14 +98,17 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
               </button>
             </div>
           ) : (
-            <label className={styles.uploadBtn}>
+            <label
+              className={`${styles.uploadBtn} ${uploadingImage ? styles.uploadBtnDisabled : ''}`}
+            >
               <input
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 onChange={handleFileSelect('heroImageUrl')}
                 className={styles.fileInput}
+                disabled={uploadingImage}
               />
-              + Загрузить изображение
+              {uploadingField === 'heroImageUrl' ? 'Загрузка...' : '+ Загрузить изображение'}
             </label>
           )}
         </div>
@@ -225,14 +231,17 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
                   </button>
                 </>
               ) : (
-                <label className={styles.uploadBtn}>
+                <label
+                  className={`${styles.uploadBtn} ${uploadingImage ? styles.uploadBtnDisabled : ''}`}
+                >
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     onChange={handleStepFileSelect(index)}
                     className={styles.fileInput}
+                    disabled={uploadingImage}
                   />
-                  + Фоновая картинка
+                  {uploadingStepIndex === index ? 'Загрузка...' : '+ Фоновая картинка'}
                 </label>
               )}
             </div>
@@ -380,14 +389,17 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
               </button>
             </div>
           ) : (
-            <label className={styles.uploadBtn}>
+            <label
+              className={`${styles.uploadBtn} ${uploadingImage ? styles.uploadBtnDisabled : ''}`}
+            >
               <input
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 onChange={handleFileSelect('ctaBackgroundImage')}
                 className={styles.fileInput}
+                disabled={uploadingImage}
               />
-              + Загрузить картинку
+              {uploadingField === 'ctaBackgroundImage' ? 'Загрузка...' : '+ Загрузить картинку'}
             </label>
           )}
         </div>
@@ -437,7 +449,7 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
           type="button"
           className={styles.saveButton}
           onClick={() => void handleSave()}
-          disabled={saving}
+          disabled={saving || uploadingImage}
         >
           {saving ? 'Сохранение...' : 'Сохранить настройки'}
         </button>

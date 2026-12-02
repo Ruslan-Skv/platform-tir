@@ -58,7 +58,8 @@
     "prisma:seed-ceilings-price-list": "ts-node -r tsconfig-paths/register prisma/seed-ceilings-price-list.ts",
     "prisma:check-ceilings-montage-works": "ts-node -r tsconfig-paths/register prisma/seed-ceilings-montage-works-check.ts",
     "create-super-admin": "ts-node -r tsconfig-paths/register prisma/create-super-admin.ts",
-    "knowledge:cleanup-uploads": "node prisma/cleanup-knowledge-uploads.cjs"
+    "knowledge:cleanup-uploads": "node prisma/cleanup-knowledge-uploads.cjs",
+    "service-catalog:migrate-images": "node prisma/migrate-service-catalog-images-to-uploads.cjs"
   },
   "overrides": {
     "multer": "^2.3.0",

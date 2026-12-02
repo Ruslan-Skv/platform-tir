@@ -126,6 +126,13 @@
   border-color: var(--admin-overlay-color-135);
 }
 
+.uploadBtnDisabled,
+.uploadBtnDisabled:hover {
+  opacity: 0.6;
+  cursor: default;
+  border-color: var(--admin-border);
+}
+
 .imagePreview {
   display: flex;
   align-items: center;

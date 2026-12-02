@@ -462,6 +462,25 @@ docker compose ... exec backend node prisma/seed-windows.cjs
 docker compose ... exec -e WINDOWS_SECTION_FORCE=1 backend node prisma/seed-windows.cjs
 ```
 
+### Перенос картинок каталога ремонта в файлы (прод)
+
+Картинки раздела «Ремонт квартир» (фон карточки категории, hero, фон этапа, фон CTA) раньше
+хранились в базе как base64 — страница `/catalog/services` весила 5 МБ и открывалась секунду.
+Теперь админка грузит их файлами в `uploads/service-catalog`, а то, что уже лежит в базе,
+разово переносится скриптом. Скрипт меняет данные, поэтому перед ним — бэкап (`scripts/backup.sh`).
+
+```bash
+# 1. Посмотреть, что будет перенесено (ничего не меняет)
+docker compose ... exec backend node prisma/migrate-service-catalog-images-to-uploads.cjs
+
+# 2. Перенести
+docker compose ... exec backend node prisma/migrate-service-catalog-images-to-uploads.cjs --apply
+```
+
+Сначала пишет все файлы, затем обновляет базу одной транзакцией; при ошибке база остаётся
+прежней. Идемпотентен — повторный запуск пишет «Нечего переносить». Запускать нужно
+в контейнере бэкенда: файлы должны попасть в volume `backend_uploads`.
+
 ### Резервное копирование
 
 **Автоматическое** (скрипт + cron):

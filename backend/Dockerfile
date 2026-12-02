@@ -93,6 +93,8 @@ COPY prisma/seed-windows.cjs ./prisma/seed-windows.cjs
 COPY prisma/seed-stretch-ceilings.cjs ./prisma/seed-stretch-ceilings.cjs
 # Зачистка осиротевших файлов uploads/knowledge (запускается вручную в контейнере)
 COPY prisma/cleanup-knowledge-uploads.cjs ./prisma/cleanup-knowledge-uploads.cjs
+# Разовый перенос base64-картинок каталога ремонта из БД в uploads/service-catalog (запускается вручную в контейнере)
+COPY prisma/migrate-service-catalog-images-to-uploads.cjs ./prisma/migrate-service-catalog-images-to-uploads.cjs
 COPY prisma/seed-data ./prisma/seed-data
 RUN npx prisma generate
 

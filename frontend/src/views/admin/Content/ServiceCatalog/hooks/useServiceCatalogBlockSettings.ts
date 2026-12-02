@@ -8,6 +8,7 @@ import {
   getAdminServiceCatalogBlock,
   updateAdminServiceCatalogBlock,
 } from '@/shared/api/service-catalog/admin-service-catalog-block';
+import { uploadServiceCatalogImage } from '@/shared/api/service-catalog/admin-service-catalog-upload';
 
 export interface ServiceCatalogBlockForm {
   title: string;
@@ -69,6 +70,11 @@ export function useServiceCatalogBlockSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  // Какая картинка сейчас уходит на сервер: поле блока или фон этапа (по индексу)
+  const [uploadingField, setUploadingField] = useState<
+    'heroImageUrl' | 'ctaBackgroundImage' | null
+  >(null);
+  const [uploadingStepIndex, setUploadingStepIndex] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -146,38 +152,53 @@ export function useServiceCatalogBlockSettings() {
     });
   }, []);
 
-  /** Картинки — base64 data URL, как у категорий каталога услуг. */
+  /**
+   * Картинки сначала уходят файлами на сервер, в форму попадает путь /uploads/... (не base64):
+   * встроенные в базу картинки раздували страницу /catalog/services до 5 МБ.
+   */
   const handleFileSelect = useCallback(
-    (field: 'heroImageUrl' | 'ctaBackgroundImage') => (e: ChangeEvent<HTMLInputElement>) => {
+    (field: 'heroImageUrl' | 'ctaBackgroundImage') => async (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          updateField(field, reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
-      e.target.value = '';
+      if (!file || uploadingField !== null || uploadingStepIndex !== null) return;
+      setUploadingField(field);
+      try {
+        const { imageUrl } = await uploadServiceCatalogImage(file);
+        updateField(field, imageUrl);
+        setMessage({ type: 'ok', text: 'Изображение загружено — не забудьте сохранить' });
+      } catch (error) {
+        setMessage({
+          type: 'err',
+          text: error instanceof Error ? error.message : 'Не удалось загрузить изображение',
+        });
+      } finally {
+        setUploadingField(null);
+        e.target.value = '';
+      }
     },
-    [updateField]
+    [updateField, uploadingField, uploadingStepIndex]
   );
 
-  /** Фоновая картинка карточки этапа — base64 data URL. */
+  /** Фоновая картинка карточки этапа — тоже файлом на сервер. */
   const handleStepFileSelect = useCallback(
-    (index: number) => (e: ChangeEvent<HTMLInputElement>) => {
+    (index: number) => async (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          updateStep(index, { backgroundImage: reader.result });
-        }
-      };
-      reader.readAsDataURL(file);
-      e.target.value = '';
+      if (!file || uploadingField !== null || uploadingStepIndex !== null) return;
+      setUploadingStepIndex(index);
+      try {
+        const { imageUrl } = await uploadServiceCatalogImage(file);
+        updateStep(index, { backgroundImage: imageUrl });
+        setMessage({ type: 'ok', text: 'Фон этапа загружен — не забудьте сохранить' });
+      } catch (error) {
+        setMessage({
+          type: 'err',
+          text: error instanceof Error ? error.message : 'Не удалось загрузить изображение',
+        });
+      } finally {
+        setUploadingStepIndex(null);
+        e.target.value = '';
+      }
     },
-    [updateStep]
+    [updateStep, uploadingField, uploadingStepIndex]
   );
 
   const removeStepBackground = useCallback(
@@ -243,6 +264,8 @@ export function useServiceCatalogBlockSettings() {
     handleStepFileSelect,
     removeStepBackground,
     handleSave,
+    uploadingField,
+    uploadingStepIndex,
     maxHeroNotes: MAX_HERO_NOTES,
     maxSteps: MAX_STEPS,
   };

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '@/features/auth';
+import { uploadServiceCatalogImage } from '@/shared/api/service-catalog';
 import { apiFetch } from '@/shared/lib/api-fetch';
 import { serviceCatalogIconMap } from '@/shared/lib/serviceCatalogIcons';
 import { Modal } from '@/shared/ui/Modal';
@@ -110,6 +111,10 @@ export function ServiceCatalogCategoryEditModal({
   const [error, setError] = useState<string | null>(null);
   const [categoryName, setCategoryName] = useState('');
   const [showIconPicker, setShowIconPicker] = useState(false);
+  // Какая картинка сейчас уходит на сервер; на это время форма не сохраняется и не закрывается
+  const [uploadingField, setUploadingField] = useState<'image' | 'cardBackgroundImage' | null>(
+    null
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cardBgFileInputRef = useRef<HTMLInputElement>(null);
   const { saveSuccessVisible, showSaveSuccess, clearSaveSuccess } =
@@ -184,36 +189,42 @@ export function ServiceCatalogCategoryEditModal({
   }, [form.name, categoryName]);
 
   const handleClose = () => {
-    if (saving || loading) return;
+    if (saving || loading || uploadingField !== null) return;
     clearSaveSuccess();
     setError(null);
     onClose();
   };
 
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  /** Картинка сначала уходит файлом на сервер, в форму попадает путь /uploads/... (не base64). */
+  const uploadImageToForm = async (
+    field: 'image' | 'cardBackgroundImage',
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setForm((prev) => ({ ...prev, image: reader.result as string }));
-    };
-    reader.readAsDataURL(file);
+    if (!file || uploadingField !== null) return;
+    setUploadingField(field);
+    setError(null);
+    try {
+      const { imageUrl } = await uploadServiceCatalogImage(file);
+      setForm((prev) => ({ ...prev, [field]: imageUrl }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ошибка загрузки изображения');
+    } finally {
+      setUploadingField(null);
+      e.target.value = '';
+    }
   };
+
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) =>
+    uploadImageToForm('image', e);
 
   const clearImage = () => {
     setForm((prev) => ({ ...prev, image: '' }));
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleCardBgSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setForm((prev) => ({ ...prev, cardBackgroundImage: reader.result as string }));
-    };
-    reader.readAsDataURL(file);
-  };
+  const handleCardBgSelect = (e: React.ChangeEvent<HTMLInputElement>) =>
+    uploadImageToForm('cardBackgroundImage', e);
 
   const clearCardBg = () => {
     setForm((prev) => ({ ...prev, cardBackgroundImage: '' }));
@@ -222,7 +233,7 @@ export function ServiceCatalogCategoryEditModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!categoryId || saving || !hasChanges) return;
+    if (!categoryId || saving || uploadingField !== null || !hasChanges) return;
 
     const name = form.name.trim();
     const slug = form.slug.trim();
@@ -464,14 +475,19 @@ export function ServiceCatalogCategoryEditModal({
                   <input
                     type="file"
                     ref={fileInputRef}
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     onChange={handleImageSelect}
                     className={styles.fileInput}
                     id="service-cat-edit-image"
-                    disabled={saving}
+                    disabled={saving || uploadingField !== null}
                   />
-                  <label htmlFor="service-cat-edit-image" className={styles.uploadButton}>
-                    Загрузить картинку
+                  <label
+                    htmlFor="service-cat-edit-image"
+                    className={`${styles.uploadButton} ${
+                      uploadingField !== null ? styles.uploadButtonDisabled : ''
+                    }`}
+                  >
+                    {uploadingField === 'image' ? 'Загрузка…' : 'Загрузить картинку'}
                   </label>
                 </div>
               </div>
@@ -522,14 +538,19 @@ export function ServiceCatalogCategoryEditModal({
                 <input
                   type="file"
                   ref={cardBgFileInputRef}
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
                   onChange={handleCardBgSelect}
                   className={styles.fileInput}
                   id="service-cat-edit-card-bg"
-                  disabled={saving}
+                  disabled={saving || uploadingField !== null}
                 />
-                <label htmlFor="service-cat-edit-card-bg" className={styles.uploadButton}>
-                  Загрузить фон
+                <label
+                  htmlFor="service-cat-edit-card-bg"
+                  className={`${styles.uploadButton} ${
+                    uploadingField !== null ? styles.uploadButtonDisabled : ''
+                  }`}
+                >
+                  {uploadingField === 'cardBackgroundImage' ? 'Загрузка…' : 'Загрузить фон'}
                 </label>
                 {form.cardBackgroundImage ? (
                   <button type="button" className={styles.clearCardBgButton} onClick={clearCardBg}>
@@ -631,7 +652,7 @@ export function ServiceCatalogCategoryEditModal({
               type="button"
               data-modal-btn="secondary"
               onClick={handleClose}
-              disabled={saving}
+              disabled={saving || uploadingField !== null}
             >
               {hasChanges ? 'Отмена' : 'Закрыть'}
             </button>
@@ -639,7 +660,13 @@ export function ServiceCatalogCategoryEditModal({
               data-admin-mutation
               type="submit"
               data-modal-btn="primary"
-              disabled={saving || !hasChanges || !form.name.trim() || !form.slug.trim()}
+              disabled={
+                saving ||
+                uploadingField !== null ||
+                !hasChanges ||
+                !form.name.trim() ||
+                !form.slug.trim()
+              }
             >
               {saving ? 'Сохранение…' : 'Сохранить'}
             </button>

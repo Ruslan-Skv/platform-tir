@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import * as fs from 'fs';
+
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { CreateServiceCatalogCategoryDto } from './dto/create-service-catalog-category.dto';
 import { UpdateServiceCatalogCategoryDto } from './dto/update-service-catalog-category.dto';
 import { CreateServiceCatalogItemDto } from './dto/create-service-catalog-item.dto';
@@ -8,6 +10,12 @@ import { ServiceCatalogBlockService } from './service-catalog-block.service';
 import { ServiceCatalogCategoriesService } from './service-catalog-categories.service';
 import { ServiceCatalogItemsService } from './service-catalog-items.service';
 import { ServiceCatalogPublicService } from './service-catalog-public.service';
+import {
+  buildServiceCatalogImageFilename,
+  resolveServiceCatalogImageExt,
+  saveServiceCatalogUpload,
+  UNSUPPORTED_SERVICE_CATALOG_IMAGE_MESSAGE,
+} from './service-catalog-image-storage';
 
 @Injectable()
 export class ServiceCatalogService {
@@ -17,6 +25,21 @@ export class ServiceCatalogService {
     private items: ServiceCatalogItemsService,
     private catalogPublic: ServiceCatalogPublicService,
   ) {}
+
+  /** Картинка из админки → файл в uploads/service-catalog; возвращает путь для поля настройки. */
+  async uploadImage(file: Express.Multer.File): Promise<{ imageUrl: string }> {
+    if (!file?.path) {
+      throw new ConflictException('Файл не загружен');
+    }
+    const ext = resolveServiceCatalogImageExt(file.originalname, file.mimetype);
+    if (!ext) {
+      await fs.promises.unlink(file.path).catch(() => undefined);
+      throw new BadRequestException(UNSUPPORTED_SERVICE_CATALOG_IMAGE_MESSAGE);
+    }
+    return {
+      imageUrl: await saveServiceCatalogUpload(file.path, buildServiceCatalogImageFilename(ext)),
+    };
+  }
 
   getBlock() {
     return this.block.getBlock();

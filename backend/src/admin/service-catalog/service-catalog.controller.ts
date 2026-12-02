@@ -1,3 +1,5 @@
+import * as crypto from 'crypto';
+
 import {
   Controller,
   Get,
@@ -8,9 +10,19 @@ import {
   Delete,
   Query,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiTags, ApiOperation, ApiBearerAuth, ApiConsumes, ApiBody } from '@nestjs/swagger';
+import { diskStorage } from 'multer';
 import { ServiceCatalogService } from './service-catalog.service';
+import {
+  ensureServiceCatalogUploadsDir,
+  resolveServiceCatalogImageExt,
+  UNSUPPORTED_SERVICE_CATALOG_IMAGE_MESSAGE,
+} from './service-catalog-image-storage';
 import { CreateServiceCatalogCategoryDto } from './dto/create-service-catalog-category.dto';
 import { UpdateServiceCatalogCategoryDto } from './dto/update-service-catalog-category.dto';
 import { CreateServiceCatalogItemDto } from './dto/create-service-catalog-item.dto';
@@ -21,6 +33,16 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 
+// Multer кладёт файл под временным именем в тот же каталог, куда сервис его перенесёт:
+// rename в пределах одного каталога атомарен
+const storage = diskStorage({
+  destination: (_req, _file, cb) => cb(null, ensureServiceCatalogUploadsDir()),
+  filename: (_req, file, cb) => {
+    const ext = resolveServiceCatalogImageExt(file.originalname, file.mimetype) ?? '';
+    cb(null, `temp-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`);
+  },
+});
+
 @ApiTags('admin/service-catalog')
 @Controller('admin/service-catalog')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -28,6 +50,29 @@ import { Roles } from '../../common/decorators/roles.decorator';
 @ApiBearerAuth()
 export class ServiceCatalogController {
   constructor(private readonly service: ServiceCatalogService) {}
+
+  @Post('upload')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage,
+      limits: { fileSize: 10 * 1024 * 1024 },
+      fileFilter: (_req, file, cb) => {
+        if (!resolveServiceCatalogImageExt(file.originalname, file.mimetype)) {
+          cb(new BadRequestException(UNSUPPORTED_SERVICE_CATALOG_IMAGE_MESSAGE), false);
+          return;
+        }
+        cb(null, true);
+      },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
+  })
+  @ApiOperation({ summary: 'Загрузить изображение для каталога ремонта' })
+  upload(@UploadedFile() file: Express.Multer.File) {
+    return this.service.uploadImage(file);
+  }
 
   @Get('block')
   @ApiOperation({ summary: 'Получить настройки блока' })

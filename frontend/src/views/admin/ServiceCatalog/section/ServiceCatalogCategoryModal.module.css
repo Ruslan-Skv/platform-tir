@@ -158,6 +158,13 @@
   background: var(--admin-surface-muted);
 }
 
+.uploadButtonDisabled,
+.uploadButtonDisabled:hover {
+  opacity: 0.6;
+  cursor: default;
+  background: var(--admin-surface);
+}
+
 .cardBgRow {
   display: flex;
   align-items: center;
