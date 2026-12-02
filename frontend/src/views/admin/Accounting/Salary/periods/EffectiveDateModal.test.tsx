@@ -229,4 +229,46 @@ describe('EffectiveDateModal', () => {
       { id: undefined, dateFrom: null, dateTo: null, tax: 10 },
     ]);
   });
+
+  const throwingDraft = jest.fn((): Params => {
+    throw new Error('Ставки не выбраны');
+  });
+  const closedModal = (makeDraft: typeof throwingDraft) => (
+    <EffectiveDateModal<Params>
+      isOpen={false}
+      onClose={jest.fn()}
+      subject="ставки направления"
+      periods={[]}
+      makeDraft={makeDraft}
+      valueOf={valueOf}
+      busy={false}
+      onApply={jest.fn()}
+    />
+  );
+
+  it('закрытая модалка не считает предпросчёт: makeDraft не вызывается', () => {
+    // Значения для makeDraft есть только у открытой модалки: закрытая с ними кидает
+    expect(() => render(closedModal(throwingDraft))).not.toThrow();
+    expect(throwingDraft).not.toHaveBeenCalled();
+  });
+
+  it('после закрытия makeDraft не вызывается, хотя панель ещё смонтирована', () => {
+    const { rerender } = render(
+      <EffectiveDateModal<Params>
+        isOpen
+        onClose={jest.fn()}
+        subject="ставки направления"
+        periods={[]}
+        makeDraft={() => ({ id: undefined, dateFrom: null, dateTo: null, tax: 10 })}
+        valueOf={valueOf}
+        busy={false}
+        onApply={jest.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Применить' })).toBeInTheDocument();
+
+    // Закрытие: вызывающий сбрасывает данные (makeDraft теперь кидает), анимация закрытия идёт
+    rerender(closedModal(throwingDraft));
+    expect(throwingDraft).not.toHaveBeenCalled();
+  });
 });

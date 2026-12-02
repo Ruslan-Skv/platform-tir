@@ -84,7 +84,10 @@ type Props<T extends { dateFrom: string | null; dateTo: string | null; id?: stri
   subject: string;
   /** Действующие периоды: по ним считается обрезка прежнего и пересечения. */
   periods: T[];
-  /** Новый период с заданными границами (значения задаются внутри). */
+  /**
+   * Новый период с заданными границами (значения задаются внутри). Вызывается только у открытой
+   * модалки и когда границы заполнены верно (иначе показывается draftError).
+   */
   makeDraft: (range: { dateFrom: string | null; dateTo: string | null }) => T;
   /** Какие поля составляют значение — для проверки «затрагивает прошедшие дни». */
   valueOf: (period: T) => unknown;
@@ -178,7 +181,10 @@ function EffectiveDateModalInner<
   const todayIso = getMoscowTodayIso();
   const allowOpenStart = periods.length === 0 || Boolean(replacing);
 
+  // Закрытой модалке предпросчёт не нужен: панель остаётся смонтированной, пока играет анимация
+  // закрытия, а значения к этому моменту могут быть сброшены — makeDraft кидет ошибку
   const preview = useMemo(() => {
+    if (!isOpen) return null;
     if (draftError) return { error: draftError };
     if (range.dateFrom && !isValidIsoDate(range.dateFrom))
       return { error: 'Укажите корректную дату начала' };
@@ -210,6 +216,7 @@ function EffectiveDateModalInner<
       }),
     };
   }, [
+    isOpen,
     range,
     periods,
     makeDraft,
@@ -225,11 +232,11 @@ function EffectiveDateModalInner<
     !continuous &&
     !replaceId &&
     Boolean(range.dateTo) &&
-    Boolean(preview.cutPeriod) &&
-    !preview.error;
+    Boolean(preview?.cutPeriod) &&
+    !preview?.error;
 
   const handleApply = async () => {
-    if (busy || preview.error || !preview.next) return;
+    if (!preview || busy || preview.error || !preview.next) return;
     try {
       await onApply(preview.next);
       onClose();
@@ -264,14 +271,14 @@ function EffectiveDateModalInner<
           idPrefix="effective_date"
         />
 
-        {preview.cutPeriod && preview.cutEnd ? (
+        {preview?.cutPeriod && preview?.cutEnd ? (
           <p className={styles.hint}>
             Значения периода {describePeriodRange(preview.cutPeriod)} будут действовать по{' '}
             {formatIsoDateRu(preview.cutEnd)}.
           </p>
         ) : null}
 
-        {replacing && (replacing.dateFrom || replacing.dateTo) && !preview.error ? (
+        {replacing && (replacing.dateFrom || replacing.dateTo) && !preview?.error ? (
           <p className={styles.hint}>Ранее период действовал {describePeriodRange(replacing)}.</p>
         ) : null}
 
@@ -289,7 +296,7 @@ function EffectiveDateModalInner<
           </label>
         ) : null}
 
-        {preview.affectsPast ? (
+        {preview?.affectsPast ? (
           <p className={styles.warning}>
             {affectsPastWarning
               ? affectsPastWarning({ dateFrom: range.dateFrom || null })
@@ -299,7 +306,7 @@ function EffectiveDateModalInner<
           </p>
         ) : null}
 
-        {preview.error ? <p className={styles.error}>{preview.error}</p> : null}
+        {preview?.error ? <p className={styles.error}>{preview.error}</p> : null}
         {error ? <p data-modal-form-error>{error}</p> : null}
 
         <div data-modal-form-actions>
@@ -310,16 +317,16 @@ function EffectiveDateModalInner<
             type="button"
             data-admin-mutation
             data-modal-btn="primary"
-            disabled={busy || Boolean(preview.error)}
+            disabled={busy || Boolean(preview?.error)}
             onClick={() => void handleApply()}
           >
             {busy
               ? 'Применение…'
               : replacing
-                ? preview.affectsPast
+                ? preview?.affectsPast
                   ? 'Сохранить и пересчитать'
                   : 'Сохранить'
-                : preview.affectsPast
+                : preview?.affectsPast
                   ? 'Применить и пересчитать'
                   : 'Применить'}
           </button>
