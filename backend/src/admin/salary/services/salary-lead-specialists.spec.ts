@@ -1,5 +1,5 @@
 import { buildLeadSpecialistTotals } from './salary-lead-specialists';
-import type { SalaryMaterialsSummary } from './salary-materials-rows';
+import type { SalaryMaterialsRow } from './salary-materials-rows';
 
 /**
  * netTotal расчёта — нарочно с другим налогом (10%), чем у фондов (8%): так видно,
@@ -7,25 +7,25 @@ import type { SalaryMaterialsSummary } from './salary-materials-rows';
  */
 const netTotal = (gross: number) => Math.round(gross * 0.9 * 100) / 100;
 
-const fund = (userId: string | null, categoryName: string, gross: number) => ({
+const fund = (userId: string, categoryName: string, gross: number) => ({
   userId,
-  userName: userId ? `Ведущий-${userId}` : null,
+  userName: `Ведущий-${userId}`,
   categoryName,
   gross,
   // Сумма «нет» фонда: налог 8%
   net: Math.round(gross * 0.92 * 100) / 100,
 });
 
-const materials = (fields: Partial<SalaryMaterialsSummary> = {}): SalaryMaterialsSummary => ({
-  managerPercent: 3,
-  vsPercent: 2,
-  taxEnforced: false,
-  leadSpecialistUserId: 'lead1',
-  leadSpecialistName: 'Ведущий-lead1',
-  paymentsAmount: 35000,
-  managerAmount: 1050,
-  vsAmount: 700,
-  vsAmountNet: 700,
+/** Оплата «Материалов»: фонд ВС и его получатель — ведущий по «Материалам» на дату оплаты. */
+const payment = (
+  leadUserId: string | null,
+  vsAmount: number,
+  fields: Partial<SalaryMaterialsRow> = {},
+): Pick<SalaryMaterialsRow, 'leadUserId' | 'leadUserName' | 'vsAmount' | 'vsAmountNet'> => ({
+  leadUserId,
+  leadUserName: leadUserId ? `Ведущий-${leadUserId}` : null,
+  vsAmount,
+  vsAmountNet: vsAmount,
   ...fields,
 });
 
@@ -33,7 +33,7 @@ describe('buildLeadSpecialistTotals — з/п ведущих специалис�
   it('несколько направлений одного ведущего складываются; «нет» — через netTotal расчёта', () => {
     const totals = buildLeadSpecialistTotals(
       [fund('lead1', 'Окна', 1000), fund('lead1', 'Двери', 500), fund('lead2', 'Ремонт', 300)],
-      materials({ leadSpecialistUserId: null }),
+      [],
       netTotal,
     );
     expect(totals).toEqual([
@@ -55,7 +55,11 @@ describe('buildLeadSpecialistTotals — з/п ведущих специалис�
   });
 
   it('фонд «Материалов» без налога прибавляется своим итогом — единый множитель не применяется', () => {
-    const [lead] = buildLeadSpecialistTotals([fund('lead1', 'Окна', 1000)], materials(), netTotal);
+    const [lead] = buildLeadSpecialistTotals(
+      [fund('lead1', 'Окна', 1000)],
+      [payment('lead1', 700)],
+      netTotal,
+    );
     expect(lead).toEqual({
       userId: 'lead1',
       userName: 'Ведущий-lead1',
@@ -69,7 +73,7 @@ describe('buildLeadSpecialistTotals — з/п ведущих специалис�
   it('фонд «Материалов» с включённым налогом входит уже за вычетом', () => {
     const [lead] = buildLeadSpecialistTotals(
       [],
-      materials({ taxEnforced: true, vsAmountNet: 644 }),
+      [payment('lead1', 700, { vsAmountNet: 644 })],
       netTotal,
     );
     expect(lead).toEqual({
@@ -81,20 +85,40 @@ describe('buildLeadSpecialistTotals — з/п ведущих специалис�
     });
   });
 
+  it('ведущий по «Материалам» сменился внутри периода — оплаты делятся по датам оплат', () => {
+    const totals = buildLeadSpecialistTotals(
+      [],
+      [payment('lead1', 300), payment('lead2', 500), payment('lead2', 100)],
+      netTotal,
+    );
+    expect(totals.map((t) => [t.userId, t.amount, t.categories])).toEqual([
+      ['lead2', 600, ['Материалы']],
+      ['lead1', 300, ['Материалы']],
+    ]);
+  });
+
+  it('смена ведущего направления внутри периода — фонд направления делится между ними', () => {
+    const totals = buildLeadSpecialistTotals(
+      [fund('lead1', 'Окна', 1050), fund('lead2', 'Окна', 450)],
+      [],
+      netTotal,
+    );
+    expect(totals.map((t) => [t.userId, t.categories, t.amount, t.amountNet])).toEqual([
+      ['lead1', ['Окна'], 1050, 945],
+      ['lead2', ['Окна'], 450, 405],
+    ]);
+  });
+
   it('ведущий по «Материалам» не назначен или фонда нет — начисление никому не уходит', () => {
-    expect(
-      buildLeadSpecialistTotals([], materials({ leadSpecialistUserId: null }), netTotal),
-    ).toEqual([]);
-    expect(
-      buildLeadSpecialistTotals([], materials({ vsAmount: 0, vsAmountNet: 0 }), netTotal),
-    ).toEqual([]);
+    expect(buildLeadSpecialistTotals([], [payment(null, 700)], netTotal)).toEqual([]);
+    expect(buildLeadSpecialistTotals([], [payment('lead1', 0)], netTotal)).toEqual([]);
   });
 
   it('фонды направлений без получателя или с нулевым итогом не учитываются', () => {
     expect(
       buildLeadSpecialistTotals(
-        [fund(null, 'Окна', 1000), fund('lead1', 'Двери', 0)],
-        materials({ leadSpecialistUserId: null }),
+        [{ ...fund('', 'Окна', 1000), userId: '' }, fund('lead1', 'Двери', 0)],
+        [],
         netTotal,
       ),
     ).toEqual([]);
@@ -103,7 +127,7 @@ describe('buildLeadSpecialistTotals — з/п ведущих специалис�
   it('сортировка — по убыванию начислений', () => {
     const totals = buildLeadSpecialistTotals(
       [fund('lead1', 'Окна', 100), fund('lead2', 'Двери', 5000)],
-      materials({ leadSpecialistUserId: null }),
+      [],
       netTotal,
     );
     expect(totals.map((t) => t.userId)).toEqual(['lead2', 'lead1']);

@@ -4,6 +4,7 @@ import { useId, useMemo, useState } from 'react';
 
 import type {
   SalaryCalcResult,
+  SalaryFundPart,
   SalarySettlementListItem,
 } from '@/shared/api/accounting/admin-salary';
 import { netAmount } from '@/shared/api/accounting/admin-salary';
@@ -24,6 +25,55 @@ type CalcViewProps = {
   users: CrmUser[];
   canEdit: boolean;
 };
+
+/**
+ * Фонд по получателям из разреза (leads / brigadiers) — получатель на дату события.
+ * В старых зафиксированных ведомостях разреза нет: тогда весь фонд — один получатель.
+ */
+export function fundRecipients(
+  split: SalaryFundPart[] | undefined,
+  totals: { amount: number; amountNet: number },
+  single: { userId: string | null; userName: string | null }
+): SalaryFundPart[] {
+  if (split && split.length > 0) return split;
+  if (!single.userId || (totals.amount === 0 && totals.amountNet === 0)) return [];
+  return [
+    {
+      userId: single.userId,
+      userName: single.userName,
+      amount: totals.amount,
+      amountNet: totals.amountNet,
+    },
+  ];
+}
+
+/** Подпись получателей фонда: «Иванов Иван» либо «Иванов → Петров» при смене внутри периода. */
+export function describeRecipients(recipients: SalaryFundPart[]): string {
+  if (recipients.length === 0) return 'не назначен';
+  return recipients.map((r) => r.userName ?? 'Сотрудник').join(' → ');
+}
+
+/** Фонд ВС «Материалов» по получателям — ведущим по «Материалам» на дату каждой оплаты.
+ *  В старых ведомостях получателя в строках нет — берётся ведущий из итога (один на период). */
+export function materialsRecipients(
+  materials: NonNullable<SalaryCalcResult['materials']>
+): SalaryFundPart[] {
+  const byLead = new Map<string, SalaryFundPart>();
+  for (const row of materials.rows ?? []) {
+    const key = row.leadUserId ?? materials.leadSpecialistUserId;
+    if (!key) continue;
+    const group = byLead.get(key) ?? {
+      userId: key,
+      userName: row.leadUserName ?? materials.leadSpecialistName,
+      amount: 0,
+      amountNet: 0,
+    };
+    group.amount += row.vsAmount;
+    group.amountNet += row.vsAmountNet;
+    byLead.set(key, group);
+  }
+  return [...byLead.values()].filter((part) => part.amountNet !== 0 || part.amount !== 0);
+}
 
 function chipClass(active: boolean): string {
   return `${cdHub.contractsListChip}${active ? ` ${cdHub.contractsListChipActive}` : ''}`;
@@ -346,21 +396,32 @@ function employeeTotalsRows(result: SalaryCalcResult): EmployeeTotalsRowItem[] {
       result.settings.netFactor
     );
   }
-  if (result.brigadier?.userId && result.brigadier.total > 0) {
-    acc(result.brigadier.userId, result.brigadier.userName ?? 'Бригадир').brigadier +=
-      result.brigadier.totalNet;
-  }
-  // Фонды ВС — получателям направлений из настроек з/п.
-  for (const v of result.vsByCategory) {
-    if (v.userId && v.gross > 0) {
-      acc(v.userId, v.userName ?? 'Ведущий специалист').vs += v.net;
+  if (result.brigadier?.userId) {
+    const fund = result.brigadier;
+    for (const part of fundRecipients(
+      fund.brigadiers,
+      { amount: fund.total, amountNet: fund.totalNet },
+      fund
+    )) {
+      if (part.amountNet > 0)
+        acc(part.userId, part.userName ?? 'Бригадир').brigadier += part.amountNet;
     }
   }
-  // Фонд ВС «Материалов» — ведущему специалисту по «Материалам» (из настроек).
+  // Фонды ВС — получателям на дату события (смена ведущего внутри периода делит фонд направления)
+  for (const v of result.vsByCategory) {
+    for (const part of fundRecipients(v.leads, { amount: v.gross, amountNet: v.net }, v)) {
+      if (part.amountNet > 0)
+        acc(part.userId, part.userName ?? 'Ведущий специалист').vs += part.amountNet;
+    }
+  }
+  // Фонд ВС «Материалов» — ведущему по «Материалам» на дату каждой оплаты
   const materials = result.materials;
-  if (materials?.leadSpecialistUserId && materials.vsAmount > 0) {
-    acc(materials.leadSpecialistUserId, materials.leadSpecialistName ?? 'Ведущий специалист').vs +=
-      materials.vsAmountNet;
+  if (materials) {
+    for (const part of materialsRecipients(materials)) {
+      if (part.amountNet > 0) {
+        acc(part.userId, part.userName ?? 'Ведущий специалист').vs += part.amountNet;
+      }
+    }
   }
   // Оклады за период — сотрудникам с установленным окладом.
   for (const s of result.salaries ?? []) {
@@ -511,7 +572,16 @@ function FundsTable({ result }: { result: SalaryCalcResult }) {
             id: 'brigadier',
             name: 'Бригадир (без замеров)',
             amount: totals.brigadierTotalNet,
-            comment: `получатель: ${result.brigadier?.userName ?? 'не назначен в настройках'}`,
+            comment: `получатель: ${describeRecipients(
+              fundRecipients(
+                result.brigadier?.brigadiers,
+                { amount: totals.brigadierTotal, amountNet: totals.brigadierTotalNet },
+                {
+                  userId: result.brigadier?.userId ?? null,
+                  userName: result.brigadier?.userName ?? null,
+                }
+              )
+            )}`,
             kind: 'total' as const,
           },
           ...(repairCategory
@@ -521,9 +591,9 @@ function FundsTable({ result }: { result: SalaryCalcResult }) {
             id: `vs-${v.categoryId}`,
             name: `ВС — ${v.categoryName}`,
             amount: v.net,
-            comment: `ставка ВС ${formatPercent(v.vsPercent)} · получатель: ${
-              v.userName ?? 'не назначен'
-            }`,
+            comment: `ставка ВС ${formatPercent(v.vsPercent)} · получатель: ${describeRecipients(
+              fundRecipients(v.leads, { amount: v.gross, amountNet: v.net }, v)
+            )}`,
             kind: 'total' as const,
           })),
           // «Материалы» — не направление договоров: фонд ВС с оплат журнала ДП
@@ -537,9 +607,7 @@ function FundsTable({ result }: { result: SalaryCalcResult }) {
                     result.materials.vsPercent
                   )} от оплат · налог ${
                     result.materials.taxEnforced ? 'удерживается' : 'не удерживается'
-                  } · получатель: ${
-                    result.materials.leadSpecialistName ?? 'не назначен в настройках'
-                  }`,
+                  } · получатель: ${describeRecipients(materialsRecipients(result.materials))}`,
                   kind: 'total' as const,
                 },
               ]
@@ -671,10 +739,18 @@ function OfficesTable({ result }: { result: SalaryCalcResult }) {
 /** Личные начисления менеджерам, замерщикам, ведущим специалистам и бригадиру. */
 function PeopleTables({ result }: { result: SalaryCalcResult }) {
   const hasPersonal = result.byManager.length > 0 || result.bySurveyor.length > 0;
-  const brigadier = result.brigadier?.userId ? result.brigadier : null;
+  // Бригадиры — получатели фонда на дату события (смена внутри периода даёт несколько строк);
+  // в старых зафиксированных ведомостях разреза нет — тогда бригадир из итога один.
+  const brigadiers = result.brigadier
+    ? fundRecipients(
+        result.brigadier.brigadiers,
+        { amount: result.brigadier.total, amountNet: result.brigadier.totalNet },
+        result.brigadier
+      )
+    : [];
   // В старых зафиксированных ведомостях разреза по ведущим специалистам нет.
   const leadSpecialists = result.byLeadSpecialist ?? [];
-  if (!hasPersonal && !brigadier && leadSpecialists.length === 0) return null;
+  if (!hasPersonal && brigadiers.length === 0 && leadSpecialists.length === 0) return null;
   const netFactor = result.settings.netFactor;
   // Договоры, из которых сложился бригадирский фонд (с процентом бригадира).
   const brigadierContracts = result.rows.filter((r) => r.brigadierAmount > 0).length;
@@ -794,17 +870,15 @@ function PeopleTables({ result }: { result: SalaryCalcResult }) {
           />
         </CollapsibleSection>
       ) : null}
-      {brigadier && brigadier.total > 0 ? (
+      {brigadiers.length > 0 ? (
         <CollapsibleSection blockKey="brigadier" title="Бригадир">
           <DataTable
-            data={[
-              {
-                id: brigadier.userId ?? 'brigadier',
-                userName: brigadier.userName ?? '—',
-                contractsCount: brigadierContracts,
-                net: brigadier.totalNet,
-              },
-            ]}
+            data={brigadiers.map((b) => ({
+              id: b.userId,
+              userName: b.userName ?? '—',
+              contractsCount: brigadierContracts,
+              net: b.amountNet,
+            }))}
             columns={[
               {
                 key: 'userName',

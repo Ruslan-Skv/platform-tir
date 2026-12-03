@@ -34,7 +34,25 @@ const params = (
   ...materials,
 });
 
-function resolver(paramsRows: ReturnType<typeof params>[]) {
+/** Период назначения ведущего по «Материалам» (получатель фонда ВС на дату оплаты). */
+const materialsLead = (
+  userId: string | null,
+  dateFrom: string | null = null,
+  dateTo: string | null = null,
+) => ({
+  id: `a-${userId ?? 'none'}-${dateFrom ?? 'start'}`,
+  kind: 'MATERIALS_LEAD' as const,
+  categoryId: null,
+  userId,
+  dateFrom: dateFrom ? day(dateFrom) : null,
+  dateTo: dateTo ? day(dateTo) : null,
+  user: userId ? { id: userId, firstName: 'Ведущий', lastName: userId } : null,
+});
+
+function resolver(
+  paramsRows: ReturnType<typeof params>[],
+  assignments: ReturnType<typeof materialsLead>[] = [],
+) {
   return new SalaryRateResolver({
     params: paramsRows,
     rates: [],
@@ -42,7 +60,7 @@ function resolver(paramsRows: ReturnType<typeof params>[]) {
     salaries: [],
     transports: [],
     plans: [],
-    brigadier: null,
+    assignments,
   } as unknown as ConstructorParameters<typeof SalaryRateResolver>[0]);
 }
 
@@ -72,10 +90,11 @@ function rows(
   movements: ReturnType<typeof movement>[],
   paramsRows: ReturnType<typeof params>[],
   range = { from: '2026-11-01', to: '2026-11-30' },
+  assignments: ReturnType<typeof materialsLead>[] = [],
 ) {
   return buildSalaryMaterialsRows({
     movements: movements as unknown as Parameters<typeof buildSalaryMaterialsRows>[0]['movements'],
-    resolver: resolver(paramsRows),
+    resolver: resolver(paramsRows, assignments),
     from: day(range.from),
     to: day(range.to),
   });
@@ -207,5 +226,29 @@ describe('materialsMovementsWhere — отбор оплат периода', () 
     expect(
       materialsMovementsWhere({ ...period, employeeId: 'u1', isMaterialsLead: true }),
     ).not.toHaveProperty('OR');
+  });
+
+  it('получатель фонда ВС — ведущий по «Материалам» на дату каждой оплаты', () => {
+    const rates = [params(null, null, { materialsManagerPercent: 3, materialsVsPercent: 2 })];
+    // Ведущий сменился 15.11: оплата до смены — прежнему, после — новому
+    const rowsBuilt = rows(
+      [movement('m1', '2026-11-10', 50000), movement('m2', '2026-11-20', 50000)],
+      rates,
+      undefined,
+      [materialsLead('lead1', null, '2026-11-14'), materialsLead('lead2', '2026-11-15')],
+    );
+    expect(rowsBuilt.map((r) => [r.id, r.leadUserId, r.leadUserName, r.vsAmountNet])).toEqual([
+      ['m1', 'lead1', 'lead1 Ведущий', 1000],
+      ['m2', 'lead2', 'lead2 Ведущий', 1000],
+    ]);
+  });
+
+  it('ведущий по «Материалам» не назначен — фонд считается, получатель пустой', () => {
+    const [row] = rows(
+      [movement('m1', '2026-11-10', 50000)],
+      [params(null, null, { materialsManagerPercent: 3, materialsVsPercent: 2 })],
+    );
+    expect(row.vsAmount).toBe(1000);
+    expect(row).toMatchObject({ leadUserId: null, leadUserName: null });
   });
 });

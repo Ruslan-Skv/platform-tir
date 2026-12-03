@@ -1,7 +1,8 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, SalaryAssignmentKind } from '@prisma/client';
 import {
   type EffectivePeriod,
+  findPeriodOn,
   findPeriodsOverlap,
   parseIsoDateOrNull,
   periodLabel,
@@ -57,14 +58,30 @@ export const PLAN_KEYS = [
 
 /** Пользователь для ответов настроек: id + ФИО. */
 export const PERSON_SELECT = { id: true, firstName: true, lastName: true } as const;
-export const BRIGADIER_INCLUDE = { brigadier: { select: PERSON_SELECT } } as const;
-export const MATERIALS_LEAD_INCLUDE = {
-  materialsLeadSpecialist: { select: PERSON_SELECT },
-} as const;
-export const CATEGORY_LEAD_SPECIALIST_INCLUDE = {
-  leadSpecialist: { select: PERSON_SELECT },
-} as const;
 
+/** Строка периода назначения (ведущий направления / ведущий по «Материалам» / бригадир) с ФИО. */
+export type AssignmentRow = EffectivePeriod & {
+  id: string;
+  kind: SalaryAssignmentKind;
+  categoryId: string | null;
+  userId: string | null;
+  user: { firstName: string | null; lastName: string | null } | null;
+};
+
+/** Ключ связки назначений: вид + направление (у глобальных видов — null). */
+export function assignmentKey(kind: SalaryAssignmentKind, categoryId: string | null): string {
+  return categoryId === null ? kind : `${kind}|${categoryId}`;
+}
+
+/** Подписи видов назначений — для сообщений об ошибках. */
+export const ASSIGNMENT_LABELS: Record<SalaryAssignmentKind, string> = {
+  LEAD: 'Ведущий специалист направления',
+  MATERIALS_LEAD: 'Ведущий специалист по «Материалам»',
+  BRIGADIER: 'Бригадир',
+};
+
+/** Периоды назначений с ФИО получателя — для чтения настроек. */
+export const ASSIGNMENT_USER_INCLUDE = { user: { select: PERSON_SELECT } } as const;
 export type PeriodDatesInput = { id?: string; dateFrom?: string | null; dateTo?: string | null };
 export type ParsedPeriodDates = { id?: string; dateFrom: Date | null; dateTo: Date | null };
 
@@ -137,6 +154,31 @@ export function serializePeriod(
     dateTo: toDateIso(row.dateTo),
     ...values,
   };
+}
+
+/** Период назначения для ответа: id, границы, получатель и его ФИО (null — не назначен). */
+export function serializeAssignmentPeriod(row: AssignmentRow) {
+  return {
+    id: row.id,
+    dateFrom: toDateIso(row.dateFrom),
+    dateTo: toDateIso(row.dateTo),
+    userId: row.userId,
+    userName: userFullName(row.user),
+  };
+}
+
+/** Периоды назначений одной связки → хронологический список для ответа. */
+export function serializeAssignmentPeriods(rows: AssignmentRow[]) {
+  return sortPeriods(rows).map(serializeAssignmentPeriod);
+}
+
+/** Действующее на дату значение связи «периоды → получатель»: id и ФИО либо null. */
+export function assignmentOn(
+  rows: AssignmentRow[],
+  date: Date,
+): { userId: string | null; userName: string | null } {
+  const row = findPeriodOn(rows, date);
+  return { userId: row?.userId ?? null, userName: userFullName(row?.user) };
 }
 
 /** Поля значения периода из запроса (без id и границ, с типами DTO) — для записи в БД. */

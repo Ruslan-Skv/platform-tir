@@ -11,20 +11,20 @@ import {
 import { Type } from 'class-transformer';
 import { SalaryPeriodDatesDto } from './salary-period.dto';
 
-/** Назначение бригадира (не датировано — это не параметр расчёта). */
-export class UpdateSalaryBrigadierDto {
-  /** Пользователь-бригадир (получатель бригадирского фонда); '' / null — не назначен. */
-  @IsOptional()
-  @IsString()
-  brigadierUserId?: string | null;
-}
-
-/** Назначение ведущего специалиста по «Материалам» (не датировано). */
-export class UpdateSalaryMaterialsLeadDto {
-  /** Получатель фонда ВС с оплат журнала ДП «Материалы»; '' / null — не назначен. */
+/** Назначение получателя фонда на период: ведущий направления, ведущий по «Материалам», бригадир. */
+export class SalaryAssignmentPeriodDto extends SalaryPeriodDatesDto {
+  /** Сотрудник-получатель; '' / null — не назначен. */
   @IsOptional()
   @IsString()
   userId?: string | null;
+}
+
+/** Полный список периодов назначения (непрерывная шкала; пустой — никогда не был назначен). */
+export class SaveSalaryAssignmentPeriodsDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SalaryAssignmentPeriodDto)
+  periods: SalaryAssignmentPeriodDto[];
 }
 
 /** Общие параметры на период: налог, дисциплина, премии за места, «QR + Н». */

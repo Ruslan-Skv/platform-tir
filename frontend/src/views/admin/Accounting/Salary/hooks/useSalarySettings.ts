@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type {
+  SalaryAssignmentKind,
+  SalaryAssignmentPeriod,
+  SalaryAssignmentPeriodInput,
   SalaryCategory,
   SalaryCategoryRatesPeriod,
   SalaryCategoryRatesPeriodInput,
@@ -17,10 +20,9 @@ import {
   deleteSalaryRateRule,
   pickCategoryRateValues,
   pickGlobalParamValues,
-  saveSalaryBrigadier,
+  saveSalaryAssignmentPeriods,
   saveSalaryCategoryRates,
   saveSalaryGlobalParams,
-  saveSalaryMaterialsLeadSpecialist,
   updateSalaryCategory,
   upsertSalaryRateRule,
 } from '@/shared/api/accounting/admin-salary';
@@ -70,6 +72,24 @@ const RATE_KEYS = Object.keys({
   brigadierPercent: 0,
   minPrepaidPercent: 0,
 }) as Array<keyof SalaryCategoryRatesValues>;
+
+/** Значение периода назначения — получатель (для сравнения «затрагивает прошедшие дни»). */
+const assignmentValueOf = (period: SalaryAssignmentPeriodInput) => ({ userId: period.userId });
+
+/** Какое назначение редактируется: вид + направление (у глобальных видов — null). */
+export interface AssignmentTarget {
+  kind: SalaryAssignmentKind;
+  categoryId: string | null;
+  /** Подпись поля в настройках: «Бригадир», «ВС — Окна». */
+  label: string;
+  /** Название для заголовка модалки: «бригадира», «ведущего специалиста — Окна». */
+  subject: string;
+}
+
+/** Назначение с его периодами из настроек. */
+export type AssignmentTargetWithPeriods = AssignmentTarget & {
+  periods: SalaryAssignmentPeriod[];
+};
 
 /**
  * Логика вкладки «Настройки» (суперадмин): общие параметры по периодам, назначения,
@@ -188,45 +208,108 @@ export function useSalarySettings(
     if (target) void saveParamsPeriods(removeContinuousPeriod(paramsPeriods, target.id));
   }, [pendingDeleteParams, paramsPeriods, saveParamsPeriods]);
 
-  // ===== Назначения (не датированы): бригадир, ведущий специалист по «Материалам»
-  // и ведущие специалисты направлений =====
+  // ===== Назначения получателей фондов по периодам: бригадир, ведущий по «Материалам»,
+  // ведущие специалисты направлений. Выбор в списке открывает «применить с даты» =====
 
-  const [brigadierSaving, setBrigadierSaving] = useState(false);
-  const brigadierUserId = settings?.global.brigadierUserId ?? '';
+  const [assignmentSaving, setAssignmentSaving] = useState(false);
+  /** Модалка «применить с даты»: null — закрыта; replaceId — правка существующего периода. */
+  const [assignmentModal, setAssignmentModal] = useState<{
+    target: AssignmentTargetWithPeriods;
+    userId: string;
+    replaceId?: string;
+  } | null>(null);
+  const [pendingDeleteAssignment, setPendingDeleteAssignment] = useState<{
+    target: AssignmentTarget;
+    next: SalaryAssignmentPeriodInput[];
+  } | null>(null);
 
-  const changeBrigadier = useCallback(
-    async (userId: string) => {
-      setBrigadierSaving(true);
-      await run(() => saveSalaryBrigadier(userId || null), 'Бригадир назначен');
-      setBrigadierSaving(false);
-    },
-    [run]
-  );
-
-  const [materialsLeadSaving, setMaterialsLeadSaving] = useState(false);
-  const materialsLeadSpecialistUserId = settings?.global.materialsLeadSpecialistUserId ?? '';
-
-  const changeMaterialsLeadSpecialist = useCallback(
-    async (userId: string) => {
-      setMaterialsLeadSaving(true);
-      await run(
-        () => saveSalaryMaterialsLeadSpecialist(userId || null),
-        'Ведущий специалист по «Материалам» назначен'
+  /** Периоды назначения связки из настроек (хронологически). */
+  const assignmentPeriods = useCallback(
+    (target: Pick<AssignmentTarget, 'kind' | 'categoryId'>): SalaryAssignmentPeriod[] => {
+      if (target.kind === 'BRIGADIER') return settings?.global.brigadierPeriods ?? [];
+      if (target.kind === 'MATERIALS_LEAD') return settings?.global.materialsLeadPeriods ?? [];
+      return (
+        settings?.categories.find((category) => category.id === target.categoryId)?.leadPeriods ??
+        []
       );
-      setMaterialsLeadSaving(false);
+    },
+    [settings]
+  );
+
+  const assignmentTargets = useCallback(
+    (): AssignmentTargetWithPeriods[] => [
+      {
+        kind: 'BRIGADIER',
+        categoryId: null,
+        label: 'Бригадир',
+        subject: 'бригадира',
+        periods: settings?.global.brigadierPeriods ?? [],
+      },
+      {
+        kind: 'MATERIALS_LEAD',
+        categoryId: null,
+        label: 'ВС — Материалы (оплаты ДП)',
+        subject: 'ведущего специалиста по «Материалам»',
+        periods: settings?.global.materialsLeadPeriods ?? [],
+      },
+      ...(settings?.categories ?? []).map((category) => ({
+        kind: 'LEAD' as const,
+        categoryId: category.id,
+        label: `ВС — ${category.name}${category.isActive ? '' : ' (неактивно)'}`,
+        subject: `ведущего специалиста — ${category.name}`,
+        periods: category.leadPeriods,
+      })),
+    ],
+    [settings]
+  );
+
+  /** Выбор сотрудника в списке → модалка «применить с даты» (сегодня по умолчанию). */
+  const openAssignmentModal = useCallback(
+    (kind: SalaryAssignmentKind, categoryId: string | null, userId: string) => {
+      const target = assignmentTargets().find(
+        (item) => item.kind === kind && item.categoryId === categoryId
+      );
+      if (!target) return;
+      setAssignmentModal({ target, userId });
+    },
+    [assignmentTargets]
+  );
+
+  /** Сохранить полный список периодов назначения. */
+  const saveAssignmentPeriods = useCallback(
+    async (
+      target: Pick<AssignmentTarget, 'kind' | 'categoryId'>,
+      next: SalaryAssignmentPeriodInput[]
+    ) => {
+      setAssignmentSaving(true);
+      const ok = await run(
+        () => saveSalaryAssignmentPeriods(target.kind, target.categoryId, next),
+        'Назначение сохранено'
+      );
+      setAssignmentSaving(false);
+      return ok;
     },
     [run]
   );
 
-  const [leadSavingId, setLeadSavingId] = useState<string | null>(null);
-  const changeLeadSpecialist = useCallback(
-    async (categoryId: string, userId: string) => {
-      setLeadSavingId(categoryId);
-      await run(() => updateSalaryCategory(categoryId, { leadSpecialistUserId: userId || null }));
-      setLeadSavingId(null);
+  const requestDeleteAssignmentPeriod = useCallback(
+    (target: AssignmentTarget, period: SalaryAssignmentPeriod) => {
+      const all = assignmentPeriods(target);
+      const next = removeContinuousPeriod(all, period.id);
+      if (periodsAffectPast(all, next, todayIso, assignmentValueOf, { includeToday: false })) {
+        setPendingDeleteAssignment({ target, next });
+        return;
+      }
+      void saveAssignmentPeriods(target, next);
     },
-    [run]
+    [assignmentPeriods, saveAssignmentPeriods, todayIso]
   );
+
+  const confirmDeleteAssignment = useCallback(() => {
+    const target = pendingDeleteAssignment;
+    setPendingDeleteAssignment(null);
+    if (target) void saveAssignmentPeriods(target.target, target.next);
+  }, [pendingDeleteAssignment, saveAssignmentPeriods]);
 
   // ===== Направления: справочники через модалку, ставки «с даты» =====
 
@@ -407,15 +490,24 @@ export function useSalarySettings(
     requestDeleteParamsPeriod,
     cancelDeleteParams: () => setPendingDeleteParams(null),
     confirmDeleteParams,
-    // назначения
-    brigadierUserId,
-    brigadierSaving,
-    changeBrigadier,
-    materialsLeadSpecialistUserId,
-    materialsLeadSaving,
-    changeMaterialsLeadSpecialist,
-    leadSavingId,
-    changeLeadSpecialist,
+    // назначения по периодам
+    assignmentTargets,
+    assignmentSaving,
+    openAssignmentModal,
+    assignmentModal,
+    closeAssignmentModal: () => setAssignmentModal(null),
+    /** Сменить сотрудника в открытой модалке (select внутри модалки). */
+    setAssignmentModalUser: (userId: string) =>
+      setAssignmentModal((current) => (current ? { ...current, userId } : current)),
+    openAssignmentPeriodEdit: (
+      target: AssignmentTargetWithPeriods,
+      period: SalaryAssignmentPeriod
+    ) => setAssignmentModal({ target, userId: period.userId ?? '', replaceId: period.id }),
+    saveAssignmentPeriods,
+    pendingDeleteAssignment,
+    requestDeleteAssignmentPeriod,
+    cancelDeleteAssignment: () => setPendingDeleteAssignment(null),
+    confirmDeleteAssignment,
     // направления
     categoryModalOpen,
     editingCategory,

@@ -1,4 +1,16 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
+import { SalaryAssignmentKind } from '@prisma/client';
 
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -6,12 +18,11 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SalarySettingsService } from './services/salary-settings.service';
 import { SalaryPeriodSettingsService } from './services/salary-period-settings.service';
 import {
+  SaveSalaryAssignmentPeriodsDto,
   SaveSalaryEmployeeSalaryPeriodsDto,
   SaveSalaryEmployeeTransportPeriodsDto,
   SaveSalaryGlobalParamsDto,
   SaveSalarySalesPlanPeriodsDto,
-  UpdateSalaryBrigadierDto,
-  UpdateSalaryMaterialsLeadDto,
 } from './dto/save-salary-global-settings.dto';
 import {
   CreateSalaryCategoryDto,
@@ -22,9 +33,9 @@ import {
 
 /**
  * Настройки расчёта з/п. Просмотр — роли раздела, изменение — только суперадмин.
- * Числовые параметры (налог, дисциплина, премии, ставки, оклады, планы) действуют
- * по периодам — значения берутся на дату события, поэтому смена настроек не меняет
- * расчёт за прошедшие периоды.
+ * Числовые параметры (налог, дисциплина, премии, ставки, оклады, планы) и назначения
+ * получателей фондов действуют по периодам — значения берутся на дату события, поэтому
+ * смена настроек не меняет расчёт за прошедшие периоды.
  */
 const SALARY_SECTION_ROLES = [
   'SUPER_ADMIN',
@@ -47,7 +58,7 @@ export class SalarySettingsController {
     return this.settings.getSettings();
   }
 
-  // --- Общие параметры (непрерывная шкала периодов) и назначение бригадира ---
+  // --- Общие параметры (непрерывная шкала периодов) ---
 
   @Put('global-params')
   @Roles('SUPER_ADMIN')
@@ -55,17 +66,40 @@ export class SalarySettingsController {
     return this.periods.saveGlobalParams(dto);
   }
 
-  @Put('global')
+  // --- Назначения получателей фондов по периодам: бригадир, ведущий по «Материалам» ---
+
+  @Put('assignments/:kind')
   @Roles('SUPER_ADMIN')
-  saveBrigadier(@Body() dto: UpdateSalaryBrigadierDto) {
-    return this.settings.saveBrigadier(dto);
+  saveAssignment(@Param('kind') kind: string, @Body() dto: SaveSalaryAssignmentPeriodsDto) {
+    return this.periods.saveAssignmentPeriods(this.assignmentKind(kind, false), null, dto);
   }
 
-  /** Ведущий специалист по «Материалам» — получатель фонда ВС с оплат журнала ДП. */
-  @Put('materials-lead-specialist')
+  /** Ведущий специалист направления: периоды назначения. */
+  @Put('assignments/:kind/:categoryId')
   @Roles('SUPER_ADMIN')
-  saveMaterialsLeadSpecialist(@Body() dto: UpdateSalaryMaterialsLeadDto) {
-    return this.settings.saveMaterialsLeadSpecialist(dto);
+  saveCategoryAssignment(
+    @Param('kind') kind: string,
+    @Param('categoryId') categoryId: string,
+    @Body() dto: SaveSalaryAssignmentPeriodsDto,
+  ) {
+    return this.periods.saveAssignmentPeriods(this.assignmentKind(kind, true), categoryId, dto);
+  }
+
+  /** Вид назначения из маршрута: глобальный (без направления) либо ведущий направления. */
+  private assignmentKind(kind: string, withCategory: boolean): SalaryAssignmentKind {
+    const value = kind.toUpperCase() as SalaryAssignmentKind;
+    if (!Object.values(SalaryAssignmentKind).includes(value)) {
+      throw new BadRequestException(`Неизвестный вид назначения: ${kind}`);
+    }
+    const isLead = value === SalaryAssignmentKind.LEAD;
+    if (isLead !== withCategory) {
+      throw new BadRequestException(
+        isLead
+          ? 'Для ведущего направления укажите направление'
+          : 'Направление указывается только для ведущего направления',
+      );
+    }
+    return value;
   }
 
   // --- Оклады, доплаты «транспортные» и планы продаж: периоды по сотруднику ---

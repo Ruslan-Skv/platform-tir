@@ -6,7 +6,12 @@ import type { ReactNode } from 'react';
 import type { SalaryCalcResult } from '@/shared/api/accounting/admin-salary';
 import type { CrmUser, Office } from '@/shared/api/admin-crm';
 
-import { SalaryCalcView } from './SalaryCalcView';
+import {
+  SalaryCalcView,
+  describeRecipients,
+  fundRecipients,
+  materialsRecipients,
+} from './SalaryCalcView';
 import type { SalaryCalcModel } from './hooks/useSalaryCalc';
 import { formatMoney } from './salary-page.constants';
 
@@ -317,5 +322,120 @@ describe('SalaryCalcView — отрисовка расчёта', () => {
     const total = screen.getByText('К выплате всего').closest('div') as HTMLElement;
     // менеджеры 900 + оклад 50 000
     expect(within(total).getByText(money(50900))).toBeTruthy();
+  });
+});
+
+describe('получатели фондов на дату события', () => {
+  const single = { userId: 'u9', userName: 'Пётр Петров' };
+
+  it('разрез по получателям есть — он и используется', () => {
+    const split = [
+      { userId: 'u1', userName: 'Иван Иванов', amount: 1050, amountNet: 966 },
+      { userId: 'u2', userName: 'Пётр Петров', amount: 450, amountNet: 414 },
+    ];
+    expect(fundRecipients(split, { amount: 1500, amountNet: 1380 }, single)).toBe(split);
+  });
+
+  it('старая ведомость без разреза: весь фонд — один получатель из итога', () => {
+    expect(fundRecipients(undefined, { amount: 1500, amountNet: 1380 }, single)).toEqual([
+      { userId: 'u9', userName: 'Пётр Петров', amount: 1500, amountNet: 1380 },
+    ]);
+  });
+
+  it('получатель не назначен или фонд нулевой — пусто', () => {
+    expect(
+      fundRecipients(undefined, { amount: 1500, amountNet: 1380 }, { userId: null, userName: null })
+    ).toEqual([]);
+    expect(fundRecipients(undefined, { amount: 0, amountNet: 0 }, single)).toEqual([]);
+  });
+
+  it('подпись получателей: один либо «прежний → новый» при смене внутри периода', () => {
+    expect(describeRecipients([{ ...single, amount: 1, amountNet: 1 }])).toBe('Пётр Петров');
+    expect(
+      describeRecipients([
+        { userId: 'u1', userName: 'Иван Иванов', amount: 1, amountNet: 1 },
+        { userId: 'u2', userName: 'Пётр Петров', amount: 1, amountNet: 1 },
+      ])
+    ).toBe('Иван Иванов → Пётр Петров');
+    expect(describeRecipients([])).toBe('не назначен');
+  });
+
+  it('«Материалы»: фонд по ведущим на дату каждой оплаты', () => {
+    const recipients = materialsRecipients({
+      ...result.materials!,
+      leadSpecialistUserId: 'lead',
+      leadSpecialistName: 'Ведущий ВС',
+      rows: [
+        {
+          ...result.materials!.rows[0]!,
+          id: 'm1',
+          vsAmount: 700,
+          vsAmountNet: 700,
+          leadUserId: 'lead1',
+          leadUserName: 'Алексей Старый',
+        },
+        {
+          ...result.materials!.rows[0]!,
+          id: 'm2',
+          vsAmount: 700,
+          vsAmountNet: 700,
+          leadUserId: 'lead2',
+          leadUserName: 'Борис Новый',
+        },
+      ],
+    });
+    expect(recipients).toEqual([
+      { userId: 'lead1', userName: 'Алексей Старый', amount: 700, amountNet: 700 },
+      { userId: 'lead2', userName: 'Борис Новый', amount: 700, amountNet: 700 },
+    ]);
+  });
+
+  it('«Материалы» в старой ведомости: один ведущий из итога, даже если в строках его нет', () => {
+    const recipients = materialsRecipients({
+      ...result.materials!,
+      rows: result.materials!.rows.map((row) => ({ ...row, leadUserId: undefined })),
+    });
+    // Строки фикстуры: оплата 1000 и возврат −200 → фонд 800
+    expect(recipients).toEqual([
+      { userId: 'lead', userName: 'Ведущий ВС', amount: 800, amountNet: 800 },
+    ]);
+  });
+
+  it('при смене ведущего внутри периода фонд делится между двумя сотрудниками', () => {
+    const changed: SalaryCalcResult = {
+      ...result,
+      materials: undefined,
+      vsByCategory: [
+        {
+          categoryId: 'c1',
+          categoryCode: 'WINDOWS',
+          categoryName: 'Окна',
+          vsPercent: 1.5,
+          gross: 1500,
+          net: 1380,
+          // На конец периода — новый ведущий (справочно), начисления — по датам событий
+          userId: 'u2',
+          userName: 'Пётр Петров',
+          leads: [
+            { userId: 'u1', userName: 'Иван Иванов', amount: 1050, amountNet: 966 },
+            { userId: 'u2', userName: 'Пётр Петров', amount: 450, amountNet: 414 },
+          ],
+        },
+      ],
+      byLeadSpecialist: [],
+      totals: { ...result.totals, vsTotal: 1500, salariesTotal: 0, transportAllowancesTotal: 0 },
+      salaries: undefined,
+      transportAllowances: undefined,
+    };
+    renderView(changed);
+
+    // Плитки сотрудников: прежнему ведущему — его доля фонда вместе с з/п менеджера,
+    // новому — только его доля (фонд направления поделился по датам событий)
+    expect(screen.getByText('3 066,00 ₽')).toBeTruthy();
+    expect(screen.getByText('414,00 ₽')).toBeTruthy();
+    expect(screen.getByText('ВС 966 ₽')).toBeTruthy();
+    expect(screen.getByText('ВС 414 ₽')).toBeTruthy();
+    // Детализация фондов: оба получателя в комментарии
+    expect(screen.getByText(/ставка ВС 1,5% · получатель: Иван Иванов → Пётр Петров/)).toBeTruthy();
   });
 });

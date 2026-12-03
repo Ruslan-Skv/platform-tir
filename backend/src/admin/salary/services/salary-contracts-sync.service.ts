@@ -115,7 +115,7 @@ export class SalaryContractsSyncService {
         salaries: [],
         transports: [],
         plans: [],
-        brigadier: null,
+        assignments: [],
       }),
       officeIds: new Set(offices.map((o) => o.id)),
       byPackageId,

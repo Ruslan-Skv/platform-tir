@@ -4,12 +4,11 @@ import { apiFetch } from '@/shared/lib/api-fetch';
 import {
   type SalaryGlobalParamsPeriod,
   getSalarySettings,
-  saveSalaryBrigadier,
+  saveSalaryAssignmentPeriods,
   saveSalaryCategoryRates,
   saveSalaryEmployeePeriods,
   saveSalaryEmployeeTransportPeriods,
   saveSalaryGlobalParams,
-  saveSalaryMaterialsLeadSpecialist,
   saveSalarySalesPlanPeriods,
 } from './admin-salary';
 
@@ -50,11 +49,19 @@ const params: SalaryGlobalParamsPeriod = {
 
 const serverSettings = {
   global: {
-    brigadierUserId: null,
-    brigadierName: null,
+    brigadierUserId: 'u3',
+    brigadierName: 'Сидор Тестов',
     materialsLeadSpecialistUserId: 'u5',
     materialsLeadSpecialistName: 'Ольга Тестова',
     updatedAt: null,
+    // Периоды назначений приходят с сервера не по хронологии — нормализация сортирует
+    brigadierPeriods: [
+      { id: 'ab2', dateFrom: '2026-12-01', dateTo: null, userId: 'u3', userName: 'Сидор Тестов' },
+      { id: 'ab1', dateFrom: null, dateTo: '2026-11-30', userId: null, userName: null },
+    ],
+    materialsLeadPeriods: [
+      { id: 'am1', dateFrom: null, dateTo: null, userId: 'u5', userName: 'Ольга Тестова' },
+    ],
     paramsPeriods: [params],
   },
   employeeSalaries: [{ userId: 'u1', userName: 'Иван Тестов', periods: [] }],
@@ -66,8 +73,11 @@ const serverSettings = {
       id: 'c1',
       code: 'WINDOWS',
       name: 'Окна',
-      leadSpecialistUserId: null,
-      leadSpecialistName: null,
+      leadSpecialistUserId: 'u7',
+      leadSpecialistName: 'Анна Тестова',
+      leadPeriods: [
+        { id: 'al1', dateFrom: null, dateTo: null, userId: 'u7', userName: 'Анна Тестова' },
+      ],
       isActive: true,
       sortOrder: 10,
       ratePeriods: [
@@ -81,6 +91,7 @@ const serverSettings = {
       name: 'Двери',
       leadSpecialistUserId: null,
       leadSpecialistName: null,
+      leadPeriods: [],
       isActive: true,
       sortOrder: 20,
       ratePeriods: [
@@ -122,11 +133,18 @@ describe('getSalarySettings', () => {
     expect(settings.employeeTransports).toEqual([
       { userId: 'u2', userName: 'Пётр Тестов', periods: [] },
     ]);
-    // Ведущий специалист по «Материалам» — назначение синглтона настроек
+    // Назначения получателей фондов — действующие на сегодня и история по периодам
     expect(settings.global).toMatchObject({
+      brigadierUserId: 'u3',
       materialsLeadSpecialistUserId: 'u5',
       materialsLeadSpecialistName: 'Ольга Тестова',
     });
+    // Периоды назначений отсортированы хронологически: «с начала учёта» первым
+    expect(settings.global.brigadierPeriods.map((p) => p.id)).toEqual(['ab1', 'ab2']);
+    expect(windows.leadPeriods).toEqual([
+      { id: 'al1', dateFrom: null, dateTo: null, userId: 'u7', userName: 'Анна Тестова' },
+    ]);
+    expect(doors.leadPeriods).toEqual([]);
   });
 
   it('у направления без периодов ставки — нули', async () => {
@@ -206,8 +224,18 @@ describe('периоды в запросах сохранения', () => {
         percent3: 0,
       },
     ]);
-    await saveSalaryBrigadier('u3');
-    await saveSalaryMaterialsLeadSpecialist('u5');
+    // Назначения получателей фондов — по периодам: глобальные виды без направления,
+    // ведущий направления — с идентификатором направления в маршруте
+    await saveSalaryAssignmentPeriods('BRIGADIER', null, [
+      { id: 'ab1', dateFrom: null, dateTo: '2026-11-30', userId: null },
+      { id: undefined, dateFrom: '2026-12-01', dateTo: null, userId: 'u3' },
+    ]);
+    await saveSalaryAssignmentPeriods('MATERIALS_LEAD', null, [
+      { id: undefined, dateFrom: null, dateTo: null, userId: 'u5' },
+    ]);
+    await saveSalaryAssignmentPeriods('LEAD', 'c1', [
+      { id: undefined, dateFrom: '2026-12-01', dateTo: null, userId: 'u7' },
+    ]);
 
     const urls = mockedApiFetch.mock.calls.map((call) => String(call[0]));
     expect(urls).toEqual([
@@ -215,8 +243,9 @@ describe('периоды в запросах сохранения', () => {
       'http://localhost:3001/api/v1/admin/salary/settings/employee-salaries/u1',
       'http://localhost:3001/api/v1/admin/salary/settings/employee-transports/u4',
       'http://localhost:3001/api/v1/admin/salary/settings/sales-plans/u2',
-      'http://localhost:3001/api/v1/admin/salary/settings/global',
-      'http://localhost:3001/api/v1/admin/salary/settings/materials-lead-specialist',
+      'http://localhost:3001/api/v1/admin/salary/settings/assignments/BRIGADIER',
+      'http://localhost:3001/api/v1/admin/salary/settings/assignments/MATERIALS_LEAD',
+      'http://localhost:3001/api/v1/admin/salary/settings/assignments/LEAD/c1',
     ]);
     expect(JSON.parse(String(mockedApiFetch.mock.calls[0]![1]!.body))).toEqual({
       periods: [{ id: 'r1', dateFrom: null, dateTo: null, ...rates }],
@@ -228,11 +257,15 @@ describe('периоды в запросах сохранения', () => {
     expect(JSON.parse(String(mockedApiFetch.mock.calls[2]![1]!.body))).toEqual({
       periods: [{ id: 't1', dateFrom: '2026-12-01', dateTo: null, monthlyAmount: 7000 }],
     });
+    // Назначение: только id, границы и получатель, в порядке хронологии
     expect(JSON.parse(String(mockedApiFetch.mock.calls[4]![1]!.body))).toEqual({
-      brigadierUserId: 'u3',
+      periods: [
+        { id: 'ab1', dateFrom: null, dateTo: '2026-11-30', userId: null },
+        { dateFrom: '2026-12-01', dateTo: null, userId: 'u3' },
+      ],
     });
-    expect(JSON.parse(String(mockedApiFetch.mock.calls[5]![1]!.body))).toEqual({
-      userId: 'u5',
+    expect(JSON.parse(String(mockedApiFetch.mock.calls[6]![1]!.body))).toEqual({
+      periods: [{ dateFrom: '2026-12-01', dateTo: null, userId: 'u7' }],
     });
   });
 

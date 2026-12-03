@@ -227,9 +227,7 @@ model User {
   salaryContractsManager                  SalaryContract[]                          @relation("SalaryContractManager")
   salaryContractsSurveyor                 SalaryContract[]                          @relation("SalaryContractSurveyor")
   salarySettlementsCreated                SalarySettlement[]                        @relation("SalarySettlementCreatedBy")
-  salaryGlobalSettingBrigadier            SalaryGlobalSetting[]                     @relation("SalaryGlobalSettingBrigadier")
-  salaryGlobalSettingMaterialsLead        SalaryGlobalSetting[]                     @relation("SalaryGlobalSettingMaterialsLeadSpecialist")
-  salaryCategoriesLeadSpecialist          SalaryCategory[]                          @relation("SalaryCategoryLeadSpecialist")
+  salaryPersonAssignments                 SalaryPersonAssignment[]                  @relation("SalaryPersonAssignmentUser")
   salaryEmployeeSalaries                  SalaryEmployeeSalary[]
   salaryEmployeeTransports                SalaryEmployeeTransport[]
   salaryManagerSalesPlans                 SalaryManagerSalesPlan[]
@@ -5247,6 +5245,13 @@ enum SalarySettlementStatus {
   CONFIRMED
 }
 
+/// Вид назначения получателя фонда з/п (действует по периодам — SalaryPersonAssignment)
+enum SalaryAssignmentKind {
+  LEAD /// Ведущий специалист направления (получатель фонда ВС по договорам направления)
+  MATERIALS_LEAD /// Ведущий специалист по «Материалам» (фонд ВС с оплат журнала ДП)
+  BRIGADIER /// Бригадир (получатель бригадирского фонда)
+}
+
 /// Подмена менеджера на период отпуска или длительного больничного:
 /// создаётся супер-админом вручную. В период подмены з/п по договорам
 /// отсутствующего менеджера и его личные продажи по платежам ДП
@@ -5275,26 +5280,40 @@ model ManagerSubstitution {
   @@map("manager_substitutions")
 }
 
-/// Назначение бригадира для расчёта з/п (одна строка; редактирует суперадмин).
-/// Числовые параметры расчёта датированы и живут в SalaryGlobalParams.
+/// Строка-синглтон настроек расчёта з/п (маркер первичного посева; редактирует суперадмин).
+/// Назначения получателей фондов (бригадир, ведущие специалисты) датированы и живут
+/// в SalaryPersonAssignment; числовые параметры — в SalaryGlobalParams.
 model SalaryGlobalSetting {
   id String @id @default("singleton")
-
-  /// Пользователь-бригадир, которому начисляется бригадирский фонд
-  /// (может совмещать с ролью замерщика)
-  brigadierUserId String?
-  brigadier       User?   @relation("SalaryGlobalSettingBrigadier", fields: [brigadierUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-
-  /// Ведущий специалист по «Материалам»: получает з/п ВС с оплат журнала ДП
-  /// с направлением «Материалы». Договоров у «Материалов» нет — это не направление;
-  /// ставки живут в общих параметрах (SalaryGlobalParams.materials*).
-  materialsLeadSpecialistUserId String?
-  materialsLeadSpecialist       User?   @relation("SalaryGlobalSettingMaterialsLeadSpecialist", fields: [materialsLeadSpecialistUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@map("salary_global_settings")
+}
+
+/// Назначение получателя фонда з/п на период: с dateFrom по dateTo включительно
+/// (dateTo = null — бессрочно). Шкала непрерывная, как у ставок направлений:
+/// в расчёте получатель берётся на дату события (заключение / закрытие / доп. соглашение,
+/// оплата «Материалов»), поэтому смена сотрудника не пересчитывает прошедшие периоды.
+/// userId = null — «не назначен» (фонд никому не начисляется); categoryId — только для LEAD.
+model SalaryPersonAssignment {
+  id         String               @id @default(cuid())
+  kind       SalaryAssignmentKind
+  categoryId String?
+  userId     String?
+  dateFrom   DateTime?            @db.Date
+  dateTo     DateTime?            @db.Date
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  category SalaryCategory? @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  user     User?           @relation("SalaryPersonAssignmentUser", fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+
+  @@index([kind, categoryId, dateFrom])
+  @@index([dateTo])
+  @@map("salary_person_assignments")
 }
 
 /// Общие параметры расчёта з/п, действующие на период: с dateFrom по dateTo включительно
@@ -5356,17 +5375,14 @@ model SalaryGlobalParams {
 }
 
 /// Направление договоров для расчёта з/п (окна, двери, потолки, жалюзи, ремонт, мебель).
-/// Ставки направления датированы и живут в SalaryCategoryRates.
+/// Ставки направления датированы и живут в SalaryCategoryRates; ведущий специалист
+/// (получатель фонда ВС) — датированные периоды SalaryPersonAssignment (kind = LEAD).
 model SalaryCategory {
   id String @id @default(cuid())
 
   /// Код направления (уникальный)
   code String @unique
   name String
-
-  /// Пользователь — ведущий специалист направления, получающий з/п ВС по нему
-  leadSpecialistUserId String?
-  leadSpecialist       User?   @relation("SalaryCategoryLeadSpecialist", fields: [leadSpecialistUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
   isActive  Boolean  @default(true)
   sortOrder Int      @default(0)
@@ -5376,6 +5392,7 @@ model SalaryCategory {
   contracts   SalaryContract[]
   rateRules   SalaryRateRule[]
   ratePeriods SalaryCategoryRates[]
+  leadPeriods SalaryPersonAssignment[]
 
   @@map("salary_categories")
 }

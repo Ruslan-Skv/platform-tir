@@ -5,8 +5,13 @@ import {
 } from '../../../common/utils/manager-substitutions.helper';
 import { PrismaService } from '../../../database/prisma.service';
 import { SalaryBonusesService } from './salary-bonuses.service';
-import { buildSalaryCalcRows, CONTRACT_CALC_INCLUDE } from './salary-calc-rows';
-import { buildLeadSpecialistTotals } from './salary-lead-specialists';
+import {
+  buildSalaryCalcRows,
+  CONTRACT_CALC_INCLUDE,
+  splitFundByShares,
+  type SalaryFundPart,
+} from './salary-calc-rows';
+import { buildLeadSpecialistTotals, type CategoryVsFund } from './salary-lead-specialists';
 import { applySubstitutionCredits } from './salary-manager-credits';
 import {
   buildSalaryMaterialsRows,
@@ -20,8 +25,34 @@ import { loadSalaryRateResolver } from './salary-rate-resolver';
 import { loadPaidAmounts, loadPrepaidReachedDates } from './salary-prepaid.helper';
 import { calculateTransportAllowances } from './salary-transport-allowances.helper';
 
-/** Данные пользователя (id + ФИО) для ответов расчёта. */
-const PERSON_SELECT = { id: true, firstName: true, lastName: true } as const;
+type Person = { firstName: string | null; lastName: string | null } | null;
+
+/** ФИО пользователя для ответов («Фамилия Имя»), либо null. */
+function personName(person: Person): string | null {
+  return [person?.lastName, person?.firstName].filter(Boolean).join(' ').trim() || null;
+}
+
+/** Накопленные доли фонда строк расчёта (vsParts / brigadierParts) по получателям — веса
+ *  для разбиения общего итога фонда между получателями. */
+function groupFundWeights(
+  rows: Array<{ vsParts: SalaryFundPart[]; brigadierParts: SalaryFundPart[] }>,
+  key: 'vsParts' | 'brigadierParts',
+) {
+  const byUser = new Map<string, { userId: string; userName: string | null; amount: number }>();
+  for (const row of rows) {
+    for (const part of row[key]) {
+      if (!part.userId) continue;
+      const group = byUser.get(part.userId) ?? {
+        userId: part.userId,
+        userName: part.userName,
+        amount: 0,
+      };
+      group.amount = round2(group.amount + part.amount);
+      byUser.set(part.userId, group);
+    }
+  }
+  return [...byUser.values()];
+}
 
 /**
  * Расчёт з/п за период — перенос логики Google-таблицы «Новая таблица 2025».
@@ -94,13 +125,24 @@ export class SalaryCalculationService {
           ),
         ]
       : [];
+    // Все настройки (налог, ставки направлений, правила, оклады, планы, назначения) —
+    // периодами; значения берутся на дату события через резолвер.
+    const [resolver, categories] = await Promise.all([
+      loadSalaryRateResolver(this.prisma, { employeeId: input.employeeId }),
+      this.prisma.salaryCategory.findMany(),
+    ]);
+    // Направления, где сотрудник — ведущий специалист хотя бы на один день периода
+    // (назначение датировано: в SQL это не выразить — берём из периодов резолвера).
+    const ledCategoryIds = input.employeeId
+      ? resolver.ledCategoryIds(input.employeeId, from, to)
+      : [];
     const employeeFilter = input.employeeId
       ? [
           {
             OR: [
               { managerId: input.employeeId },
               { surveyorId: input.employeeId },
-              { category: { leadSpecialistUserId: input.employeeId } },
+              ...(ledCategoryIds.length > 0 ? [{ categoryId: { in: ledCategoryIds } }] : []),
               ...(absentIdsForEmployee.length > 0
                 ? [{ managerId: { in: absentIdsForEmployee } }]
                 : []),
@@ -110,34 +152,26 @@ export class SalaryCalculationService {
       : [];
     const CONTRACT_INCLUDE = CONTRACT_CALC_INCLUDE;
 
-    // Все настройки (налог, ставки направлений, правила, оклады, планы) — периодами;
-    // значения берутся на дату события через резолвер.
-    const [resolver, categories, contracts] = await Promise.all([
-      loadSalaryRateResolver(this.prisma, { employeeId: input.employeeId }),
-      this.prisma.salaryCategory.findMany({
-        include: { leadSpecialist: { select: PERSON_SELECT } },
-      }),
-      this.prisma.salaryContract.findMany({
-        where: {
-          officeId: input.officeId,
-          AND: [
-            {
-              OR: [
-                { signedAt: { gte: from, lte: to } },
-                { closedAt: { gte: from, lte: to } },
-                { extraBills: { some: { date: { gte: from, lte: to } } } },
-                // Договор, заключённый раньше, но набравший минимальную предоплату
-                // в периоде — з/п стартует с этой даты.
-                { prepaidReachedAt: { gte: from, lte: to } },
-              ],
-            },
-            ...employeeFilter,
-          ],
-        },
-        include: CONTRACT_INCLUDE,
-        orderBy: [{ signedAt: 'asc' }, { createdAt: 'asc' }],
-      }),
-    ]);
+    const contracts = await this.prisma.salaryContract.findMany({
+      where: {
+        officeId: input.officeId,
+        AND: [
+          {
+            OR: [
+              { signedAt: { gte: from, lte: to } },
+              { closedAt: { gte: from, lte: to } },
+              { extraBills: { some: { date: { gte: from, lte: to } } } },
+              // Договор, заключённый раньше, но набравший минимальную предоплату
+              // в периоде — з/п стартует с этой даты.
+              { prepaidReachedAt: { gte: from, lte: to } },
+            ],
+          },
+          ...employeeFilter,
+        ],
+      },
+      include: CONTRACT_INCLUDE,
+      orderBy: [{ signedAt: 'asc' }, { createdAt: 'asc' }],
+    });
 
     // Авто-договоры, набравшие минимальную предоплату в периоде: актуальная дата
     // живёт в оплатах пакета, поэтому выборка по датам записи могла их не взять.
@@ -203,8 +237,9 @@ export class SalaryCalculationService {
           from,
           to,
           employeeId: input.employeeId,
+          // Ведущий по «Материалам» хотя бы на один день периода видит все оплаты
           isMaterialsLead:
-            input.employeeId != null && resolver.materialsLeadSpecialist?.id === input.employeeId,
+            input.employeeId != null && resolver.isMaterialsLeadIn(input.employeeId, from, to),
           absentManagerIds: absentIdsForEmployee,
         }),
         select: MATERIALS_MOVEMENT_SELECT,
@@ -223,11 +258,12 @@ export class SalaryCalculationService {
       subPeriods,
       substitutions: allSubstitutions,
     });
-    /** Итоги «Материалов» за период (ставки — на конец периода, получатель фонда ВС). */
+    /** Итоги «Материалов» за период (ставки и получатель — на конец периода, справочно;
+     * начисления по получателям — из leadUserId строк, на дату каждой оплаты). */
     const materials = summarizeMaterialsRows(
       materialsRows,
       resolver.globalParamsAt(to),
-      resolver.materialsLeadSpecialist,
+      resolver.materialsLeadAt(to),
     );
     /** Периоды подмен для переатрибуции продаж в премиях (без имён). */
     const bonusSubstitutions: ManagerSubstitutionPeriod[] = subPeriods;
@@ -424,9 +460,52 @@ export class SalaryCalculationService {
       .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
 
     // Суммы «нет» фондов — из строк: налог мог меняться внутри периода.
+    // Получатель фонда — ведущий направления на дату события: при смене ведущего внутри
+    // периода фонд направления делится между прежним и новым (разрез leads).
     const vsByCategory = activeCategories.map((c) => {
       const categoryRows = rows.filter((r) => r.categoryId === c.id);
       const gross = round2(categoryRows.reduce((s, r) => s + r.vsAmount, 0));
+      const net = netTotal(
+        gross,
+        categoryRows.reduce((s, r) => s + r.vsAmountNet, 0),
+      );
+      // Разбивка по получателям — от итогов категории (метод наибольшего остатка): сумма
+      // фондов получателей равна gross / net направления до копейки, поэтому плитки
+      // сотрудников сходятся с итогом «К выплате всего». Веса — накопленные доли строк.
+      const weightsByUser = new Map<
+        string,
+        { userName: string | null; gross: number; net: number }
+      >();
+      for (const row of categoryRows) {
+        for (const part of row.vsParts) {
+          if (!part.userId) continue;
+          const weight = weightsByUser.get(part.userId) ?? {
+            userName: part.userName,
+            gross: 0,
+            net: 0,
+          };
+          weight.gross = round2(weight.gross + part.amount);
+          weight.net = round2(weight.net + part.amountNet);
+          weightsByUser.set(part.userId, weight);
+        }
+      }
+      const userIds = [...weightsByUser.keys()];
+      const split = splitFundByShares(
+        gross,
+        net,
+        userIds.map((id) => ({
+          recipient: { userId: id, userName: weightsByUser.get(id)!.userName },
+          weight: weightsByUser.get(id)!.gross,
+        })),
+      );
+      const leads: CategoryVsFund[] = split.byRecipient.map((part) => ({
+        userId: part.userId ?? '',
+        userName: part.userName,
+        categoryName: c.name,
+        gross: part.amount,
+        net: part.amountNet,
+      }));
+      const leadOnEnd = resolver.leadAt(c.id, to);
       return {
         categoryId: c.id,
         categoryCode: c.code,
@@ -434,25 +513,21 @@ export class SalaryCalculationService {
         // Процент ВС для справки — ставка направления на конец периода расчёта
         vsPercent: resolver.categoryRatesAt(c.id, to).vsPercent,
         gross,
-        net: netTotal(
-          gross,
-          categoryRows.reduce((s, r) => s + r.vsAmountNet, 0),
-        ),
-        // Получатель фонда ВС направления — из привязки в настройках направлений.
-        userId: c.leadSpecialistUserId ?? null,
-        userName:
-          c.leadSpecialist != null
-            ? [c.leadSpecialist.lastName, c.leadSpecialist.firstName]
-                .filter(Boolean)
-                .join(' ')
-                .trim() || null
-            : null,
+        net,
+        // Получатель на конец периода — для справки (как ставка); начисления — в leads
+        userId: leadOnEnd?.id ?? null,
+        userName: personName(leadOnEnd),
+        leads,
       };
     });
 
     // З/п ведущих специалистов — по получателям фондов ВС направлений и фонда ВС
-    // «Материалов» (назначение в настройках).
-    const byLeadSpecialist = buildLeadSpecialistTotals(vsByCategory, materials, netTotal);
+    // «Материалов» (ведущий на дату каждой оплаты).
+    const byLeadSpecialist = buildLeadSpecialistTotals(
+      vsByCategory.flatMap((v) => v.leads),
+      materialsRows,
+      netTotal,
+    );
 
     const brigadierFund = round2(rows.reduce((s, r) => s + r.brigadierAmount, 0));
     const brigadierFundNetSum = rows.reduce((s, r) => s + r.brigadierAmountNet, 0);
@@ -460,15 +535,20 @@ export class SalaryCalculationService {
     // со старыми зафиксированными ведомостями).
     const brigadierTotal = brigadierFund;
     const brigadierTotalNet = netTotal(brigadierTotal, brigadierFundNetSum);
-    // Бригадирский фонд закреплён за пользователем из настроек (может совмещать
-    // роль замерщика — тогда з/п складывается из обеих частей).
-    const brigadierUserName =
-      resolver.brigadier != null
-        ? [resolver.brigadier.lastName, resolver.brigadier.firstName]
-            .filter(Boolean)
-            .join(' ')
-            .trim() || null
-        : null;
+    // Бригадирский фонд закреплён за бригадиром на дату события (может совмещать
+    // роль замерщика — тогда з/п складывается из обеих частей). При смене бригадира
+    // внутри периода фонд делится между прежним и новым (разрез brigadiers) — от общего
+    // итога фонда, чтобы сумма по получателям равнялась brigadierTotalNet до копейки.
+    const brigadierOnEnd = resolver.brigadierAt(to);
+    const brigadiers = splitFundByShares(
+      brigadierTotal,
+      brigadierTotalNet,
+      groupFundWeights(rows, 'brigadierParts').map((w) => ({
+        recipient: { userId: w.userId, userName: w.userName },
+        weight: w.amount,
+      })),
+    ).byRecipient;
+    const brigadierUserName = personName(brigadierOnEnd);
     const managerPersonalTotal = round2(
       Array.from(byManager.values()).reduce((s, m) => s + m.amount, 0),
     );
@@ -526,10 +606,13 @@ export class SalaryCalculationService {
         stats,
       },
       brigadier: {
-        userId: resolver.brigadier?.id ?? null,
+        /** Бригадир на конец периода — для справки; начисления — в brigadiers. */
+        userId: brigadierOnEnd?.id ?? null,
         userName: brigadierUserName,
         total: brigadierTotal,
         totalNet: brigadierTotalNet,
+        /** Фонд по получателям — бригадирам на дату события (сумма = totalNet). */
+        brigadiers,
       },
       /** «Материалы»: оплаты журнала ДП с направлением «Материалы» — итоги и строки расчёта. */
       materials: { ...materials, rows: materialsRows },

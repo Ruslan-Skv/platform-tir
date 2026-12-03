@@ -51,6 +51,8 @@ const materialsRow = (paymentDate: string, managerAmount: number): SalaryMateria
   managerAmount,
   vsAmount: 1000,
   vsAmountNet: 1000,
+  leadUserId: 'lead1',
+  leadUserName: 'Ведущий ВС',
   creditedManagers: [],
   substitutionApplied: false,
 });

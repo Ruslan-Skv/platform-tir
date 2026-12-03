@@ -82,11 +82,6 @@ export class CreateSalaryCategoryDto {
   @Max(100)
   minPrepaidPercent?: number;
 
-  /** Пользователь — ведущий специалист направления (получатель з/п ВС); '' / null — не назначен. */
-  @IsOptional()
-  @IsString()
-  leadSpecialistUserId?: string | null;
-
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
@@ -99,7 +94,8 @@ export class CreateSalaryCategoryDto {
 
 /**
  * Справочные поля направления. Ставки сюда не входят — они датированы и меняются
- * через PUT /settings/categories/:id/rates («применить ставки с даты»).
+ * через PUT /settings/categories/:id/rates («применить ставки с даты»); ведущий
+ * специалист — через PUT /settings/assignments/LEAD/:id.
  */
 export class UpdateSalaryCategoryDto {
   @IsOptional()
@@ -111,10 +107,6 @@ export class UpdateSalaryCategoryDto {
   @IsString()
   @Length(2, 100)
   name?: string;
-
-  @IsOptional()
-  @IsString()
-  leadSpecialistUserId?: string | null;
 
   @IsOptional()
   @IsBoolean()

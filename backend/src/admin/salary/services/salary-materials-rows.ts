@@ -50,6 +50,9 @@ export type SalaryMaterialsRow = {
   /** Фонд ВС: начислено и к выплате (к выплате = начислено, если налог не удерживается). */
   vsAmount: number;
   vsAmountNet: number;
+  /** Ведущий специалист по «Материалам» на дату оплаты — получатель фонда ВС строки; null — не назначен. */
+  leadUserId: string | null;
+  leadUserName: string | null;
   /** Кому фактически начислена доля менеджера (заполняет расчёт после подмен). */
   creditedManagers: SalaryCreditManager[];
   /** Сумма ушла подменяющему за менеджера записи (подмена на дату оплаты). */
@@ -109,6 +112,8 @@ export function buildSalaryMaterialsRows(input: {
       const amount = round2(toNum(movement.amount));
       const managerAmount = round2((amount * params.materialsManagerPercent) / 100);
       const vsAmount = round2((amount * params.materialsVsPercent) / 100);
+      // Получатель фонда ВС — ведущий по «Материалам» на дату оплаты (смена не пересчитывает прошлое)
+      const lead = resolver.materialsLeadAt(movement.paymentDate);
       return {
         id: movement.id,
         paymentDate: toDateIso(movement.paymentDate) ?? '',
@@ -130,6 +135,8 @@ export function buildSalaryMaterialsRows(input: {
         managerAmount,
         vsAmount,
         vsAmountNet: params.materialsTaxEnforced ? round2(vsAmount * params.netFactor) : vsAmount,
+        leadUserId: lead?.id ?? null,
+        leadUserName: [lead?.lastName, lead?.firstName].filter(Boolean).join(' ').trim() || null,
         creditedManagers: [] as SalaryCreditManager[],
         substitutionApplied: false,
       };
@@ -142,7 +149,8 @@ export type SalaryMaterialsSummary = {
   managerPercent: number;
   vsPercent: number;
   taxEnforced: boolean;
-  /** Ведущий специалист по «Материалам» (из настроек); null — не назначен. */
+  /** Ведущий специалист по «Материалам» на конец периода — для справки (как ставки);
+   * начисления по получателям — из leadUserId строк (на дату каждой оплаты). */
   leadSpecialistUserId: string | null;
   leadSpecialistName: string | null;
   /** Сумма оплат «Материалы», вошедших в период (со знаком). */

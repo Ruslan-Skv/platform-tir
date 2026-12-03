@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 
 import type {
+  SalaryAssignmentPeriodInput,
   SalaryCategory,
   SalaryCategoryRatesPeriodInput,
   SalaryGlobalParamsPeriod,
@@ -15,10 +16,11 @@ import {
 } from '@/shared/api/accounting/admin-salary';
 import type { CrmUser, Office } from '@/shared/api/admin-crm';
 import { describePeriodRange } from '@/shared/lib/effective-periods';
-import { ConfirmModal } from '@/shared/ui/ConfirmModal/ConfirmModal';
+import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { DataTable } from '@/shared/ui/admin/DataTable';
 import dpStyles from '@/views/admin/CRM/MoneyMovements/MoneyMovements.module.css';
 
+import { AssignmentField } from './AssignmentField';
 import { EmployeePeriodsSection } from './EmployeePeriodsSection';
 import {
   DisciplineFields,
@@ -210,61 +212,28 @@ export function SalarySettingsView({
         </p>
       </section>
 
-      {/* Назначить исполнителя */}
+      {/* Назначить исполнителя: назначения действуют по периодам — выбор в списке открывает
+          «применить с даты», история периодов рядом с каждым полем */}
       <section className={styles.settingsPanel} aria-label="Назначить исполнителя">
         <h2 className={styles.sectionTitle}>Назначить исполнителя</h2>
+        <p className={styles.mutedCell}>
+          Назначение действует с даты: расчёт за прошедшие периоды остаётся по тому, кто был
+          назначен на дату события (заключение, закрытие, доп. соглашение, оплата «Материалов»).
+        </p>
         <div className={styles.settingsGrid}>
-          <label className={styles.settingsField}>
-            <span>Бригадир</span>
-            <select
-              value={model.brigadierUserId}
-              onChange={(e) => void model.changeBrigadier(e.target.value)}
-              disabled={model.brigadierSaving}
-            >
-              <option value="">— не назначен —</option>
-              {sortedUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {userName(u)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {categories.map((category) => (
-            <label key={category.id} className={styles.settingsField}>
-              <span>
-                ВС — {category.name}
-                {!category.isActive ? ' (неактивно)' : ''}
-              </span>
-              <select
-                value={category.leadSpecialistUserId ?? ''}
-                onChange={(e) => void model.changeLeadSpecialist(category.id, e.target.value)}
-                disabled={model.leadSavingId === category.id}
-              >
-                <option value="">— не назначен —</option>
-                {sortedUsers.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {userName(u)}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {model.assignmentTargets().map((target) => (
+            <AssignmentField
+              key={target.categoryId ? `${target.kind}-${target.categoryId}` : target.kind}
+              target={target}
+              label={target.label}
+              users={sortedUsers}
+              todayIso={model.todayIso}
+              busy={model.assignmentSaving}
+              onPick={(userId) => model.openAssignmentModal(target.kind, target.categoryId, userId)}
+              onEditPeriod={(period) => model.openAssignmentPeriodEdit(target, period)}
+              onDeletePeriod={(period) => model.requestDeleteAssignmentPeriod(target, period)}
+            />
           ))}
-          {/* «Материалы» — не направление договоров: получатель фонда ВС с оплат журнала ДП */}
-          <label className={styles.settingsField}>
-            <span>ВС — Материалы (оплаты ДП)</span>
-            <select
-              value={model.materialsLeadSpecialistUserId}
-              onChange={(e) => void model.changeMaterialsLeadSpecialist(e.target.value)}
-              disabled={model.materialsLeadSaving}
-            >
-              <option value="">— не назначен —</option>
-              {sortedUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {userName(u)}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
         <p className={styles.mutedCell}>
           Бригадир получает бригадирский фонд; ведущий специалист (ВС) — з/п ВС по своему
@@ -448,6 +417,54 @@ export function SalarySettingsView({
           ))}
         </div>
       </div>
+
+      {/* Применить назначение с даты: выбор сотрудника в списке открывает эту модалку */}
+      <EffectiveDateModal<SalaryAssignmentPeriodInput>
+        isOpen={model.assignmentModal !== null}
+        onClose={model.closeAssignmentModal}
+        subject={model.assignmentModal?.target.subject ?? 'назначение'}
+        periods={model.assignmentModal?.target.periods ?? []}
+        continuous
+        replaceId={model.assignmentModal?.replaceId}
+        makeDraft={(range) => ({
+          id: undefined,
+          ...range,
+          userId: model.assignmentModal?.userId || null,
+        })}
+        valueOf={(period) => ({ userId: period.userId })}
+        busy={model.assignmentSaving}
+        onApply={async (next) => {
+          const target = model.assignmentModal?.target;
+          if (!target) return;
+          await model.saveAssignmentPeriods(target, next);
+        }}
+      >
+        <label className={styles.settingsField}>
+          <span>Сотрудник</span>
+          <select
+            value={model.assignmentModal?.userId ?? ''}
+            disabled={model.assignmentSaving}
+            onChange={(e) => model.setAssignmentModalUser(e.target.value)}
+          >
+            <option value="">— не назначен —</option>
+            {sortedUsers.map((u) => (
+              <option key={u.id} value={u.id}>
+                {userName(u)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </EffectiveDateModal>
+
+      <ConfirmModal
+        isOpen={model.pendingDeleteAssignment !== null}
+        onClose={model.cancelDeleteAssignment}
+        onConfirm={model.confirmDeleteAssignment}
+        title="Удалить период назначения?"
+        message="Период уже начался: без него назначение на прошедших датах изменится, и расчёт з/п за них будет пересчитан. Продолжить?"
+        confirmText="Удалить"
+        variant="danger"
+      />
 
       {/* Применить параметры с даты */}
       <EffectiveDateModal<SalaryGlobalParamsPeriodInput>

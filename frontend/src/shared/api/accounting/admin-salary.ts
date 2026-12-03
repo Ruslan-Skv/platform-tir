@@ -136,13 +136,29 @@ export interface SalarySalesPlanEntry {
   periods: SalarySalesPlanPeriod[];
 }
 
+/** Период назначения получателя фонда: кто, с какой даты и по какую (null — без границы). */
+export interface SalaryAssignmentPeriod extends SalaryPeriodDates {
+  /** Сотрудник-получатель; null — не назначен. */
+  userId: string | null;
+  userName: string | null;
+}
+
+/** Период назначения в запросе сохранения. */
+export type SalaryAssignmentPeriodInput = SalaryPeriodInputBase & { userId: string | null };
+
+/** Вид назначения: ведущий направления (с categoryId), ведущий по «Материалам», бригадир. */
+export type SalaryAssignmentKind = 'LEAD' | 'MATERIALS_LEAD' | 'BRIGADIER';
+
 export interface SalaryGlobalSettings {
-  /** Пользователь-бригадир (получатель бригадирского фонда); null — не назначен. */
+  /** Бригадир, действующий на сегодня (из brigadierPeriods); null — не назначен. */
   brigadierUserId: string | null;
   brigadierName: string | null;
-  /** Ведущий специалист по «Материалам» (получатель фонда ВС с оплат журнала ДП); null — не назначен. */
+  /** Ведущий специалист по «Материалам» на сегодня (из materialsLeadPeriods); null — не назначен. */
   materialsLeadSpecialistUserId: string | null;
   materialsLeadSpecialistName: string | null;
+  /** История назначений по периодам (хронологически, непрерывная шкала). */
+  brigadierPeriods: SalaryAssignmentPeriod[];
+  materialsLeadPeriods: SalaryAssignmentPeriod[];
   updatedAt: string | null;
   /** Общие параметры по периодам (хронологически). */
   paramsPeriods: SalaryGlobalParamsPeriod[];
@@ -173,9 +189,11 @@ export interface SalaryCategory {
   id: string;
   code: string;
   name: string;
-  /** Пользователь — ведущий специалист направления (получатель з/п ВС); null — не назначен. */
+  /** Ведущий специалист направления, действующий на сегодня (из leadPeriods); null — не назначен. */
   leadSpecialistUserId: string | null;
   leadSpecialistName: string | null;
+  /** История назначений ведущего по периодам (хронологически, непрерывная шкала). */
+  leadPeriods: SalaryAssignmentPeriod[];
   isActive: boolean;
   sortOrder: number;
   /** Ставки по периодам (непрерывная шкала, хронологически). */
@@ -191,18 +209,17 @@ export interface SalaryCategory {
   minPrepaidPercent: number;
 }
 
-/** Создание направления: справочные поля + ставки первого периода. */
+/** Создание направления: справочные поля + ставки первого периода (ведущий назначается отдельно — по периодам). */
 export type SalaryCategoryCreateInput = { code: string; name: string } & Partial<
   SalaryCategoryRatesValues & {
-    leadSpecialistUserId: string | null;
     isActive: boolean;
     sortOrder: number;
   }
 >;
 
-/** Справочные поля направления (ставки меняются отдельно — «применить с даты»). */
+/** Справочные поля направления (ставки и ведущий специалист меняются отдельно — по периодам). */
 export type SalaryCategoryUpdateInput = Partial<
-  Pick<SalaryCategory, 'code' | 'name' | 'leadSpecialistUserId' | 'isActive' | 'sortOrder'>
+  Pick<SalaryCategory, 'code' | 'name' | 'isActive' | 'sortOrder'>
 >;
 
 export interface SalarySettings {
@@ -311,9 +328,21 @@ export interface SalaryCalcRow {
     percents: { manager: number; surveyor: number; vs: number; brigadier: number };
     split: { sign: number; close: number };
     netFactor: number;
+    /** Доли фондов события и их получатели на дату события (в старых снапшотах нет). */
+    vsAmount?: number;
+    vsAmountNet?: number;
+    brigadierAmount?: number;
+    brigadierAmountNet?: number;
+    lead?: SalaryFundRecipient;
+    brigadierPerson?: SalaryFundRecipient;
   }>;
   /** На события периода действовали разные ставки или налог. */
   ratesChanged?: boolean;
+  /** Фонд ВС строки по получателям — ведущим на дату каждого события (сумма = vsAmountNet);
+   *  в старых снапшотах нет. */
+  vsParts?: SalaryFundPart[];
+  /** Бригадирский фонд строки по получателям — бригадирам на дату события. */
+  brigadierParts?: SalaryFundPart[];
   /** Кому фактически начислена доля менеджера: совпадает с менеджером договора,
    *  кроме периода подмены (отпуск/больничный) — тогда часть уходит подменяющему. */
   creditedManagers?: Array<{
@@ -362,6 +391,10 @@ export interface SalaryMaterialsRow {
   /** Фонд ВС: начислено и к выплате. */
   vsAmount: number;
   vsAmountNet: number;
+  /** Ведущий специалист по «Материалам» на дату оплаты — получатель фонда ВС строки
+   *  (смена ведущего не пересчитывает прошлые оплаты); null — не назначен. В старых снапшотах нет. */
+  leadUserId?: string | null;
+  leadUserName?: string | null;
   /** Кому фактически начислена доля менеджера: менеджер записи, кроме периода подмены
    *  (отпуск/больничный) — тогда она уходит подменяющему. */
   creditedManagers?: Array<{
@@ -376,13 +409,28 @@ export interface SalaryMaterialsRow {
   substitutionApplied?: boolean;
 }
 
+/** Получатель фонда на дату события; userId null — не назначен. */
+export interface SalaryFundRecipient {
+  userId: string | null;
+  userName: string | null;
+}
+
+/** Доля фонда строки, начисленная получателю: начислено и к выплате. */
+export interface SalaryFundPart {
+  userId: string;
+  userName: string | null;
+  amount: number;
+  amountNet: number;
+}
+
 /** Итоги «Материалов» за период расчёта. */
 export interface SalaryMaterialsSummary {
   /** Ставки на конец периода расчёта — для справки. */
   managerPercent: number;
   vsPercent: number;
   taxEnforced: boolean;
-  /** Ведущий специалист по «Материалам» (из настроек); null — не назначен. */
+  /** Ведущий специалист по «Материалам» на конец периода — для справки (как ставки);
+   *  начисления по получателям — из leadUserId строк. null — не назначен. */
   leadSpecialistUserId: string | null;
   leadSpecialistName: string | null;
   /** Сумма оплат «Материалы», вошедших в период (со знаком). */
@@ -499,12 +547,14 @@ export interface SalaryCalcResult {
     terminalShare: number;
     amount: number;
   }>;
-  /** Кому начислен бригадирский фонд (фиксируется в настройках з/п). */
+  /** Кому начислен бригадирский фонд: бригадир на конец периода — для справки. */
   brigadier: {
     userId: string | null;
     userName: string | null;
     total: number;
     totalNet: number;
+    /** Фонд по получателям — бригадирам на дату события (сумма = totalNet). В старых снапшотах нет. */
+    brigadiers?: SalaryFundPart[];
   };
   vsByCategory: Array<{
     categoryId: string;
@@ -513,11 +563,13 @@ export interface SalaryCalcResult {
     vsPercent: number;
     gross: number;
     net: number;
-    /** Получатель фонда ВС направления (из настроек); null — не назначен. */
+    /** Ведущий специалист на конец периода — для справки (как ставка); null — не назначен. */
     userId: string | null;
     userName: string | null;
+    /** Фонд по получателям — ведущим на дату события (сумма = gross / net). В старых снапшотах нет. */
+    leads?: SalaryFundPart[];
   }>;
-  /** З/п ведущих специалистов — по получателям из привязок направлений. */
+  /** З/п ведущих специалистов — по получателям фондов на дату события. */
   byLeadSpecialist: Array<{
     userId: string;
     userName: string | null;
@@ -672,6 +724,7 @@ export function getSalarySettings(): Promise<SalarySettings> {
       name: category.name,
       leadSpecialistUserId: category.leadSpecialistUserId,
       leadSpecialistName: category.leadSpecialistName,
+      leadPeriods: sortPeriods(category.leadPeriods),
       isActive: category.isActive,
       sortOrder: category.sortOrder,
       ratePeriods: sortPeriods(category.ratePeriods),
@@ -680,6 +733,8 @@ export function getSalarySettings(): Promise<SalarySettings> {
     global: {
       ...settings.global,
       paramsPeriods: sortPeriods(settings.global.paramsPeriods),
+      brigadierPeriods: sortPeriods(settings.global.brigadierPeriods),
+      materialsLeadPeriods: sortPeriods(settings.global.materialsLeadPeriods),
     },
   }));
 }
@@ -714,30 +769,20 @@ export function saveSalaryGlobalParams(
   );
 }
 
-/** Назначение бригадира (не датировано). */
-export function saveSalaryBrigadier(
-  brigadierUserId: string | null
-): Promise<Pick<SalaryGlobalSettings, 'brigadierUserId' | 'brigadierName' | 'updatedAt'>> {
+/**
+ * Назначение получателя фонда по периодам: полный список периодов (непрерывная шкала).
+ * categoryId — только для ведущего направления (LEAD); пустой список — никогда не был назначен.
+ */
+export function saveSalaryAssignmentPeriods(
+  kind: SalaryAssignmentKind,
+  categoryId: string | null,
+  periods: SalaryAssignmentPeriodInput[]
+): Promise<SalaryAssignmentPeriod[]> {
+  const base = `${API_URL}/admin/salary/settings/assignments/${kind}`;
   return request(
-    `${API_URL}/admin/salary/settings/global`,
-    { method: 'PUT', body: JSON.stringify({ brigadierUserId }) },
-    'Не удалось сохранить бригадира'
-  );
-}
-
-/** Назначение ведущего специалиста по «Материалам» (не датировано). */
-export function saveSalaryMaterialsLeadSpecialist(
-  userId: string | null
-): Promise<
-  Pick<
-    SalaryGlobalSettings,
-    'materialsLeadSpecialistUserId' | 'materialsLeadSpecialistName' | 'updatedAt'
-  >
-> {
-  return request(
-    `${API_URL}/admin/salary/settings/materials-lead-specialist`,
-    { method: 'PUT', body: JSON.stringify({ userId }) },
-    'Не удалось сохранить ведущего специалиста по «Материалам»'
+    categoryId ? `${base}/${categoryId}` : base,
+    { method: 'PUT', body: JSON.stringify({ periods: toPeriodInputs(periods, ['userId']) }) },
+    'Не удалось сохранить назначение'
   );
 }
 

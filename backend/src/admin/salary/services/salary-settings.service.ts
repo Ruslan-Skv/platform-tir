@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, SalaryRole } from '@prisma/client';
+import { Prisma, SalaryAssignmentKind, SalaryRole } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import {
   type EffectivePeriod,
@@ -20,25 +20,21 @@ import {
   UpsertSalaryRateRuleDto,
 } from '../dto/salary-category.dto';
 import {
-  UpdateSalaryBrigadierDto,
-  UpdateSalaryMaterialsLeadDto,
-} from '../dto/save-salary-global-settings.dto';
-import {
-  BRIGADIER_INCLUDE,
-  CATEGORY_LEAD_SPECIALIST_INCLUDE,
+  ASSIGNMENT_USER_INCLUDE,
+  type AssignmentRow,
   CATEGORY_RATE_KEYS,
   GLOBAL_PARAM_KEYS,
-  MATERIALS_LEAD_INCLUDE,
   PERSON_SELECT,
-  type UserPeriodRow,
+  assignmentKey,
+  assignmentOn,
   ensureCategory,
   groupUserPeriods,
   parsePeriod,
   pickValues,
   planValues,
-  resolveUserId,
+  serializeAssignmentPeriods,
   serializePeriod,
-  userFullName,
+  type UserPeriodRow,
 } from './salary-settings-periods.helper';
 
 /** Ставки нового направления по умолчанию (первый период). */
@@ -61,15 +57,14 @@ const DEFAULT_CATEGORY_RATES = {
 export class SalarySettingsService {
   constructor(private prisma: PrismaService) {}
 
-  /** Полные настройки: общие параметры и ставки по периодам, направления с правилами. */
+  /** Полные настройки: общие параметры и ставки по периодам, назначения по периодам,
+   * направления с правилами. */
   async getSettings() {
     await this.ensureDefaults();
-    const [global, paramsPeriods, categories, salaryRows, transportRows, planRows] =
+    const today = new Date();
+    const [global, paramsPeriods, categories, salaryRows, transportRows, planRows, assignmentRows] =
       await Promise.all([
-        this.prisma.salaryGlobalSetting.findUnique({
-          where: { id: 'singleton' },
-          include: { ...BRIGADIER_INCLUDE, ...MATERIALS_LEAD_INCLUDE },
-        }),
+        this.prisma.salaryGlobalSetting.findUnique({ where: { id: 'singleton' } }),
         this.prisma.salaryGlobalParams.findMany({
           orderBy: [{ dateFrom: { sort: 'asc', nulls: 'first' } }],
         }),
@@ -78,7 +73,6 @@ export class SalarySettingsService {
           include: {
             rateRules: { include: { office: { select: { id: true, name: true } } } },
             ratePeriods: true,
-            ...CATEGORY_LEAD_SPECIALIST_INCLUDE,
           },
         }),
         this.prisma.salaryEmployeeSalary.findMany({
@@ -98,13 +92,35 @@ export class SalarySettingsService {
           include: { user: { select: PERSON_SELECT } },
           orderBy: [{ userId: 'asc' }, { dateFrom: { sort: 'asc', nulls: 'first' } }],
         }),
+        this.prisma.salaryPersonAssignment.findMany({ include: ASSIGNMENT_USER_INCLUDE }),
       ]);
+    // Назначения по связкам: вид + направление (у бригадира и ведущего по «Материалам» направления нет)
+    const assignments = new Map<string, AssignmentRow[]>();
+    for (const row of assignmentRows) {
+      const key = assignmentKey(row.kind, row.categoryId);
+      assignments.set(key, [...(assignments.get(key) ?? []), row]);
+    }
+    const assignmentPeriods = (kind: SalaryAssignmentKind, categoryId: string | null) =>
+      serializeAssignmentPeriods(assignments.get(assignmentKey(kind, categoryId)) ?? []);
+    const brigadierPeriods = assignmentPeriods(SalaryAssignmentKind.BRIGADIER, null);
+    const materialsLeadPeriods = assignmentPeriods(SalaryAssignmentKind.MATERIALS_LEAD, null);
+    const brigadier = assignmentOn(
+      assignments.get(assignmentKey(SalaryAssignmentKind.BRIGADIER, null)) ?? [],
+      today,
+    );
+    const materialsLead = assignmentOn(
+      assignments.get(assignmentKey(SalaryAssignmentKind.MATERIALS_LEAD, null)) ?? [],
+      today,
+    );
     return {
       global: {
-        brigadierUserId: global?.brigadierUserId ?? null,
-        brigadierName: userFullName(global?.brigadier),
-        materialsLeadSpecialistUserId: global?.materialsLeadSpecialistUserId ?? null,
-        materialsLeadSpecialistName: userFullName(global?.materialsLeadSpecialist),
+        brigadierUserId: brigadier.userId,
+        brigadierName: brigadier.userName,
+        materialsLeadSpecialistUserId: materialsLead.userId,
+        materialsLeadSpecialistName: materialsLead.userName,
+        /** Назначения по периодам (хронологически): история смен бригадира и ведущего по «Материалам». */
+        brigadierPeriods,
+        materialsLeadPeriods,
         updatedAt: global?.updatedAt ?? null,
         paramsPeriods: paramsPeriods.map((p) => ({
           ...serializePeriod(
@@ -124,40 +140,16 @@ export class SalarySettingsService {
         (row) => planValues(row as unknown as Record<string, unknown>),
       ),
       roles: SALARY_ROLE_LABELS,
-      categories: categories.map((c) => this.serializeCategory(c)),
-    };
-  }
-
-  // --- Назначения (не датированы): бригадир и ведущий специалист по «Материалам» ---
-
-  async saveBrigadier(dto: UpdateSalaryBrigadierDto) {
-    await this.ensureGlobalRow();
-    const updated = await this.prisma.salaryGlobalSetting.update({
-      where: { id: 'singleton' },
-      data: { brigadierUserId: await resolveUserId(this.prisma, dto.brigadierUserId) },
-      include: BRIGADIER_INCLUDE,
-    });
-    return {
-      brigadierUserId: updated.brigadierUserId,
-      brigadierName: userFullName(updated.brigadier),
-      updatedAt: updated.updatedAt,
-    };
-  }
-
-  /** Ведущий специалист по «Материалам» — получатель фонда ВС с оплат журнала ДП. */
-  async saveMaterialsLeadSpecialist(dto: UpdateSalaryMaterialsLeadDto) {
-    await this.ensureGlobalRow();
-    const updated = await this.prisma.salaryGlobalSetting.update({
-      where: { id: 'singleton' },
-      data: {
-        materialsLeadSpecialistUserId: await resolveUserId(this.prisma, dto.userId),
-      },
-      include: MATERIALS_LEAD_INCLUDE,
-    });
-    return {
-      materialsLeadSpecialistUserId: updated.materialsLeadSpecialistUserId,
-      materialsLeadSpecialistName: userFullName(updated.materialsLeadSpecialist),
-      updatedAt: updated.updatedAt,
+      categories: categories.map((c) =>
+        this.serializeCategory(
+          c,
+          assignmentPeriods(SalaryAssignmentKind.LEAD, c.id),
+          assignmentOn(
+            assignments.get(assignmentKey(SalaryAssignmentKind.LEAD, c.id)) ?? [],
+            today,
+          ),
+        ),
+      ),
     };
   }
 
@@ -168,14 +160,13 @@ export class SalarySettingsService {
     if (existing) {
       throw new BadRequestException(`Направление с кодом «${dto.code}» уже существует`);
     }
-    const leadSpecialistUserId = await resolveUserId(this.prisma, dto.leadSpecialistUserId);
-    // Ставки направления живут периодами: при создании открывается первый бессрочный период
+    // Ставки направления живут периодами: при создании открывается первый бессрочный период.
+    // Ведущий специалист не задаётся здесь: назначение датировано — SalaryPeriodSettingsService.
     return this.prisma.$transaction(async (tx) => {
       const created = await tx.salaryCategory.create({
         data: {
           code: dto.code,
           name: dto.name,
-          leadSpecialistUserId,
           isActive: dto.isActive ?? true,
           sortOrder: dto.sortOrder ?? 0,
         },
@@ -198,15 +189,13 @@ export class SalarySettingsService {
     });
   }
 
-  /** Справочные поля направления; ставки меняются отдельно — SalaryPeriodSettingsService.saveCategoryRates. */
+  /** Справочные поля направления; ставки и ведущий специалист меняются отдельно —
+   * SalaryPeriodSettingsService.saveCategoryRates / saveAssignmentPeriods. */
   async updateCategory(id: string, dto: UpdateSalaryCategoryDto) {
     await ensureCategory(this.prisma, id);
     const data: Prisma.SalaryCategoryUncheckedUpdateInput = {};
     if (dto.code !== undefined) data.code = dto.code;
     if (dto.name !== undefined) data.name = dto.name;
-    if (dto.leadSpecialistUserId !== undefined) {
-      data.leadSpecialistUserId = await resolveUserId(this.prisma, dto.leadSpecialistUserId);
-    }
     if (dto.isActive !== undefined) data.isActive = dto.isActive;
     if (dto.sortOrder !== undefined) data.sortOrder = dto.sortOrder;
     return this.prisma.salaryCategory.update({ where: { id }, data });
@@ -220,7 +209,7 @@ export class SalarySettingsService {
         `Нельзя удалить направление: к нему привязано договоров — ${contractsCount}. Снимите направление с активного использования.`,
       );
     }
-    // Периоды ставок и правила удаляются каскадом
+    // Периоды ставок, правил и назначений удаляются каскадом
     await this.prisma.salaryCategory.delete({ where: { id } });
     return { ok: true };
   }
@@ -292,32 +281,37 @@ export class SalarySettingsService {
 
   // --- Внутреннее ---
 
-  private serializeCategory(category: {
-    id: string;
-    code: string;
-    name: string;
-    leadSpecialistUserId: string | null;
-    leadSpecialist?: { id: string; firstName: string | null; lastName: string | null } | null;
-    isActive: boolean;
-    sortOrder: number;
-    ratePeriods: Array<EffectivePeriod & { id: string } & Record<string, unknown>>;
-    rateRules: Array<{
+  private serializeCategory(
+    category: {
       id: string;
-      officeId: string | null;
-      role: string;
-      percent: Prisma.Decimal;
+      code: string;
+      name: string;
       isActive: boolean;
-      dateFrom: Date | null;
-      dateTo: Date | null;
-      office: { id: string; name: string } | null;
-    }>;
-  }) {
+      sortOrder: number;
+      ratePeriods: Array<EffectivePeriod & { id: string } & Record<string, unknown>>;
+      rateRules: Array<{
+        id: string;
+        officeId: string | null;
+        role: string;
+        percent: Prisma.Decimal;
+        isActive: boolean;
+        dateFrom: Date | null;
+        dateTo: Date | null;
+        office: { id: string; name: string } | null;
+      }>;
+    },
+    /** Периоды назначения ведущего специалиста (хронологически). */
+    leadPeriods: ReturnType<typeof serializeAssignmentPeriods>,
+    /** Ведущий специалист, действующий на сегодня (для таблиц и форм). */
+    lead: { userId: string | null; userName: string | null },
+  ) {
     return {
       id: category.id,
       code: category.code,
       name: category.name,
-      leadSpecialistUserId: category.leadSpecialistUserId,
-      leadSpecialistName: userFullName(category.leadSpecialist),
+      leadSpecialistUserId: lead.userId,
+      leadSpecialistName: lead.userName,
+      leadPeriods,
       isActive: category.isActive,
       sortOrder: category.sortOrder,
       ratePeriods: sortPeriods(category.ratePeriods).map((r) => ({

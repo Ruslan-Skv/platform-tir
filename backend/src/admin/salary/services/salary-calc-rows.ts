@@ -32,6 +32,20 @@ export type SalaryRatePart = {
   percents: { manager: number; surveyor: number; vs: number; brigadier: number };
   split: { sign: number; close: number };
   netFactor: number;
+  /** Доли фондов этого события: начислено и к выплате. */
+  vsAmount: number;
+  vsAmountNet: number;
+  brigadierAmount: number;
+  brigadierAmountNet: number;
+  /** Получатели фондов на дату события. */
+  lead: SalaryFundRecipient;
+  brigadierPerson: SalaryFundRecipient;
+};
+
+/** Получатель фонда на дату события (id и ФИО); null — не назначен. */
+export type SalaryFundRecipient = {
+  userId: string | null;
+  userName: string | null;
 };
 
 const DEFAULT_PERCENT_KEY = {
@@ -111,8 +125,15 @@ export function buildSalaryCalcRows(input: {
     const extraBillsInPeriod = prepaidOk ? contract.extraBills.filter((b) => inPeriod(b.date)) : [];
     const extraBase = extraBillsInPeriod.reduce((sum, b) => sum + toNum(b.amount), 0);
 
-    // События периода: каждое со своей ставкой
-    type Event = { kind: SalaryRatePart['kind']; date: Date; amount: number; rates: ResolvedRates };
+    // События периода: каждое со своей ставкой и своим получателем фондов
+    type Event = {
+      kind: SalaryRatePart['kind'];
+      date: Date;
+      amount: number;
+      rates: ResolvedRates;
+      lead: SalaryFundRecipient;
+      brigadierPerson: SalaryFundRecipient;
+    };
     const events: Event[] = [];
     if (signedIn && signDate) {
       const rates = rateCardAt(signDate);
@@ -121,6 +142,8 @@ export function buildSalaryCalcRows(input: {
         date: signDate,
         amount: base * (rates.managerPercent / 100) * rates.splitSign,
         rates,
+        lead: recipientOf(resolver.leadAt(category.id, signDate)),
+        brigadierPerson: recipientOf(resolver.brigadierAt(signDate)),
       });
     }
     if (closedIn && contract.closedAt) {
@@ -130,6 +153,8 @@ export function buildSalaryCalcRows(input: {
         date: contract.closedAt,
         amount: base * (rates.managerPercent / 100) * rates.splitClose,
         rates,
+        lead: recipientOf(resolver.leadAt(category.id, contract.closedAt)),
+        brigadierPerson: recipientOf(resolver.brigadierAt(contract.closedAt)),
       });
     }
     for (const bill of extraBillsInPeriod) {
@@ -139,6 +164,8 @@ export function buildSalaryCalcRows(input: {
         date: bill.date,
         amount: toNum(bill.amount) * (rates.managerPercent / 100),
         rates,
+        lead: recipientOf(resolver.leadAt(category.id, bill.date)),
+        brigadierPerson: recipientOf(resolver.brigadierAt(bill.date)),
       });
     }
 
@@ -249,6 +276,36 @@ export function buildSalaryCalcRows(input: {
       brigadierAmountNet = 0;
     }
 
+    // Разбиение фондов строки по событиям и получателям (метод наибольшего остатка):
+    // доля события пропорциональна его весу — в uniform-ветке все ставки равны, вес = доля
+    // менеджера события; иначе вес — сырая доля фонда по ставке своего события.
+    // Сумма долей по событиям равна итогу строки до копейки; итоги строки не меняются.
+    const totalAmount = events.reduce((s, e) => s + e.amount, 0);
+    const fundWeight = (e: Event, percent: number) =>
+      uniform && totalAmount !== 0
+        ? e.amount / totalAmount
+        : e.rates.managerPercent > 0
+          ? (e.amount / (e.rates.managerPercent / 100)) * (percent / 100)
+          : 0;
+    const vsEventParts = events.map((e) => ({
+      recipient: e.lead,
+      weight: fundWeight(e, e.rates.vsPercent),
+    }));
+    const brigadierEventParts = events.map((e) => ({
+      recipient: e.brigadierPerson,
+      weight: fundWeight(e, e.rates.brigadierPercent),
+    }));
+    const vsSplit = splitFundByShares(vsAmount, vsAmountNet, vsEventParts);
+    const brigadierSplit = splitFundByShares(
+      brigadierAmount,
+      brigadierAmountNet,
+      brigadierEventParts,
+    );
+    /** Фонд ВС строки по получателям (ведущим на дату события). */
+    const vsParts = vsSplit.byRecipient;
+    /** Бригадирский фонд строки по получателям (бригадирам на дату события). */
+    const brigadierParts = brigadierSplit.byRecipient;
+
     // Полная стоимость (договор + все доп. соглашения) — база 100% для колонки «Оплачено».
     const fullAmount = round2(base + contractSum(contract));
 
@@ -320,7 +377,7 @@ export function buildSalaryCalcRows(input: {
       netFactor,
       /** Ставки частей договора: событие, дата, ставка на эту дату. */
       rateParts: events.map(
-        (e): SalaryRatePart => ({
+        (e, index): SalaryRatePart => ({
           kind: e.kind,
           date: toDateIso(e.date) ?? '',
           amount: round2(e.amount),
@@ -332,6 +389,13 @@ export function buildSalaryCalcRows(input: {
           },
           split: { sign: e.rates.splitSign, close: e.rates.splitClose },
           netFactor: e.rates.netFactor,
+          // Доли фондов события — из разбиения итога строки (сумма по событиям = итогу)
+          vsAmount: vsSplit.perShare[index]?.amount ?? 0,
+          vsAmountNet: vsSplit.perShare[index]?.amountNet ?? 0,
+          brigadierAmount: brigadierSplit.perShare[index]?.amount ?? 0,
+          brigadierAmountNet: brigadierSplit.perShare[index]?.amountNet ?? 0,
+          lead: e.lead,
+          brigadierPerson: e.brigadierPerson,
         }),
       ),
       /** На события периода действовали разные ставки или налог. */
@@ -345,6 +409,11 @@ export function buildSalaryCalcRows(input: {
       surveyorAmountNet,
       vsAmountNet,
       brigadierAmountNet,
+      /** Фонд ВС строки по получателям — ведущим специалистам на дату каждого события
+       *  (смена ведущего внутри периода делит фонд; сумма частей = vsAmount / vsAmountNet). */
+      vsParts,
+      /** Бригадирский фонд строки по получателям — бригадирам на дату события. */
+      brigadierParts,
       signedInPeriod: signedIn,
       closedInPeriod: closedIn,
       totalAmount: fullAmount,
@@ -374,4 +443,67 @@ function laterOf(a: Date | null, b: Date | null): Date | null {
   if (!a) return b;
   if (!b) return a;
   return a.getTime() >= b.getTime() ? a : b;
+}
+
+/** Получатель фонда как «id + ФИО» для ответа; null-поля — не назначен. */
+function recipientOf(
+  person: { id: string; firstName: string | null; lastName: string | null } | null,
+): SalaryFundRecipient {
+  return {
+    userId: person?.id ?? null,
+    userName: [person?.lastName, person?.firstName].filter(Boolean).join(' ').trim() || null,
+  };
+}
+
+/** Доля события фонда: получатель и «вес» события (сырая доля фонда). */
+export type FundShare = { recipient: SalaryFundRecipient; weight: number };
+
+/** Часть фонда, начисленная получателю: начислено и к выплате. */
+export type SalaryFundPart = SalaryFundRecipient & { amount: number; amountNet: number };
+
+/**
+ * Разбиение итога фонда строки по событиям — пропорционально их весам (метод наибольшего
+ * остатка): копейки итога распределяются так, чтобы сумма по событиям равнялась итогу
+ * до копейки. Получатели при этом не важны: одно событие — один получатель.
+ */
+export function splitFundByShares(total: number, totalNet: number, shares: FundShare[]) {
+  const weights = shares.map((share) => (share.weight > 0 ? share.weight : 0));
+  const weightSum = weights.reduce((s, w) => s + w, 0);
+  if (weightSum <= 0 || (total === 0 && totalNet === 0)) {
+    return { perShare: shares.map(() => ({ amount: 0, amountNet: 0 })), byRecipient: [] };
+  }
+  // Копейки каждому событию: целая часть от пропорции, остаток — по наибольшей дробной части
+  const allocate = (value: number) => {
+    const raw = weights.map((w) => (value * w) / weightSum);
+    const cents = raw.map((v) => Math.floor(v * 100 + 1e-6));
+    let rest = Math.round(value * 100) - cents.reduce((s, c) => s + c, 0);
+    const order = raw
+      .map((v, i) => ({ i, frac: v * 100 - Math.floor(v * 100 + 1e-6) }))
+      .sort((a, b) => b.frac - a.frac);
+    for (const { i } of order) {
+      if (rest <= 0) break;
+      cents[i]! += 1;
+      rest -= 1;
+    }
+    return cents;
+  };
+  const grossCents = allocate(total);
+  const netCents = allocate(totalNet);
+  const perShare = shares.map((_, index) => ({
+    amount: round2(grossCents[index]! / 100),
+    amountNet: round2(netCents[index]! / 100),
+  }));
+  // Свёртка по получателям: один человек может вести несколько событий строки.
+  // «Не назначен» получателем не является — его доля в разрез не попадает.
+  const byRecipientMap = new Map<string, SalaryFundPart>();
+  shares.forEach((share, index) => {
+    const part = perShare[index]!;
+    if (!share.recipient.userId || (part.amount === 0 && part.amountNet === 0)) return;
+    const key = share.recipient.userId;
+    const group = byRecipientMap.get(key) ?? { ...share.recipient, amount: 0, amountNet: 0 };
+    group.amount = round2(group.amount + part.amount);
+    group.amountNet = round2(group.amountNet + part.amountNet);
+    byRecipientMap.set(key, group);
+  });
+  return { perShare, byRecipient: [...byRecipientMap.values()] };
 }

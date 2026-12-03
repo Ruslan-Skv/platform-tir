@@ -34,7 +34,7 @@ function allowances(
     salaries: [],
     transports,
     plans: [],
-    brigadier: null,
+    assignments: [],
   } as unknown as ConstructorParameters<typeof SalaryRateResolver>[0]);
   return calculateTransportAllowances({
     resolver,

@@ -1,5 +1,5 @@
 import { MATERIALS_LABEL, round2 } from '../salary.constants';
-import type { SalaryMaterialsSummary } from './salary-materials-rows';
+import type { SalaryMaterialsRow } from './salary-materials-rows';
 
 /** З/п ведущего специалиста за период по всем его источникам. */
 export type SalaryLeadSpecialistTotal = {
@@ -11,9 +11,9 @@ export type SalaryLeadSpecialistTotal = {
   amountNet: number;
 };
 
-/** Фонд ВС направления за период (строка vsByCategory расчёта). */
+/** Фонд ВС одного направления, начисленный одному получателю за период (строка vsByCategory.leads). */
 export type CategoryVsFund = {
-  userId: string | null;
+  userId: string;
   userName: string | null;
   categoryName: string;
   gross: number;
@@ -22,14 +22,18 @@ export type CategoryVsFund = {
 
 /**
  * З/п ведущих специалистов — по получателям фондов ВС направлений (один сотрудник может вести
- * несколько направлений) и фонда ВС «Материалов» (ведущий специалист по «Материалам»).
+ * несколько направлений; при смене ведущего внутри периода фонд направления делится между
+ * прежним и новым — по ведущему на дату каждого события) и фонда ВС «Материалов» (ведущий
+ * специалист по «Материалам» на дату каждой оплаты).
  * Сумма «нет» по направлениям — netTotal расчёта (единый налог периода либо сумма нет-сумм);
  * фонд «Материалов» прибавляется своим итогом: налог по нему удерживается по чекбоксу,
  * поэтому к итогу с «Материалами» единый множитель периода не применяется.
  */
 export function buildLeadSpecialistTotals(
   categoryFunds: CategoryVsFund[],
-  materials: SalaryMaterialsSummary,
+  materialsRows: Array<
+    Pick<SalaryMaterialsRow, 'leadUserId' | 'leadUserName' | 'vsAmount' | 'vsAmountNet'>
+  >,
   netTotal: (gross: number, netSum: number) => number,
 ): SalaryLeadSpecialistTotal[] {
   const byUser = new Map<string, SalaryLeadSpecialistTotal & { hasMaterials: boolean }>();
@@ -54,11 +58,13 @@ export function buildLeadSpecialistTotals(
     group.amount = round2(group.amount + fund.gross);
     group.amountNet = round2(group.amountNet + fund.net);
   }
-  if (materials.leadSpecialistUserId && materials.vsAmount > 0) {
-    const group = groupOf(materials.leadSpecialistUserId, materials.leadSpecialistName);
+  // «Материалы»: получатель каждой оплаты — ведущий по «Материалам» на дату оплаты
+  for (const row of materialsRows) {
+    if (!row.leadUserId || row.vsAmount <= 0) continue;
+    const group = groupOf(row.leadUserId, row.leadUserName);
     group.categories.push(MATERIALS_LABEL);
-    group.amount = round2(group.amount + materials.vsAmount);
-    group.amountNet = round2(group.amountNet + materials.vsAmountNet);
+    group.amount = round2(group.amount + row.vsAmount);
+    group.amountNet = round2(group.amountNet + row.vsAmountNet);
     group.hasMaterials = true;
   }
   return [...byUser.values()]
@@ -66,7 +72,8 @@ export function buildLeadSpecialistTotals(
     .map((e) => ({
       userId: e.userId,
       userName: e.userName,
-      categories: e.categories,
+      // Источник — один раз в списке: оплат «Материалов» одному ведущему может быть много
+      categories: [...new Set(e.categories)],
       amount: e.amount,
       amountNet: e.hasMaterials ? round2(e.amountNet) : netTotal(e.amount, e.amountNet),
     }));

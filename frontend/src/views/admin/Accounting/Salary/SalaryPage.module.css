@@ -547,6 +547,18 @@
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
 }
 
+/* Поле назначения получателя фонда: список + кнопка «История» в строку,
+   раскрытая история периодов — под ними на всю ширину ячейки */
+.assignmentField {
+  display: grid;
+  gap: var(--admin-space-md, 8px);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.assignmentFieldHistory {
+  grid-column: 1 / -1;
+}
+
 /* Подзаголовок внутри панели настроек (между sectionTitle и полями) */
 .settingsSubTitle {
   color: var(--admin-text-primary, #111827);

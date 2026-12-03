@@ -1,4 +1,4 @@
-import { Prisma, SalaryRole } from '@prisma/client';
+import { Prisma, SalaryAssignmentKind, SalaryRole } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import {
   type EffectivePeriod,
@@ -161,6 +161,14 @@ function continuousAt<T extends EffectivePeriod>(sorted: T[], date: Date): T | n
 
 type SettingsPerson = { id: string; firstName: string | null; lastName: string | null } | null;
 
+/** Строка периода назначения получателя фонда (ведущий направления / ведущий по «Материалам» / бригадир). */
+export type AssignmentRow = EffectivePeriod & {
+  kind: SalaryAssignmentKind;
+  categoryId: string | null;
+  userId: string | null;
+  user: { id: string; firstName: string | null; lastName: string | null } | null;
+};
+
 export class SalaryRateResolver {
   private paramsSorted: ParamsRow[];
   private ratesByCategory = new Map<string, RatesRow[]>();
@@ -168,9 +176,8 @@ export class SalaryRateResolver {
   private salariesByUser = new Map<string, SalaryRow[]>();
   private transportsByUser = new Map<string, TransportRow[]>();
   private plansByUser = new Map<string, PlanRow[]>();
-  readonly brigadier: SettingsPerson;
-  /** Ведущий специалист по «Материалам» — получатель фонда ВС с оплат журнала ДП. */
-  readonly materialsLeadSpecialist: SettingsPerson;
+  /** Назначения по связкам «вид | направление»: списки в хронологическом порядке. */
+  private assignmentsByKey = new Map<string, AssignmentRow[]>();
 
   constructor(data: {
     params: ParamsRow[];
@@ -179,12 +186,9 @@ export class SalaryRateResolver {
     salaries: SalaryRow[];
     transports: TransportRow[];
     plans: PlanRow[];
-    brigadier: SettingsPerson;
-    materialsLeadSpecialist?: SettingsPerson;
+    assignments: AssignmentRow[];
   }) {
     this.paramsSorted = sortPeriods(data.params);
-    this.brigadier = data.brigadier;
-    this.materialsLeadSpecialist = data.materialsLeadSpecialist ?? null;
     for (const row of data.rates) {
       const list = this.ratesByCategory.get(row.categoryId) ?? [];
       list.push(row);
@@ -211,6 +215,12 @@ export class SalaryRateResolver {
       list.push(row);
       this.plansByUser.set(row.userId, list);
     }
+    for (const row of data.assignments) {
+      const key = assignmentKey(row.kind, row.categoryId);
+      const list = this.assignmentsByKey.get(key) ?? [];
+      list.push(row);
+      this.assignmentsByKey.set(key, list);
+    }
     // Сортировка возвращает новый массив — раскладываем обратно
     this.ratesByCategory = new Map([...this.ratesByCategory].map(([k, v]) => [k, sortPeriods(v)]));
     this.rulesByKey = new Map([...this.rulesByKey].map(([k, v]) => [k, sortPeriods(v)]));
@@ -219,6 +229,9 @@ export class SalaryRateResolver {
       [...this.transportsByUser].map(([k, v]) => [k, sortPeriods(v)]),
     );
     this.plansByUser = new Map([...this.plansByUser].map(([k, v]) => [k, sortPeriods(v)]));
+    this.assignmentsByKey = new Map(
+      [...this.assignmentsByKey].map(([k, v]) => [k, sortPeriods(v)]),
+    );
   }
 
   /** Общие параметры на дату; если периодов нет — значения по умолчанию. */
@@ -269,6 +282,63 @@ export class SalaryRateResolver {
   planTiersAt(userId: string, date: Date): PlanTier[] | null {
     const row = findPeriodOn(this.plansByUser.get(userId) ?? [], date);
     return row ? planTiersOf(row) : null;
+  }
+
+  // --- Назначения получателей фондов: на дату события, как ставки и налог ---
+
+  /** Ведущий специалист направления на дату; null — не назначен. */
+  leadAt(categoryId: string, date: Date): SettingsPerson {
+    return personOf(this.assignmentOn(SalaryAssignmentKind.LEAD, categoryId, date));
+  }
+
+  /** Ведущий специалист по «Материалам» на дату оплаты; null — не назначен. */
+  materialsLeadAt(date: Date): SettingsPerson {
+    return personOf(this.assignmentOn(SalaryAssignmentKind.MATERIALS_LEAD, null, date));
+  }
+
+  /** Бригадир на дату события; null — не назначен. */
+  brigadierAt(date: Date): SettingsPerson {
+    return personOf(this.assignmentOn(SalaryAssignmentKind.BRIGADIER, null, date));
+  }
+
+  /** Направления, где сотрудник — ведущий специалист хотя бы на один день периода. */
+  ledCategoryIds(userId: string, from: Date, to: Date): string[] {
+    return this.assignedRows(SalaryAssignmentKind.LEAD, userId, from, to)
+      .map((row) => row.categoryId)
+      .filter((id): id is string => id !== null);
+  }
+
+  /** Был ли сотрудник ведущим по «Материалам» хотя бы на один день периода. */
+  isMaterialsLeadIn(userId: string, from: Date, to: Date): boolean {
+    return this.assignedRows(SalaryAssignmentKind.MATERIALS_LEAD, userId, from, to).length > 0;
+  }
+
+  /** Действующий на дату период назначения связки («вид | направление»). */
+  private assignmentOn(kind: SalaryAssignmentKind, categoryId: string | null, date: Date) {
+    return continuousAt(this.assignmentsByKey.get(assignmentKey(kind, categoryId)) ?? [], date);
+  }
+
+  /** Периоды вида назначения, где сотрудник — получатель хотя бы на один день периода расчёта. */
+  private assignedRows(
+    kind: SalaryAssignmentKind,
+    userId: string,
+    from: Date,
+    to: Date,
+  ): AssignmentRow[] {
+    const found: AssignmentRow[] = [];
+    for (const list of this.assignmentsByKey.values()) {
+      for (const row of list) {
+        if (
+          row.kind === kind &&
+          row.userId === userId &&
+          (row.dateFrom === null || row.dateFrom <= to) &&
+          (row.dateTo === null || row.dateTo >= from)
+        ) {
+          found.push(row);
+        }
+      }
+    }
+    return found;
   }
 
   /** Включён ли контроль (режим / автозакрытия / прогулы) хотя бы на один день периода —
@@ -331,7 +401,7 @@ export async function loadSalaryRateResolver(
   prisma: PrismaService,
   options: { employeeId?: string } = {},
 ): Promise<SalaryRateResolver> {
-  const [params, rates, rules, salaries, transports, plans, globalSetting] = await Promise.all([
+  const [params, rates, rules, salaries, transports, plans, assignments] = await Promise.all([
     prisma.salaryGlobalParams.findMany(),
     prisma.salaryCategoryRates.findMany(),
     prisma.salaryRateRule.findMany({ where: { isActive: true } }),
@@ -364,12 +434,9 @@ export async function loadSalaryRateResolver(
       },
     }),
     prisma.salaryManagerSalesPlan.findMany(),
-    prisma.salaryGlobalSetting.findUnique({
-      where: { id: 'singleton' },
-      include: {
-        brigadier: { select: { id: true, firstName: true, lastName: true } },
-        materialsLeadSpecialist: { select: { id: true, firstName: true, lastName: true } },
-      },
+    // Назначения получателей фондов: получатель берётся на дату события
+    prisma.salaryPersonAssignment.findMany({
+      include: { user: { select: { id: true, firstName: true, lastName: true } } },
     }),
   ]);
   return new SalaryRateResolver({
@@ -379,7 +446,22 @@ export async function loadSalaryRateResolver(
     salaries,
     transports,
     plans,
-    brigadier: globalSetting?.brigadier ?? null,
-    materialsLeadSpecialist: globalSetting?.materialsLeadSpecialist ?? null,
+    assignments,
   });
+}
+
+/** Ключ связки назначений: вид + направление (у глобальных видов — null). */
+function assignmentKey(kind: SalaryAssignmentKind, categoryId: string | null): string {
+  return categoryId === null ? kind : `${kind}|${categoryId}`;
+}
+
+/** Получатель периода назначения как «id + ФИО»; null — период «не назначен» или периодов нет. */
+function personOf(
+  row: {
+    userId: string | null;
+    user: { id: string; firstName: string | null; lastName: string | null } | null;
+  } | null,
+): SettingsPerson {
+  if (!row?.userId || !row.user) return null;
+  return row.user;
 }
