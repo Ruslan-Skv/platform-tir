@@ -1,4 +1,5 @@
 import {
+  buildWorkDayCalendar,
   findSchedulePeriodForDate,
   findSchedulePeriodsOverlap,
   parseIsoDateOrNull,
@@ -160,6 +161,59 @@ describe('resolveDaySchedule по дате', () => {
       day('2026-12-13'),
     );
     expect(schedule.isWorkDay).toBe(false);
+  });
+});
+
+describe('buildWorkDayCalendar', () => {
+  const calendarOf = (holidays: string[] = [], periods: SchedulePeriodSource[] = []) =>
+    buildWorkDayCalendar({
+      user: { workDaySchedulePeriods: periods },
+      office,
+      settings,
+      holidays: new Set(holidays),
+    });
+
+  it('рабочие дни месяца — по графику офиса; выходные не рабочие', () => {
+    const calendar = calendarOf();
+    // Декабрь 2026: вторник 1-го, 23 дня пн–пт
+    expect(calendar.workDaysInMonth(day('2026-12-15'))).toBe(23);
+    expect(calendar.isWorkDay(day('2026-12-01'))).toBe(true);
+    expect(calendar.isWorkDay(day('2026-12-05'))).toBe(false);
+    expect(calendar.isWorkDay(day('2026-12-06'))).toBe(false);
+    // Число дней месяца — по всему месяцу, февраль 2027 короткий
+    expect(calendar.workDaysInMonth(day('2027-02-01'))).toBe(20);
+  });
+
+  it('праздник — не рабочий день и не входит в число рабочих дней месяца', () => {
+    const calendar = calendarOf(['2026-12-31']);
+    expect(calendar.isWorkDay(day('2026-12-31'))).toBe(false);
+    expect(calendar.isWorkDay(day('2026-12-30'))).toBe(true);
+    expect(calendar.workDaysInMonth(day('2026-12-01'))).toBe(22);
+  });
+
+  it('индивидуальный график с даты меняет признак рабочего дня и число рабочих дней месяца', () => {
+    const sixDayWeek = weekly('09:00', '18:00', 10);
+    for (const key of Object.keys(sixDayWeek)) sixDayWeek[key]!.enabled = key !== '7';
+    const calendar = calendarOf(
+      [],
+      [{ dateFrom: day('2026-12-21'), dateTo: null, weeklySchedule: sixDayWeek }],
+    );
+    // Суббота 5-го — ещё по графику офиса (выходной), суббота 26-го — уже рабочая
+    expect(calendar.isWorkDay(day('2026-12-05'))).toBe(false);
+    expect(calendar.isWorkDay(day('2026-12-26'))).toBe(true);
+    expect(calendar.isWorkDay(day('2026-12-27'))).toBe(false);
+    // Декабрь: 14 дней пн–пт до 21-го + 10 дней пн–сб с 21-го; январь целиком по «пн–сб»
+    expect(calendar.workDaysInMonth(day('2026-12-01'))).toBe(24);
+    expect(calendar.workDaysInMonth(day('2027-01-01'))).toBe(26);
+  });
+
+  it('месяц без рабочих дней — ноль', () => {
+    // Февраль 2027 целиком объявлен праздниками
+    const holidays = Array.from({ length: 28 }, (_, index) =>
+      new Date(Date.UTC(2027, 1, index + 1)).toISOString().slice(0, 10),
+    );
+    expect(holidays[27]).toBe('2027-02-28');
+    expect(calendarOf(holidays).workDaysInMonth(day('2027-02-10'))).toBe(0);
   });
 });
 

@@ -1,6 +1,7 @@
 import {
   IsArray,
   IsBoolean,
+  IsEnum,
   IsNumber,
   IsOptional,
   IsString,
@@ -8,6 +9,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { SalaryDayBasis } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { SalaryPeriodDatesDto } from './salary-period.dto';
 
@@ -111,6 +113,11 @@ export class SalaryEmployeeSalaryPeriodDto extends SalaryPeriodDatesDto {
   @IsNumber()
   @Min(0)
   monthlySalary: number;
+
+  /** Способ деления оклада на дневные доли: по календарным дням (по умолчанию) или по рабочим дням графика. */
+  @IsOptional()
+  @IsEnum(SalaryDayBasis)
+  dayBasis?: SalaryDayBasis;
 }
 
 /** Полный список периодов оклада сотрудника. */

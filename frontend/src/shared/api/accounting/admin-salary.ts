@@ -91,11 +91,24 @@ export interface SalaryCategoryRatesValues {
 export type SalaryCategoryRatesPeriod = SalaryPeriodDates & SalaryCategoryRatesValues;
 export type SalaryCategoryRatesPeriodInput = SalaryPeriodInputBase & SalaryCategoryRatesValues;
 
+/**
+ * Способ деления оклада на дневные доли (свой у периода оклада):
+ * CALENDAR_DAYS — оклад / дней в месяце за каждый день месяца;
+ * WORK_DAYS — оклад / рабочих дней в месяце за каждый рабочий день по графику сотрудника
+ * (из настроек рабочих дней; выходные и праздники не начисляются).
+ */
+export type SalaryDayBasis = 'CALENDAR_DAYS' | 'WORK_DAYS';
+
 /** Период оклада сотрудника. */
 export interface SalaryEmployeeSalaryPeriod extends SalaryPeriodDates {
   monthlySalary: number;
+  /** Способ деления оклада на дневные доли. */
+  dayBasis: SalaryDayBasis;
 }
-export type SalaryEmployeeSalaryPeriodInput = SalaryPeriodInputBase & { monthlySalary: number };
+export type SalaryEmployeeSalaryPeriodInput = SalaryPeriodInputBase & {
+  monthlySalary: number;
+  dayBasis: SalaryDayBasis;
+};
 
 /** Оклад сотрудника: периоды действия (вне периодов оклада нет). */
 export interface SalaryEmployeeSalaryEntry {
@@ -472,13 +485,16 @@ export interface SalaryCalcResult {
     cashQrBonusesTotal?: number;
     stats: { signedCount: number; signedAmount: number; closedCount: number; closedAmount: number };
   };
-  /** Оклады за период: за каждый день 1/N оклада (N — дней в месяце этого дня);
-   * при включённых контроле режима / учёте автозакрытий из оклада вычитаются
-   * соответствующие удержания. */
+  /** Оклады за период: за каждый день — дневная доля оклада, действующего на этот день
+   * (оклад / делитель способа деления этого дня); при включённых контроле режима / учёте
+   * автозакрытий / прогулов из оклада вычитаются соответствующие удержания. */
   salaries?: Array<{
     userId: string;
     userName: string | null;
     monthlySalary: number;
+    /** Способ деления оклада на дневные доли, действующий на последний начисленный день
+     * (в старых зафиксированных ведомостях нет — по календарным дням). */
+    dayBasis?: SalaryDayBasis;
     days: number;
     violationsCount?: number;
     penalty?: number;
@@ -493,13 +509,15 @@ export interface SalaryCalcResult {
       dateFrom: string;
       dateTo: string;
       monthlySalary: number;
+      /** На сколько долей делится оклад: дней в месяце или рабочих дней месяца по графику. */
+      divisor?: number;
       days: number;
       amount: number;
     }>;
     amount: number;
   }>;
-  /** Доплаты «транспортные» за период: индивидуальная месячная сумма сотрудника
-   * начисляется по дням, как оклад (1/N за каждый день), без удержаний. */
+  /** Доплаты «транспортные» за период: индивидуальная месячная сумма сотрудника начисляется
+   * по календарным дням (1/N за каждый день), без удержаний; способ деления оклада не влияет. */
   transportAllowances?: Array<{
     userId: string;
     userName: string | null;
@@ -850,7 +868,9 @@ export function saveSalaryEmployeePeriods(
     `${API_URL}/admin/salary/settings/employee-salaries/${userId}`,
     {
       method: 'PUT',
-      body: JSON.stringify({ periods: toPeriodInputs(periods, ['monthlySalary'] as const) }),
+      body: JSON.stringify({
+        periods: toPeriodInputs(periods, ['monthlySalary', 'dayBasis'] as const),
+      }),
     },
     'Не удалось сохранить оклад'
   );
@@ -1074,7 +1094,7 @@ export interface MySalaryResult {
     vsCategories: string[];
     brigadier: number;
     isBrigadier: boolean;
-    /** Оклад за период (1/N оклада за каждый день). */
+    /** Оклад за период (дневные доли оклада за дни периода — способ деления в salaryDayBasis). */
     salary?: number;
     /** Доплата «транспортные» за период (1/N месячной суммы за каждый день). */
     transport?: number;
@@ -1091,6 +1111,9 @@ export interface MySalaryResult {
   materialsPayments?: MySalaryMaterialsPayment[];
   /** Расшифровка удержаний из оклада: дата, основание, минуты, сумма. */
   deductions?: MySalaryDeduction[];
+  /** Способ деления оклада на дневные доли (по календарным / по рабочим дням графика);
+   *  null — оклада нет. */
+  salaryDayBasis?: SalaryDayBasis | null;
 }
 
 /** Оплата «Материалов» в личном расчёте: роль сотрудника и сумма по ней. */

@@ -214,6 +214,10 @@ export function periodsAffectPast<T extends EffectivePeriod>(
   }
   const probes = [...dates].filter((iso) => iso <= lastProbe);
   if (includeToday) probes.push(todayIso);
+  // Границ для проб нет, а «с начала учёта» покрывает и прошедшие дни (правка или удаление
+  // единственного бессрочного периода) — пробуем последний прошедший день. Создание первого
+  // периода прошедшие периоды не меняет — проб не добавляем.
+  if (hasOpenStart && probes.length === 0 && before.length > 0) probes.push(lastProbe);
   if (hasOpenStart && probes.length > 0) {
     // Самый ранний сегмент «с начала учёта» — проба накануне его первой границы.
     const earliest = probes.reduce((min, iso) => (iso < min ? iso : min));

@@ -1,4 +1,19 @@
 /** Утилиты и словари раздела «Расчёт з/п». */
+import type { SalaryDayBasis } from '@/shared/api/accounting/admin-salary';
+
+/** Способ деления оклада на дневные доли — вариант выбора в периоде оклада (как SalaryDayBasis на бекенде). */
+export const SALARY_DAY_BASIS_OPTIONS: Array<{ value: SalaryDayBasis; label: string }> = [
+  { value: 'CALENDAR_DAYS', label: 'По календарным дням' },
+  { value: 'WORK_DAYS', label: 'По рабочим дням графика' },
+];
+
+/** Подпись способа деления оклада для списков и таблиц; нет значения (старые данные) — календарные дни. */
+export function formatDayBasis(dayBasis: SalaryDayBasis | null | undefined): string {
+  return (
+    SALARY_DAY_BASIS_OPTIONS.find((option) => option.value === dayBasis)?.label ??
+    SALARY_DAY_BASIS_OPTIONS[0].label
+  );
+}
 
 // ===== Даты =====
 

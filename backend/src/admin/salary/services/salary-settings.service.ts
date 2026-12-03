@@ -131,6 +131,7 @@ export class SalarySettingsService {
       },
       employeeSalaries: groupUserPeriods(salaryRows, (row) => ({
         monthlySalary: toNum(row.monthlySalary),
+        dayBasis: row.dayBasis,
       })),
       employeeTransports: groupUserPeriods(transportRows, (row) => ({
         monthlyAmount: toNum(row.monthlyAmount),

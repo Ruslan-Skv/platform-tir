@@ -146,7 +146,7 @@ export function assertNoOverlap(periods: EffectivePeriod[], label: string) {
 /** Период для ответа: id, границы «ГГГГ-ММ-ДД» и значения. */
 export function serializePeriod(
   row: EffectivePeriod & { id: string },
-  values: Record<string, number | boolean>,
+  values: Record<string, number | boolean | string>,
 ) {
   return {
     id: row.id,
@@ -231,7 +231,7 @@ export async function syncPeriods<T extends ParsedPeriodDates>(
 /** Периоды нескольких сотрудников → по сотруднику с его периодами. */
 export function groupUserPeriods<R extends UserPeriodRow & { id: string }>(
   rows: R[],
-  valueOf: (row: R) => Record<string, number>,
+  valueOf: (row: R) => Record<string, number | boolean | string>,
 ) {
   const byUser = new Map<string, { userId: string; userName: string | null; rows: R[] }>();
   for (const row of rows) {

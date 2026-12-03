@@ -17,7 +17,13 @@ import cdHub from '@/views/admin/ContractDocuments/styles/contracts-list-hub.mod
 import { CollapsedBlocksProvider, CollapsibleSection } from './CollapsibleSection';
 import styles from './SalaryPage.module.css';
 import type { SalaryCalcModel } from './hooks/useSalaryCalc';
-import { formatDate, formatMoney, formatMoneyShort, formatPercent } from './salary-page.constants';
+import {
+  formatDate,
+  formatDayBasis,
+  formatMoney,
+  formatMoneyShort,
+  formatPercent,
+} from './salary-page.constants';
 
 type CalcViewProps = {
   model: SalaryCalcModel;
@@ -1111,6 +1117,20 @@ function SalariesTable({ result }: { result: SalaryCalcResult }) {
       });
     return lines.length > 0 ? lines.join('\n') : undefined;
   };
+  // Подсказка-расшифровка начисления: куски с одним окладом и делителем — дни и сумма по ним
+  const partsTooltip = (s: NonNullable<SalaryCalcResult['salaries']>[number]) => {
+    const lines = (s.parts ?? []).map((part) => {
+      const range =
+        part.dateFrom === part.dateTo
+          ? formatDate(part.dateFrom)
+          : `${formatDate(part.dateFrom)} — ${formatDate(part.dateTo)}`;
+      const days = part.divisor ? `${part.days} дн. из ${part.divisor}` : `${part.days} дн.`;
+      return `${range} (${days}): ${formatMoney(part.amount)}`;
+    });
+    return lines.length > 0
+      ? lines.join('\n')
+      : 'В периоде начисления нет: оклад не действует или рабочих дней по графику нет';
+  };
   return (
     <CollapsibleSection blockKey="salaries" title="Оклады">
       <DataTable
@@ -1131,10 +1151,23 @@ function SalariesTable({ result }: { result: SalaryCalcResult }) {
             ),
           },
           {
+            key: 'dayBasis',
+            title: 'Дневная доля',
+            render: (s) => (
+              <span className={styles.mutedCell} title={partsTooltip(s)}>
+                {formatDayBasis(s.dayBasis).toLowerCase()}
+              </span>
+            ),
+          },
+          {
             key: 'days',
             title: 'Дней в периоде',
             sortable: true,
-            render: (s) => <span className={styles.numCell}>{s.days}</span>,
+            render: (s) => (
+              <span className={styles.numCell} title={partsTooltip(s)}>
+                {s.days}
+              </span>
+            ),
           },
           {
             key: 'violationsCount',

@@ -59,6 +59,7 @@ describe('accrueByDays — месячная сумма по дням', () => {
         dateFrom: '2026-12-01',
         dateTo: '2026-12-31',
         monthlyAmount: 10000,
+        divisor: 31,
         days: 31,
         amount: 10000,
       },
@@ -92,7 +93,14 @@ describe('accrueByDays — месячная сумма по дням', () => {
     });
     // 16 дней из 31: 3100 / 31 × 16
     expect(parts).toEqual([
-      { dateFrom: '2026-12-01', dateTo: '2026-12-16', monthlyAmount: 3100, days: 16, amount: 1600 },
+      {
+        dateFrom: '2026-12-01',
+        dateTo: '2026-12-16',
+        monthlyAmount: 3100,
+        divisor: 31,
+        days: 16,
+        amount: 1600,
+      },
     ]);
     expect(amount).toBeCloseTo(1600, 6);
   });
@@ -171,7 +179,14 @@ describe('calculateTransportAllowances — доплата «транспортн
       amount: 3200,
     });
     expect(parts).toEqual([
-      { dateFrom: '2026-12-16', dateTo: '2026-12-31', monthlyAmount: 6200, days: 16, amount: 3200 },
+      {
+        dateFrom: '2026-12-16',
+        dateTo: '2026-12-31',
+        monthlyAmount: 6200,
+        divisor: 31,
+        days: 16,
+        amount: 3200,
+      },
     ]);
   });
 

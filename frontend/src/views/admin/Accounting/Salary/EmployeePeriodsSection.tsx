@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import {
+  type SalaryDayBasis,
   type SalaryEmployeeSalaryEntry,
   type SalaryEmployeeSalaryPeriod,
   type SalaryEmployeeSalaryPeriodInput,
@@ -27,7 +28,12 @@ import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import styles from './SalaryPage.module.css';
 import { EffectiveDateModal } from './periods/EffectiveDateModal';
 import { EffectivePeriodsList } from './periods/EffectivePeriodsList';
-import { formatMoneyShort, parseDecimal } from './salary-page.constants';
+import {
+  SALARY_DAY_BASIS_OPTIONS,
+  formatDayBasis,
+  formatMoneyShort,
+  parseDecimal,
+} from './salary-page.constants';
 
 type Kind = 'salary' | 'transport' | 'plan';
 
@@ -105,9 +111,11 @@ function userName(user: CrmUser): string {
   return [user.lastName, user.firstName].filter(Boolean).join(' ') || user.email;
 }
 
-/** Значение периода для списка: оклад, транспортные или пороги плана с премиями. */
+/** Значение периода для списка: оклад (сумма и способ деления), транспортные или пороги плана с премиями. */
 function periodValue(period: Period): string {
-  if ('monthlySalary' in period) return `${formatMoneyShort(period.monthlySalary)} / мес`;
+  if ('monthlySalary' in period) {
+    return `${formatMoneyShort(period.monthlySalary)} / мес · ${formatDayBasis(period.dayBasis).toLowerCase()}`;
+  }
   if ('monthlyAmount' in period) return `${formatMoneyShort(period.monthlyAmount)} / мес`;
   return (
     PLAN_FIELDS.filter((field) => field.key.startsWith('threshold'))
@@ -123,7 +131,8 @@ function periodValue(period: Period): string {
 
 /** Ключ значения периода — для сравнения «затрагивает прошедшие дни». */
 function periodValueKey(period: PeriodInput): string {
-  if ('monthlySalary' in period) return `salary:${period.monthlySalary}`;
+  // Способ деления — часть значения периода оклада: его смена тоже пересчитывает прошедшие дни
+  if ('monthlySalary' in period) return `salary:${period.monthlySalary}|${period.dayBasis}`;
   if ('monthlyAmount' in period) return `transport:${period.monthlyAmount}`;
   return PLAN_FIELDS.map((field) => `${field.key}:${period[field.key]}`).join('|');
 }
@@ -149,6 +158,8 @@ export function EmployeePeriodsSection({
   const [modal, setModal] = useState<{ entry: Entry | null; replaceId?: string } | null>(null);
   const [draftUserId, setDraftUserId] = useState('');
   const [draft, setDraft] = useState<Record<string, string>>({});
+  /** Способ деления оклада на дневные доли в модалке (только для оклада). */
+  const [draftBasis, setDraftBasis] = useState<SalaryDayBasis>('CALENDAR_DAYS');
   const [pendingRemoval, setPendingRemoval] = useState<{ entry: Entry; next: Period[] } | null>(
     null
   );
@@ -169,7 +180,14 @@ export function EmployeePeriodsSection({
         ? { [amount.field]: valueOf(amount.field) }
         : Object.fromEntries(PLAN_FIELDS.map((field) => [field.key, valueOf(field.key)]))
     );
-  }, [modal, kind, amount]);
+    // Новый период оклада по умолчанию делится так же, как действующий на сегодня (или последний)
+    const entryPeriods = (modal.entry?.periods ?? []) as Period[];
+    const reference =
+      (editing as Period | undefined) ??
+      findPeriodOn(entryPeriods, todayIso) ??
+      entryPeriods[entryPeriods.length - 1];
+    setDraftBasis(reference && 'monthlySalary' in reference ? reference.dayBasis : 'CALENDAR_DAYS');
+  }, [modal, kind, amount, todayIso]);
 
   const run = async (action: () => Promise<unknown>, successMessage: string) => {
     setSaving(true);
@@ -318,7 +336,14 @@ export function EmployeePeriodsSection({
           subject={copy.one}
           periods={modalPeriods}
           replaceId={modal.replaceId}
-          makeDraft={(range) => ({ ...range, ...draftNumbers }) as PeriodInput}
+          makeDraft={(range) =>
+            ({
+              ...range,
+              ...draftNumbers,
+              // Способ деления — часть значения периода оклада (у доплаты и плана его нет)
+              ...(kind === 'salary' ? { dayBasis: draftBasis } : {}),
+            }) as PeriodInput
+          }
           valueOf={periodValueKey}
           draftError={!modalEntry && !modalUserId ? 'Выберите сотрудника' : draftError}
           busy={saving}
@@ -376,6 +401,28 @@ export function EmployeePeriodsSection({
               ))}
             </div>
           )}
+          {kind === 'salary' ? (
+            <label className={styles.settingsField}>
+              <span>Дневная доля оклада *</span>
+              <select
+                value={draftBasis}
+                disabled={saving}
+                onChange={(e) => setDraftBasis(e.target.value as SalaryDayBasis)}
+              >
+                {SALARY_DAY_BASIS_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <span className={styles.mutedCell}>
+                По календарным дням — оклад / число дней в месяце за каждый день. По рабочим дням
+                графика — оклад / число рабочих дней в месяце за каждый рабочий день по графику
+                сотрудника (настройки рабочих дней); выходные и праздники не начисляются, прогул
+                стоит дневную долю. Действует с даты периода.
+              </span>
+            </label>
+          ) : null}
         </EffectiveDateModal>
       ) : null}
 

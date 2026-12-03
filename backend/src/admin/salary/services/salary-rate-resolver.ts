@@ -1,4 +1,4 @@
-import { Prisma, SalaryAssignmentKind, SalaryRole } from '@prisma/client';
+import { Prisma, SalaryAssignmentKind, SalaryDayBasis, SalaryRole } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import {
   type EffectivePeriod,
@@ -57,6 +57,7 @@ type SalaryRow = Prisma.SalaryEmployeeSalaryGetPayload<{
     dateFrom: true;
     dateTo: true;
     monthlySalary: true;
+    dayBasis: true;
     user: { select: { id: true; firstName: true; lastName: true } };
   };
 }>;
@@ -262,6 +263,25 @@ export class SalaryRateResolver {
     return row ? toNum(row.monthlySalary) : 0;
   }
 
+  /** Способ деления оклада на дневные доли на день (календарные / рабочие дни); вне периода оклада — календарные. */
+  salaryDayBasisAt(userId: string, date: Date): SalaryDayBasis {
+    const row = findPeriodOn(this.salariesByUser.get(userId) ?? [], date);
+    return row?.dayBasis ?? SalaryDayBasis.CALENDAR_DAYS;
+  }
+
+  /** Есть ли в периоде оклад, делимый по рабочим дням графика, хотя бы на один день —
+   *  иначе календари графиков за период можно не запрашивать. */
+  hasWorkDaysBasisIn(from: Date, to: Date): boolean {
+    return [...this.salariesByUser.values()].some((list) =>
+      list.some(
+        (row) =>
+          row.dayBasis === SalaryDayBasis.WORK_DAYS &&
+          (row.dateFrom === null || row.dateFrom <= to) &&
+          (row.dateTo === null || row.dateTo >= from),
+      ),
+    );
+  }
+
   /** Сотрудники с окладом (периоды загружены с именами для выплат). */
   salaryUsers(): SalaryPerson[] {
     return usersWithPeriods(this.salariesByUser.values());
@@ -416,6 +436,7 @@ export async function loadSalaryRateResolver(
         dateFrom: true,
         dateTo: true,
         monthlySalary: true,
+        dayBasis: true,
         user: { select: { id: true, firstName: true, lastName: true } },
       },
     }),

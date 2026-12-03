@@ -1,6 +1,7 @@
 import { WorkDay, WorkDayCloseReason, WorkDayRequestType, WorkDaySettings } from '@prisma/client';
 
 import {
+  addDaysUtc,
   type EffectivePeriod,
   findPeriodOn,
   findPeriodsOverlap,
@@ -128,7 +129,7 @@ export function combineDateAndTime(
 }
 
 /** Офис: недатированный недельный график (плоские поля + недельный JSON). */
-type OfficeScheduleSource = {
+export type OfficeScheduleSource = {
   workDayStartTime?: string | null;
   workDayEndTime?: string | null;
   workDaysOfWeek?: number[];
@@ -293,6 +294,53 @@ export function resolveWorkSchedule(
     weeklySchedule: weekly,
     today: day,
   };
+}
+
+/** Календарь рабочих дней сотрудника по графику: на любую дату месяцев, для которых он построен. */
+export interface WorkDayCalendar {
+  /** Рабочий ли день: по графику на эту дату и не праздник. */
+  isWorkDay(date: Date): boolean;
+  /** Сколько в месяце этой даты рабочих дней (по всему месяцу). */
+  workDaysInMonth(date: Date): number;
+}
+
+/**
+ * Календарь рабочих дней сотрудника: день считается рабочим, если он рабочий по графику
+ * на саму дату (индивидуальный период → график офиса → понедельник–пятница) и не объявлен
+ * праздником — тот же признак, по которому журнал фиксирует прогул.
+ * Число рабочих дней считается по всему месяцу, поэтому индивидуальные периоды графика
+ * и праздники нужно передать за все месяцы диапазона целиком.
+ */
+export function buildWorkDayCalendar(input: {
+  user: UserScheduleSource;
+  office: OfficeScheduleSource | null;
+  settings: Pick<WorkDaySettings, 'defaultGracePeriodMinutes'>;
+  /** Праздничные дни «ГГГГ-ММ-ДД» за месяцы диапазона. */
+  holidays: Set<string>;
+}): WorkDayCalendar {
+  const { user, office, settings, holidays } = input;
+  const isWorkDay = (date: Date) =>
+    !holidays.has(date.toISOString().slice(0, 10)) &&
+    resolveDaySchedule(user, office, settings, date).isWorkDay;
+  /** Месяц «ГГГГ-М» → число рабочих дней: считается один раз на весь месяц. */
+  const monthTotals = new Map<string, number>();
+  const workDaysInMonth = (date: Date): number => {
+    const key = `${date.getUTCFullYear()}-${date.getUTCMonth()}`;
+    const cached = monthTotals.get(key);
+    if (cached !== undefined) return cached;
+    let count = 0;
+    const month = date.getUTCMonth();
+    for (
+      let day = new Date(Date.UTC(date.getUTCFullYear(), month, 1));
+      day.getUTCMonth() === month;
+      day = addDaysUtc(day, 1)
+    ) {
+      if (isWorkDay(day)) count += 1;
+    }
+    monthTotals.set(key, count);
+    return count;
+  };
+  return { isWorkDay, workDaysInMonth };
 }
 
 export function isMobileUserAgent(userAgent: string | undefined): boolean {

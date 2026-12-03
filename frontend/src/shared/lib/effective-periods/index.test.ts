@@ -169,6 +169,28 @@ describe('periodsAffectPast с произвольным значением', () 
       true
     );
   });
+
+  it('единственный период без границ: смена значения затрагивает прошлое, то же значение — нет', () => {
+    // Границ нет — проба берётся на последний прошедший день (includeToday: false — как в периодах з/п)
+    expect(
+      periodsAffectPast(
+        [period('a', null, null, 8)],
+        [period('a', null, null, 10)],
+        TODAY,
+        valueOf,
+        { includeToday: false }
+      )
+    ).toBe(true);
+    expect(
+      periodsAffectPast(
+        [period('a', null, null, 8)],
+        [period('a', null, null, 8)],
+        TODAY,
+        valueOf,
+        { includeToday: false }
+      )
+    ).toBe(false);
+  });
 });
 
 describe('currentPeriod', () => {

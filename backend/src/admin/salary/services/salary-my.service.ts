@@ -206,6 +206,8 @@ export class SalaryMyService {
       materialsPayments,
       /** Расшифровка удержаний из оклада (когда и за что). */
       deductions: salaryRow?.deductions ?? [],
+      /** Способ деления оклада на дневные доли (по календарным / по рабочим дням графика); null — оклада нет. */
+      salaryDayBasis: salaryRow?.dayBasis ?? null,
     };
   }
 }

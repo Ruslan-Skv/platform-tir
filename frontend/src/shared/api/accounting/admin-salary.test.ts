@@ -206,7 +206,13 @@ describe('периоды в запросах сохранения', () => {
   it('ставки направления, оклад, транспортные и план уходят на свои маршруты', async () => {
     await saveSalaryCategoryRates('c1', [{ id: 'r1', dateFrom: null, dateTo: null, ...rates }]);
     await saveSalaryEmployeePeriods('u1', [
-      { id: undefined, dateFrom: '2026-12-01', dateTo: null, monthlySalary: 50000 },
+      {
+        id: undefined,
+        dateFrom: '2026-12-01',
+        dateTo: null,
+        monthlySalary: 50000,
+        dayBasis: 'WORK_DAYS',
+      },
     ]);
     await saveSalaryEmployeeTransportPeriods('u4', [
       { id: 't1', dateFrom: '2026-12-01', dateTo: null, monthlyAmount: 7000 },
@@ -250,8 +256,11 @@ describe('периоды в запросах сохранения', () => {
     expect(JSON.parse(String(mockedApiFetch.mock.calls[0]![1]!.body))).toEqual({
       periods: [{ id: 'r1', dateFrom: null, dateTo: null, ...rates }],
     });
+    // Оклад: границы, сумма и способ деления на дневные доли
     expect(JSON.parse(String(mockedApiFetch.mock.calls[1]![1]!.body))).toEqual({
-      periods: [{ dateFrom: '2026-12-01', dateTo: null, monthlySalary: 50000 }],
+      periods: [
+        { dateFrom: '2026-12-01', dateTo: null, monthlySalary: 50000, dayBasis: 'WORK_DAYS' },
+      ],
     });
     // Доплата: только границы и сумма, в порядке хронологии
     expect(JSON.parse(String(mockedApiFetch.mock.calls[2]![1]!.body))).toEqual({

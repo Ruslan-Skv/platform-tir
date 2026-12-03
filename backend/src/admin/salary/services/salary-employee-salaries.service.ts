@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
+import { SalaryDayBasis } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
+import { type WorkDayCalendar } from '../../work-days/utils/work-day.utils';
+import { WorkDayScheduleCalendarService } from '../../work-days/services/work-day-schedule-calendar.service';
 import { WorkDayJournalService } from '../../work-days/services/work-day-journal.service';
-import { round2, toDateIso } from '../salary.constants';
-import { accrueByDays, daysInMonthOf } from './salary-daily-accrual.helper';
+import { fromDateIso, round2, toDateIso } from '../salary.constants';
+import { accrueByDays, salaryDivisorAt } from './salary-daily-accrual.helper';
 import { type SalaryRateResolver } from './salary-rate-resolver';
 
 /** Расшифровка одного удержания из оклада: за что, когда и на какую сумму. */
@@ -16,11 +19,13 @@ export type SalaryDeduction = {
   amount: number;
 };
 
-/** Часть оклада за период: дни с одним и тем же окладом (оклад мог меняться внутри периода). */
+/** Часть оклада за период: дни с одним и тем же окладом и делителем (оклад мог меняться внутри периода). */
 export type SalaryAccrualPart = {
   dateFrom: string;
   dateTo: string;
   monthlySalary: number;
+  /** На сколько долей делится оклад в эти дни: дней в месяце или рабочих дней месяца по графику. */
+  divisor: number;
   days: number;
   amount: number;
 };
@@ -31,6 +36,10 @@ export type SalaryEmployeePayout = {
   userName: string | null;
   /** Оклад, действующий на последний начисленный день периода. */
   monthlySalary: number;
+  /** Способ деления оклада на дневные доли, действующий на последний начисленный день периода
+   *  (внутри периода мог меняться — делитель каждого куска есть в расшифровке parts). */
+  dayBasis: SalaryDayBasis;
+  /** Число начисленных дней: календарных либо рабочих по графику. */
   days: number;
   violationsCount: number;
   penalty: number;
@@ -49,9 +58,12 @@ type DeductionKind = SalaryDeduction['kind'];
 
 /**
  * Оклады сотрудников за период расчёта з/п:
- *  - за каждый день периода начисляется 1/N оклада, действующего на этот день
- *    (N — дней в месяце этого дня); будущие дни не начисляются — оклад считается
- *    по сегодняшний день включительно;
+ *  - за каждый день периода начисляется дневная доля оклада, действующего на этот день;
+ *    способ деления — свой на период оклада: по календарным дням (оклад / дней в месяце,
+ *    за каждый день месяца) или по рабочим дням графика (оклад / рабочих дней в месяце,
+ *    за каждый рабочий день по графику сотрудника из настроек рабочих дней; выходные
+ *    и праздники не начисляются, но за полный месяц выходит весь оклад);
+ *    будущие дни не начисляются — оклад считается по сегодняшний день включительно;
  *  - при включённом на дату события контроле режима — удержание за каждое
  *    опоздание/ранний уход (сумма удержания — на дату события);
  *  - при включённом на дату учёте автозакрытий — удержание за каждый рабочий день,
@@ -64,6 +76,7 @@ export class SalaryEmployeeSalariesService {
   constructor(
     private prisma: PrismaService,
     private workDayJournal: WorkDayJournalService,
+    private scheduleCalendars: WorkDayScheduleCalendarService,
   ) {}
 
   async calculate(input: {
@@ -76,6 +89,14 @@ export class SalaryEmployeeSalariesService {
     const users = resolver.salaryUsers();
     if (users.length === 0) return { salaries: [], salariesTotal: 0 };
     const userIds = users.map((u) => u.userId);
+
+    // Графики сотрудников нужны, только если чей-то оклад в периоде делится по рабочим дням
+    const calendars = resolver.hasWorkDaysBasisIn(from, to)
+      ? await this.scheduleCalendars.getCalendars(userIds, from, to)
+      : new Map<string, WorkDayCalendar>();
+    /** Делитель дневной доли оклада на день — общий для начисления и для стоимости прогула. */
+    const divisorOf = (userId: string, day: Date) =>
+      salaryDivisorAt(resolver, calendars, userId, day);
 
     // Все нарушения считаются только по дням, вошедшим в начисление оклада
     // (не позже сегодняшнего дня).
@@ -177,7 +198,8 @@ export class SalaryEmployeeSalariesService {
 
     // Учёт прогулов: за каждый прогул (прошедший рабочий день по графику без явки
     // и без согласованного выходного/отпуска — как в журнале рабочих дней)
-    // из оклада удерживается дневная доля (оклад на дату прогула / дней в месяце этого дня).
+    // из оклада удерживается дневная доля на дату прогула — оклад / делитель способа
+    // деления, действующего на этот день (дней в месяце либо рабочих дней месяца по графику).
     // Существующие записи рабочих дней обязательны: без них журнал сочтёт
     // прогулом каждый рабочий день по графику.
     let journalRows: Awaited<ReturnType<WorkDayJournalService['attachRequests']>> = [];
@@ -210,7 +232,8 @@ export class SalaryEmployeeSalariesService {
       if (workDate.getTime() > todayUtc) continue;
       const params = resolver.globalParamsAt(workDate);
       if (!params.truancyEnforced || hasExcuse(row.userId, workDate, 'TRUANCY')) continue;
-      const daySalary = resolver.salaryAt(row.userId, workDate) / daysInMonthOf(workDate);
+      const divisor = divisorOf(row.userId, workDate);
+      const daySalary = divisor > 0 ? resolver.salaryAt(row.userId, workDate) / divisor : 0;
       if (daySalary <= 0) continue;
       const list = truancyByUser.get(row.userId) ?? [];
       list.push(workDate);
@@ -225,20 +248,24 @@ export class SalaryEmployeeSalariesService {
 
     const salaries = users.map((user): SalaryEmployeePayout => {
       const userId = user.userId;
-      // Начисление по дням: оклад на каждый день периода (не позже сегодняшнего)
+      // Начисление по дням: дневная доля оклада на каждый день периода (не позже сегодняшнего)
       const accrued = accrueByDays({
         from,
         to,
         todayUtc,
         monthlyAt: (day) => resolver.salaryAt(userId, day),
+        divisorAt: (day) => divisorOf(userId, day),
       });
       const parts: SalaryAccrualPart[] = accrued.parts.map((part) => ({
         dateFrom: part.dateFrom,
         dateTo: part.dateTo,
         monthlySalary: part.monthlyAmount,
+        divisor: part.divisor,
         days: part.days,
         amount: part.amount,
       }));
+      // Способ деления — на последний начисленный день периода; без начисления — на начало периода
+      const basisDate = parts.length > 0 ? fromDateIso(parts[parts.length - 1]!.dateTo) : from;
 
       const deductions = (deductionsByUser.get(userId) ?? [])
         .slice()
@@ -252,6 +279,7 @@ export class SalaryEmployeeSalariesService {
         userId,
         userName: [user.lastName, user.firstName].filter(Boolean).join(' ').trim() || null,
         monthlySalary: parts[parts.length - 1]?.monthlySalary ?? 0,
+        dayBasis: resolver.salaryDayBasisAt(userId, basisDate),
         days: parts.reduce((s, p) => s + p.days, 0),
         violationsCount: deductions.filter((d) => d.kind === 'LATE' || d.kind === 'EARLY_LEAVE')
           .length,

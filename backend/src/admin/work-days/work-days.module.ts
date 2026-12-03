@@ -4,6 +4,7 @@ import { DatabaseModule } from '../../database/database.module';
 import { ExternalNotifyModule } from '../../external-notify/external-notify.module';
 import { WorkDayJournalService } from './services/work-day-journal.service';
 import { WorkDayNotifyService } from './services/work-day-notify.service';
+import { WorkDayScheduleCalendarService } from './services/work-day-schedule-calendar.service';
 import { WorkDayExcusesService } from './work-day-excuses.service';
 import { WorkDayHolidaysService } from './work-day-holidays.service';
 import { WorkDayLeavesService } from './work-day-leaves.service';
@@ -22,11 +23,18 @@ import { WorkDaysService } from './work-days.service';
     WorkDayRequestsService,
     WorkDayOfficesService,
     WorkDayJournalService,
+    WorkDayScheduleCalendarService,
     WorkDayLeavesService,
     WorkDayExcusesService,
     WorkDayHolidaysService,
     WorkDayUsersService,
   ],
-  exports: [WorkDaysService, WorkDayRequestsService, WorkDayJournalService, WorkDayHolidaysService],
+  exports: [
+    WorkDaysService,
+    WorkDayRequestsService,
+    WorkDayJournalService,
+    WorkDayHolidaysService,
+    WorkDayScheduleCalendarService,
+  ],
 })
 export class WorkDaysModule {}

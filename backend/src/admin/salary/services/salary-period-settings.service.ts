@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { SalaryAssignmentKind } from '@prisma/client';
+import { SalaryAssignmentKind, SalaryDayBasis } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
 import {
   sortPeriods,
@@ -163,10 +163,13 @@ export class SalaryPeriodSettingsService {
     return serializeAssignmentPeriods(rows);
   }
 
-  /** Оклад сотрудника: полный список периодов (без пересечений). */
+  /** Оклад сотрудника: полный список периодов (без пересечений); способ деления на дневные доли — свой у периода. */
   async saveEmployeeSalaryPeriods(userId: string, dto: SaveSalaryEmployeeSalaryPeriodsDto) {
     await resolveUserId(this.prisma, userId);
-    const parsed = dto.periods.map((p, i) => parsePeriod(p, `Период оклада №${i + 1}`));
+    const parsed = dto.periods.map((p, i) => {
+      const period = parsePeriod(p, `Период оклада №${i + 1}`);
+      return { ...period, dayBasis: period.dayBasis ?? SalaryDayBasis.CALENDAR_DAYS };
+    });
     assertNoOverlap(parsed, 'Периоды оклада');
     const existing = await this.prisma.salaryEmployeeSalary.findMany({
       where: { userId },
@@ -182,11 +185,20 @@ export class SalaryPeriodSettingsService {
         update: (tx, period) =>
           tx.salaryEmployeeSalary.update({
             where: { id: period.id! },
-            data: { monthlySalary: period.monthlySalary, ...this.dates(period) },
+            data: {
+              monthlySalary: period.monthlySalary,
+              dayBasis: period.dayBasis,
+              ...this.dates(period),
+            },
           }),
         create: (tx, period) =>
           tx.salaryEmployeeSalary.create({
-            data: { userId, monthlySalary: period.monthlySalary, ...this.dates(period) },
+            data: {
+              userId,
+              monthlySalary: period.monthlySalary,
+              dayBasis: period.dayBasis,
+              ...this.dates(period),
+            },
           }),
       }),
     );
@@ -298,7 +310,10 @@ export class SalaryPeriodSettingsService {
         userId,
         userName: userFullName(user),
         periods: sortPeriods(rows).map((row) =>
-          serializePeriod(row, { monthlySalary: toNum(row.monthlySalary) }),
+          serializePeriod(row, {
+            monthlySalary: toNum(row.monthlySalary),
+            dayBasis: row.dayBasis,
+          }),
         ),
       };
     }

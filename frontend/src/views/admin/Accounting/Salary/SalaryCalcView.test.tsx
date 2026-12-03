@@ -324,6 +324,47 @@ describe('SalaryCalcView — отрисовка расчёта', () => {
     // менеджеры 900 + оклад 50 000
     expect(within(total).getByText(money(50900))).toBeTruthy();
   });
+
+  it('оклад по рабочим дням графика: способ деления в строке и расшифровка начисления', () => {
+    renderView({
+      ...result,
+      salaries: [
+        {
+          ...result.salaries![0]!,
+          dayBasis: 'WORK_DAYS',
+          days: 11,
+          parts: [
+            {
+              dateFrom: '2026-12-01',
+              dateTo: '2026-12-15',
+              monthlySalary: 46000,
+              divisor: 23,
+              days: 11,
+              amount: 22000,
+            },
+          ],
+          amount: 22000,
+        },
+      ],
+    });
+
+    // Способ деления — колонкой; подсказка у дней объясняет, откуда дни и сумма
+    const table = screen.getByText('Дневная доля').closest('table') as HTMLElement;
+    expect(within(table).getByText('по рабочим дням графика')).toBeTruthy();
+    const title = within(table).getByText('11').getAttribute('title')?.replace(/\s+/g, ' ');
+    expect(title).toBe('01.12.2026 — 15.12.2026 (11 дн. из 23): 22 000,00 ₽');
+    expect(within(table).getByText(money(22000))).toBeTruthy();
+  });
+
+  it('старая ведомость без способа деления: оклад считается по календарным дням', () => {
+    renderView(result);
+
+    const table = screen.getByText('Дневная доля').closest('table') as HTMLElement;
+    expect(within(table).getByText('по календарным дням')).toBeTruthy();
+    // Расшифровки нет (куски не сохранены) — подсказка говорит, что начисления нет
+    const title = within(table).getByText('2').getAttribute('title');
+    expect(title).toContain('В периоде начисления нет');
+  });
 });
 
 describe('получатели фондов на дату события', () => {
