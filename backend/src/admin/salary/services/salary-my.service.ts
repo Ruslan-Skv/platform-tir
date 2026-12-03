@@ -54,8 +54,16 @@ export class SalaryMyService {
 
     const manager = full.byManager.find((m) => m.managerId === userId) ?? null;
     const surveyor = full.bySurveyor.find((s) => s.surveyorId === userId) ?? null;
-    // ВС: фонды направлений — из долей строк, где ведущий на дату события — сотрудник
-    const vsNet = round2(myRows.reduce((s, r) => s + myVs(r), 0));
+    // ВС: фонды направлений — суммы «к выплате» из разреза по получателям (тот же разрез,
+    // что в расчёте админа: доли строк сведены с итогами направлений до копейки);
+    // расшифровка по договорам ниже — по долям строк.
+    const vsNet = round2(
+      full.vsByCategory.reduce(
+        (sum, v) =>
+          sum + v.leads.reduce((s, lead) => s + (lead.userId === userId ? lead.amountNet : 0), 0),
+        0,
+      ),
+    );
     const brigadierNet = isBrigadier
       ? round2(full.brigadier.brigadiers.find((b) => b.userId === userId)?.amountNet ?? 0)
       : 0;

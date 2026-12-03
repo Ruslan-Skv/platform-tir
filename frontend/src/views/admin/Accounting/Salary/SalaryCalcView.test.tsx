@@ -13,13 +13,14 @@ import {
   materialsRecipients,
 } from './SalaryCalcView';
 import type { SalaryCalcModel } from './hooks/useSalaryCalc';
-import { formatMoney } from './salary-page.constants';
+import { formatMoney, formatMoneyShort } from './salary-page.constants';
 
 /**
  * Сумма в том виде, в каком её находит getByText: текст элемента нормализуется
  * (неразрывные пробелы формата «2 500,00 ₽» схлопываются в обычные), строка запроса — нет.
  */
 const money = (value: number) => formatMoney(value).replace(/\s+/g, ' ');
+const moneyShort = (value: number) => formatMoneyShort(value).replace(/\s+/g, ' ');
 
 // Стили-модули в jest не транслируются: достаточно имён классов
 function mockStyle() {
@@ -437,5 +438,59 @@ describe('получатели фондов на дату события', () =>
     expect(screen.getByText('ВС 414 ₽')).toBeTruthy();
     // Детализация фондов: оба получателя в комментарии
     expect(screen.getByText(/ставка ВС 1,5% · получатель: Иван Иванов → Пётр Петров/)).toBeTruthy();
+  });
+
+  it('возврат уменьшает плитку того, кто вёл на дату возврата; отрицательный итог тоже показывается', () => {
+    const returned: SalaryCalcResult = {
+      ...result,
+      materials: undefined,
+      salaries: undefined,
+      transportAllowances: undefined,
+      vsByCategory: [
+        {
+          categoryId: 'c1',
+          categoryCode: 'WINDOWS',
+          categoryName: 'Окна',
+          vsPercent: 1.5,
+          // Прежнему ведущему — 1050, новому — 450 и возврат (−300): 1050 + 450 − 300
+          gross: 1200,
+          net: 1104,
+          userId: 'u2',
+          userName: 'Пётр Петров',
+          leads: [
+            { userId: 'u1', userName: 'Иван Иванов', amount: 1050, amountNet: 966 },
+            { userId: 'u2', userName: 'Пётр Петров', amount: 150, amountNet: 138 },
+          ],
+        },
+        {
+          categoryId: 'c2',
+          categoryCode: 'DOORS',
+          categoryName: 'Двери',
+          vsPercent: 1.5,
+          // Направление из одних возвратов: весь минус — ведущему на дату возврата
+          gross: -300,
+          net: -276,
+          userId: 'lead',
+          userName: 'Ведущий ВС',
+          leads: [{ userId: 'lead', userName: 'Ведущий ВС', amount: -300, amountNet: -276 }],
+        },
+      ],
+      byLeadSpecialist: [],
+      totals: { ...result.totals, vsTotal: 900, salariesTotal: 0, transportAllowancesTotal: 0 },
+    };
+    renderView(returned);
+
+    const tiles = screen.getByLabelText('Итоги по сотрудникам за период');
+    // Прежнему ведущему — его доля вместе с з/п менеджера (2 100 + 966), новому — 138 с пояснением
+    expect(within(tiles).getByText('3 066,00 ₽')).toBeTruthy();
+    expect(within(tiles).getByText('138,00 ₽')).toBeTruthy();
+    expect(within(tiles).getByText('ВС 138 ₽')).toBeTruthy();
+    // Ведущий «Дверей»: минус показан плиткой (он входит в «К выплате всего»), часть — с минусом
+    expect(within(tiles).getByText('Ведущий ВС')).toBeTruthy();
+    expect(within(tiles).getByText(money(-276))).toBeTruthy();
+    expect(within(tiles).getByText(`ВС ${moneyShort(-276)}`)).toBeTruthy();
+    // К выплате всего: менеджеры 2 100 + фонды ВС (1 104 − 276) — как сумма плиток
+    const total = screen.getByText('К выплате всего').closest('div') as HTMLElement;
+    expect(within(total).getByText(money(2928))).toBeTruthy();
   });
 });

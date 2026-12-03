@@ -403,14 +403,16 @@ function employeeTotalsRows(result: SalaryCalcResult): EmployeeTotalsRowItem[] {
       { amount: fund.total, amountNet: fund.totalNet },
       fund
     )) {
-      if (part.amountNet > 0)
+      if (part.amountNet !== 0)
         acc(part.userId, part.userName ?? 'Бригадир').brigadier += part.amountNet;
     }
   }
-  // Фонды ВС — получателям на дату события (смена ведущего внутри периода делит фонд направления)
+  // Фонды ВС — получателям на дату события (смена ведущего внутри периода делит фонд направления).
+  // Возвраты — с минусом тому, кто вёл на дату возврата: они уже в итоге «К выплате всего»
+  // и не должны пропадать из плиток.
   for (const v of result.vsByCategory) {
     for (const part of fundRecipients(v.leads, { amount: v.gross, amountNet: v.net }, v)) {
-      if (part.amountNet > 0)
+      if (part.amountNet !== 0)
         acc(part.userId, part.userName ?? 'Ведущий специалист').vs += part.amountNet;
     }
   }
@@ -418,7 +420,7 @@ function employeeTotalsRows(result: SalaryCalcResult): EmployeeTotalsRowItem[] {
   const materials = result.materials;
   if (materials) {
     for (const part of materialsRecipients(materials)) {
-      if (part.amountNet > 0) {
+      if (part.amountNet !== 0) {
         acc(part.userId, part.userName ?? 'Ведущий специалист').vs += part.amountNet;
       }
     }
@@ -443,16 +445,19 @@ function employeeTotalsRows(result: SalaryCalcResult): EmployeeTotalsRowItem[] {
   for (const b of result.cashQrBonuses ?? []) {
     acc(b.userId, b.userName ?? 'Менеджер').bonus += b.amount;
   }
+  // Сотрудник с отрицательным итогом (в периоде одни возвраты) тоже показывается —
+  // его минус входит в «К выплате всего»
   return [...byKey.values()]
     .map((e) => ({
       ...e,
       gross: e.manager + e.surveyor + e.brigadier + e.vs + e.salary + e.transport + e.bonus,
     }))
-    .filter((e) => e.gross > 0)
+    .filter((e) => e.gross !== 0)
     .sort((a, b) => b.gross - a.gross);
 }
 
-/** Части, из которых сложилась з/п сотрудника: оклад первой строкой, далее роли (к выплате). */
+/** Части, из которых сложилась з/п сотрудника: оклад первой строкой, далее роли (к выплате).
+ *  Отрицательная часть (возвраты) показывается с минусом — иначе не объяснить итог плитки. */
 function employeePartsList(
   e: EmployeeTotalsRowItem,
   penalty = 0,
@@ -461,14 +466,14 @@ function employeePartsList(
 ): string[] {
   const retention = penalty + autoClosePenalty + truancyDeduction;
   return [
-    e.salary > 0 ? `оклад ${formatMoneyShort(e.salary)}` : null,
+    e.salary !== 0 ? `оклад ${formatMoneyShort(e.salary)}` : null,
     e.salary > 0 && retention > 0 ? `удержание −${formatMoneyShort(retention)}` : null,
-    e.transport > 0 ? `транспортные ${formatMoneyShort(e.transport)}` : null,
-    e.bonus > 0 ? `премия ${formatMoneyShort(e.bonus)}` : null,
-    e.manager > 0 ? `менеджер ${formatMoneyShort(e.manager)}` : null,
-    e.surveyor > 0 ? `замеры ${formatMoneyShort(e.surveyor)}` : null,
-    e.vs > 0 ? `ВС ${formatMoneyShort(e.vs)}` : null,
-    e.brigadier > 0 ? `бригадир ${formatMoneyShort(e.brigadier)}` : null,
+    e.transport !== 0 ? `транспортные ${formatMoneyShort(e.transport)}` : null,
+    e.bonus !== 0 ? `премия ${formatMoneyShort(e.bonus)}` : null,
+    e.manager !== 0 ? `менеджер ${formatMoneyShort(e.manager)}` : null,
+    e.surveyor !== 0 ? `замеры ${formatMoneyShort(e.surveyor)}` : null,
+    e.vs !== 0 ? `ВС ${formatMoneyShort(e.vs)}` : null,
+    e.brigadier !== 0 ? `бригадир ${formatMoneyShort(e.brigadier)}` : null,
   ].filter((p): p is string => !!p);
 }
 

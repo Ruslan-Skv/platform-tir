@@ -136,6 +136,16 @@ function contract(fields: Record<string, unknown> = {}): SalaryCalcContract {
   } as unknown as SalaryCalcContract;
 }
 
+/** Доп. соглашение: сумма изменения договора (отрицательная — возврат). */
+const extraBill = (id: string, amount: number, date: string) => ({
+  id,
+  contractId: 'c1',
+  amount,
+  date: day(date),
+  note: null,
+  createdAt: day(date),
+});
+
 const period = { from: day('2026-11-01'), to: day('2026-11-30') };
 
 function rows(
@@ -324,13 +334,7 @@ describe('buildSalaryCalcRows — получатели фондов на дат�
         contract({
           baseAmount: 100000,
           extraBills: [
-            {
-              id: 'b1',
-              amount: 100000 / 3,
-              date: day('2026-11-25'),
-              note: null,
-              createdAt: day('2026-11-25'),
-            },
+            extraBill('b1', 100000 / 3, '2026-11-25'),
           ] as unknown as SalaryCalcContract['extraBills'],
         }),
       ],
@@ -353,6 +357,60 @@ describe('buildSalaryCalcRows — получатели фондов на дат�
     expect(row.rateParts.every((p) => p.lead.userId === null)).toBe(true);
   });
 
+  it('возврат (отрицательное доп. соглашение) уменьшает фонд того, кто вёл на дату возврата', () => {
+    // заключение 10.11 — lead1; закрытие 20.11 и возврат 25.11 — lead2
+    const [row] = rows([contract({ extraBills: [extraBill('b1', -20000, '2026-11-25')] })], {
+      assignments: [
+        assignment('LEAD', 'lead1', null, '2026-11-14'),
+        assignment('LEAD', 'lead2', '2026-11-15'),
+      ],
+    });
+    // Итоги строки: 1500 − 300 (возврат: −600 × 1 / 3% × 1.5%)
+    expect(row).toMatchObject({ vsAmount: 1200, vsAmountNet: 1104 });
+    expect(row.vsParts).toEqual([
+      { userId: 'lead1', userName: 'Фамилия-lead1 Имя-lead1', amount: 1050, amountNet: 966 },
+      { userId: 'lead2', userName: 'Фамилия-lead2 Имя-lead2', amount: 150, amountNet: 138 },
+    ]);
+    expect(row.rateParts.map((p) => [p.kind, p.lead.userId, p.vsAmount, p.vsAmountNet])).toEqual([
+      ['sign', 'lead1', 1050, 966],
+      ['close', 'lead2', 450, 414],
+      ['extra', 'lead2', -300, -276],
+    ]);
+  });
+
+  it('возврат считается с налогом своей даты', () => {
+    // налог 8% до 14.11, 10% с 15.11: 1050 × 0.92 + 450 × 0.9 − 300 × 0.9
+    const [row] = rows([contract({ extraBills: [extraBill('b1', -20000, '2026-11-25')] })], {
+      params: [params(null, '2026-11-14', 8), params('2026-11-15', null, 10)],
+      assignments: [
+        assignment('LEAD', 'lead1', null, '2026-11-14'),
+        assignment('LEAD', 'lead2', '2026-11-15'),
+      ],
+    });
+    expect(row).toMatchObject({ vsAmount: 1200, vsAmountNet: 1101, ratesChanged: true });
+    expect(row.vsParts.map((p) => [p.userId, p.amount, p.amountNet])).toEqual([
+      ['lead1', 1050, 966],
+      ['lead2', 150, 135],
+    ]);
+  });
+
+  it('строка из одних возвратов: отрицательный фонд целиком — ведущему на дату возврата', () => {
+    const returned = {
+      signedAt: day('2026-10-10'),
+      closedAt: day('2026-10-20'),
+      extraBills: [extraBill('b1', -20000, '2026-11-25')],
+    };
+    const [row] = rows([contract(returned)], { assignments: [assignment('LEAD', 'lead1')] });
+    expect(row).toMatchObject({ vsAmount: -300, vsAmountNet: -276 });
+    expect(row.vsParts).toEqual([
+      { userId: 'lead1', userName: 'Фамилия-lead1 Имя-lead1', amount: -300, amountNet: -276 },
+    ]);
+    // Ведущий не назначен — фонд отрицательный, но в разрез по получателям не попадает
+    const [unassigned] = rows([contract(returned)]);
+    expect(unassigned.vsAmount).toBe(-300);
+    expect(unassigned.vsParts).toEqual([]);
+  });
+
   it('бригадир на дату события: смена внутри периода делит бригадирский фонд', () => {
     const [row] = rows([contract()], {
       rates: [rates(null, null, { brigadierPercent: 3 })],
@@ -371,37 +429,117 @@ describe('buildSalaryCalcRows — получатели фондов на дат�
   });
 });
 
-describe('splitFundByShares — разбиение итога по весам', () => {
-  const share = (userId: string, weight: number): FundShare => ({
-    recipient: { userId, userName: userId },
-    weight,
+describe('splitFundByShares — разбиение итога по точным долям', () => {
+  const share = (userId: string | null, amount: number, amountNet = amount): FundShare => ({
+    userId,
+    userName: userId,
+    amount,
+    amountNet,
   });
+  const cents = (values: number[]) => Math.round(values.reduce((s, v) => s + v, 0) * 100) / 100;
 
   it('сумма частей всегда равна итогу до копейки', () => {
+    // 100 / 3 = 33.33(3): floor 33.33 ×3 = 99.99, остаток 0.01 — первой доле (дробные равны)
     const { perShare, byRecipient } = splitFundByShares(100, 92, [
-      share('a', 1),
-      share('b', 1),
-      share('c', 1),
+      share('a', 100 / 3, 92 / 3),
+      share('b', 100 / 3, 92 / 3),
+      share('c', 100 / 3, 92 / 3),
     ]);
-    expect(perShare.reduce((s, p) => s + p.amount, 0)).toBe(100);
-    expect(perShare.reduce((s, p) => s + p.amountNet, 0)).toBe(92);
-    expect(byRecipient.reduce((s, p) => s + p.amount, 0)).toBe(100);
+    // 92 / 3 = 30.66(6): floor 30.66 ×3 = 91.98, остаток 0.02 — первым двум долям
+    expect(perShare.map((p) => [p.amount, p.amountNet])).toEqual([
+      [33.34, 30.67],
+      [33.33, 30.67],
+      [33.33, 30.66],
+    ]);
+    expect(byRecipient.map((p) => [p.userId, p.amount, p.amountNet])).toEqual([
+      ['a', 33.34, 30.67],
+      ['b', 33.33, 30.67],
+      ['c', 33.33, 30.66],
+    ]);
   });
 
-  it('копейки остатка уходят событиям с наибольшей дробной частью', () => {
-    // 1.00 / 3 = 0.333.. → floor 0.33 ×3 = 0.99, остаток 0.01 → первому (равные дробные)
-    const { perShare } = splitFundByShares(1, 1, [share('a', 1), share('b', 1), share('c', 1)]);
-    expect(perShare.map((p) => p.amount)).toEqual([0.34, 0.33, 0.33]);
-    expect(perShare.map((p) => p.amountNet)).toEqual([0.34, 0.33, 0.33]);
+  it('копейки остатка уходят долям с наибольшей дробной частью', () => {
+    // доли в сумме 1.001, итог 1.00: floor 0.45 + 0.45 + 0.08 = 0.98, остаток 0.02 —
+    // доле с дробной 0.9 (третья), затем 0.6 (первая)
+    const { perShare } = splitFundByShares(1, 1, [
+      share('a', 0.456),
+      share('b', 0.456),
+      share('c', 0.089),
+    ]);
+    expect(perShare.map((p) => p.amount)).toEqual([0.46, 0.45, 0.09]);
   });
 
-  it('один получатель на все события получает весь итог', () => {
-    const { byRecipient } = splitFundByShares(1500, 1380, [share('a', 0.7), share('a', 0.3)]);
+  it('остаток больше одной копейки на долю раздаётся по кругу', () => {
+    // Итог округлялся иначе, чем слагаемые (дважды): две доли 3149.3464 → floor 3149.34 ×2 =
+    // 6298.68 при итоге 6298.71 — остаток 3 копейки: по одной каждой, третья — первой
+    const { perShare } = splitFundByShares(6846.42, 6298.71, [
+      share('a', 3423.2026, 3149.3464),
+      share('b', 3423.2026, 3149.3464),
+    ]);
+    expect(perShare.map((p) => [p.amount, p.amountNet])).toEqual([
+      [3423.21, 3149.36],
+      [3423.21, 3149.35],
+    ]);
+    expect(cents(perShare.map((p) => p.amount))).toBe(6846.42);
+    expect(cents(perShare.map((p) => p.amountNet))).toBe(6298.71);
+  });
+
+  it('нехватка снимается с наименьшей дробной доли; нулевые доли не уходят в минус', () => {
+    // доли в сумме 0.03, итог 0.01: нехватка 2 копеек — с непустых, начиная с последних
+    const { perShare } = splitFundByShares(0.01, 0.01, [
+      share('a', 0.01),
+      share('b', 0),
+      share('c', 0.01),
+      share('d', 0.01),
+    ]);
+    expect(perShare.map((p) => p.amount)).toEqual([0.01, 0, 0, 0]);
+  });
+
+  it('один получатель на все части получает весь итог', () => {
+    const { byRecipient } = splitFundByShares(1500, 1380, [
+      share('a', 1050, 966),
+      share('a', 450, 414),
+    ]);
     expect(byRecipient).toEqual([{ userId: 'a', userName: 'a', amount: 1500, amountNet: 1380 }]);
   });
 
-  it('нулевые веса или итог — пустой результат', () => {
-    expect(splitFundByShares(0, 0, [share('a', 1)]).byRecipient).toEqual([]);
-    expect(splitFundByShares(100, 92, [share('a', 0)]).byRecipient).toEqual([]);
+  it('знаковые доли: возврат уходит с минусом своему получателю', () => {
+    const { perShare, byRecipient } = splitFundByShares(-600, -552, [
+      share('x', 450, 414),
+      share('y', -1050, -966),
+    ]);
+    expect(perShare).toEqual([
+      { amount: 450, amountNet: 414 },
+      { amount: -1050, amountNet: -966 },
+    ]);
+    expect(byRecipient.map((p) => [p.userId, p.amount, p.amountNet])).toEqual([
+      ['x', 450, 414],
+      ['y', -1050, -966],
+    ]);
+  });
+
+  it('взаимно погашающиеся доли: копейка итога — доле с наибольшей дробной частью', () => {
+    // 1050 − 1049.995 = 0.005 → итог 0.01; floor: 1050.00 и −1050.00 (вниз) = 0.00
+    const { perShare } = splitFundByShares(0.01, 0.01, [share('x', 1050), share('y', -1049.995)]);
+    expect(perShare.map((p) => p.amount)).toEqual([1050, -1049.99]);
+  });
+
+  it('«не назначен» получателем не является — в разрез не попадает', () => {
+    const { perShare, byRecipient } = splitFundByShares(1500, 1380, [
+      share(null, 450, 414),
+      share('a', 1050, 966),
+    ]);
+    expect(perShare.map((p) => p.amount)).toEqual([450, 1050]);
+    expect(byRecipient).toEqual([{ userId: 'a', userName: 'a', amount: 1050, amountNet: 966 }]);
+  });
+
+  it('нулевой итог — пустой результат; нулевая доля получает остаток последней', () => {
+    expect(splitFundByShares(0, 0, [share('a', 450, 414)]).byRecipient).toEqual([]);
+    // Итог 0.02 при долях 0 и 0.014: обе копейки — непустой доле
+    const { perShare } = splitFundByShares(0.02, 0.02, [share('a', 0), share('b', 0.014)]);
+    expect(perShare).toEqual([
+      { amount: 0, amountNet: 0 },
+      { amount: 0.02, amountNet: 0.02 },
+    ]);
   });
 });

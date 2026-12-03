@@ -16,6 +16,9 @@ export type SalaryCalcContract = Prisma.SalaryContractGetPayload<{
   include: typeof CONTRACT_CALC_INCLUDE;
 }>;
 
+/** Строка расчёта по договору за период — результат buildSalaryCalcRows. */
+export type SalaryCalcRow = ReturnType<typeof buildSalaryCalcRows>[number];
+
 /** Ставки на дату события: ставки направления с учётом правила офиса и переопределения договора. */
 export type ResolvedRates = CategoryRatesValues & {
   /** Множитель «нет» (налог из фондов на дату события). */
@@ -276,30 +279,27 @@ export function buildSalaryCalcRows(input: {
       brigadierAmountNet = 0;
     }
 
-    // Разбиение фондов строки по событиям и получателям (метод наибольшего остатка):
-    // доля события пропорциональна его весу — в uniform-ветке все ставки равны, вес = доля
-    // менеджера события; иначе вес — сырая доля фонда по ставке своего события.
-    // Сумма долей по событиям равна итогу строки до копейки; итоги строки не меняются.
-    const totalAmount = events.reduce((s, e) => s + e.amount, 0);
-    const fundWeight = (e: Event, percent: number) =>
-      uniform && totalAmount !== 0
-        ? e.amount / totalAmount
-        : e.rates.managerPercent > 0
-          ? (e.amount / (e.rates.managerPercent / 100)) * (percent / 100)
-          : 0;
-    const vsEventParts = events.map((e) => ({
-      recipient: e.lead,
-      weight: fundWeight(e, e.rates.vsPercent),
-    }));
-    const brigadierEventParts = events.map((e) => ({
-      recipient: e.brigadierPerson,
-      weight: fundWeight(e, e.rates.brigadierPercent),
-    }));
-    const vsSplit = splitFundByShares(vsAmount, vsAmountNet, vsEventParts);
+    // Разбиение фондов строки по событиям и получателям: точная доля каждого события — по
+    // ставке своей даты, с её налогом; возврат (отрицательное событие) — с минусом тому, кто
+    // был получателем на его дату. Сумма долей по событиям равна итогу строки до копейки
+    // (он округляется отдельно), итоги строки при этом не меняются.
+    const fundShare = (e: Event, percent: number) => {
+      const scale = e.rates.managerPercent > 0 ? 1 / (e.rates.managerPercent / 100) : 0;
+      const amount = e.amount * scale * (percent / 100);
+      return { amount, amountNet: amount * e.rates.netFactor };
+    };
+    const vsSplit = splitFundByShares(
+      vsAmount,
+      vsAmountNet,
+      events.map((e) => ({ ...e.lead, ...fundShare(e, e.rates.vsPercent) })),
+    );
     const brigadierSplit = splitFundByShares(
       brigadierAmount,
       brigadierAmountNet,
-      brigadierEventParts,
+      events.map((e) => ({
+        ...e.brigadierPerson,
+        ...fundShare(e, e.rates.brigadierPercent),
+      })),
     );
     /** Фонд ВС строки по получателям (ведущим на дату события). */
     const vsParts = vsSplit.byRecipient;
@@ -446,7 +446,7 @@ function laterOf(a: Date | null, b: Date | null): Date | null {
 }
 
 /** Получатель фонда как «id + ФИО» для ответа; null-поля — не назначен. */
-function recipientOf(
+export function recipientOf(
   person: { id: string; firstName: string | null; lastName: string | null } | null,
 ): SalaryFundRecipient {
   return {
@@ -455,40 +455,67 @@ function recipientOf(
   };
 }
 
-/** Доля события фонда: получатель и «вес» события (сырая доля фонда). */
-export type FundShare = { recipient: SalaryFundRecipient; weight: number };
+/** Точная (до округления) доля фонда одного события: получатель на дату события
+ *  (не назначен — null-поля), начислено и к выплате (с налогом даты события).
+ *  Доля возврата (отрицательного события) отрицательная. */
+export type FundShare = SalaryFundRecipient & { amount: number; amountNet: number };
 
-/** Часть фонда, начисленная получателю: начислено и к выплате. */
-export type SalaryFundPart = SalaryFundRecipient & { amount: number; amountNet: number };
+/** Часть фонда, начисленная получателю за период: начислено и к выплате. */
+export type SalaryFundPart = {
+  userId: string;
+  userName: string | null;
+  amount: number;
+  amountNet: number;
+};
 
 /**
- * Разбиение итога фонда строки по событиям — пропорционально их весам (метод наибольшего
- * остатка): копейки итога распределяются так, чтобы сумма по событиям равнялась итогу
- * до копейки. Получатели при этом не важны: одно событие — один получатель.
+ * Сумма в копейках по точным долям: каждая доля округляется вниз до копейки, остаток
+ * округления итога уходит долям с наибольшей дробной частью, нехватка — с наименьшей.
+ * Итог считается отдельно от слагаемых (округление дважды или по строкам), поэтому остаток
+ * может быть больше одной копейки на долю — раздаётся по кругу, пока не кончится.
+ * Нулевые доли получают остаток последними, из нехватки не вычитаются. Доли знаковые,
+ * сумма равна total до копейки.
+ */
+function allocateCents(total: number, shares: number[]): number[] {
+  const floorCents = (share: number) => Math.floor(share * 100 + 1e-6);
+  const cents = shares.map(floorCents);
+  let rest = Math.round(total * 100) - cents.reduce((s, c) => s + c, 0);
+  const byRemainder = shares
+    .map((share, index) => ({
+      index,
+      // Ненулевые доли — раньше нулевых, среди тех и других — по убыванию дробной части
+      rank: (share !== 0 ? 2 : 0) + (share * 100 - floorCents(share)),
+    }))
+    .sort((a, b) => b.rank - a.rank)
+    .map(({ index }) => index);
+  for (let i = 0; rest > 0 && byRemainder.length > 0; i = (i + 1) % byRemainder.length) {
+    cents[byRemainder[i]!]! += 1;
+    rest -= 1;
+  }
+  const donors = byRemainder
+    .slice()
+    .reverse()
+    .filter((index) => cents[index] !== 0);
+  for (let i = 0; rest < 0 && donors.length > 0; i = (i + 1) % donors.length) {
+    cents[donors[i]!]! -= 1;
+    rest += 1;
+  }
+  return cents;
+}
+
+/**
+ * Разбиение итога фонда по долям (событий или получателей) до копейки: возвращает долю
+ * каждой части и свёртку по получателям. Один получатель на все части получает весь итог.
  */
 export function splitFundByShares(total: number, totalNet: number, shares: FundShare[]) {
-  const weights = shares.map((share) => (share.weight > 0 ? share.weight : 0));
-  const weightSum = weights.reduce((s, w) => s + w, 0);
-  if (weightSum <= 0 || (total === 0 && totalNet === 0)) {
-    return { perShare: shares.map(() => ({ amount: 0, amountNet: 0 })), byRecipient: [] };
-  }
-  // Копейки каждому событию: целая часть от пропорции, остаток — по наибольшей дробной части
-  const allocate = (value: number) => {
-    const raw = weights.map((w) => (value * w) / weightSum);
-    const cents = raw.map((v) => Math.floor(v * 100 + 1e-6));
-    let rest = Math.round(value * 100) - cents.reduce((s, c) => s + c, 0);
-    const order = raw
-      .map((v, i) => ({ i, frac: v * 100 - Math.floor(v * 100 + 1e-6) }))
-      .sort((a, b) => b.frac - a.frac);
-    for (const { i } of order) {
-      if (rest <= 0) break;
-      cents[i]! += 1;
-      rest -= 1;
-    }
-    return cents;
-  };
-  const grossCents = allocate(total);
-  const netCents = allocate(totalNet);
+  const grossCents = allocateCents(
+    total,
+    shares.map((share) => share.amount),
+  );
+  const netCents = allocateCents(
+    totalNet,
+    shares.map((share) => share.amountNet),
+  );
   const perShare = shares.map((_, index) => ({
     amount: round2(grossCents[index]! / 100),
     amountNet: round2(netCents[index]! / 100),
@@ -498,12 +525,16 @@ export function splitFundByShares(total: number, totalNet: number, shares: FundS
   const byRecipientMap = new Map<string, SalaryFundPart>();
   shares.forEach((share, index) => {
     const part = perShare[index]!;
-    if (!share.recipient.userId || (part.amount === 0 && part.amountNet === 0)) return;
-    const key = share.recipient.userId;
-    const group = byRecipientMap.get(key) ?? { ...share.recipient, amount: 0, amountNet: 0 };
+    if (!share.userId || (part.amount === 0 && part.amountNet === 0)) return;
+    const group = byRecipientMap.get(share.userId) ?? {
+      userId: share.userId,
+      userName: share.userName,
+      amount: 0,
+      amountNet: 0,
+    };
     group.amount = round2(group.amount + part.amount);
     group.amountNet = round2(group.amountNet + part.amountNet);
-    byRecipientMap.set(key, group);
+    byRecipientMap.set(share.userId, group);
   });
   return { perShare, byRecipient: [...byRecipientMap.values()] };
 }
