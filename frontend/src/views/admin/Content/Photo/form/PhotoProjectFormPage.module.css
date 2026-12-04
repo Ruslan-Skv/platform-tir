@@ -126,6 +126,91 @@
   object-fit: cover;
 }
 
+/* Вертикальная рамка 3:4 — миниатюра тоже вертикальная, чтобы шапка и подвал рамки были видны */
+.photoItemPortrait {
+  aspect-ratio: 3 / 4;
+}
+
+.photoState {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--admin-space-sm);
+  background: rgb(0 0 0 / 45%);
+  color: white;
+  font-size: var(--admin-font-size-xs);
+  text-align: center;
+}
+
+.photoStateError {
+  background: rgb(185 28 28 / 82%);
+}
+
+.adjustFrame {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  left: 4px;
+  padding: var(--admin-space-xs) var(--admin-space-sm);
+  border: none;
+  border-radius: var(--admin-radius-xs);
+  background: rgb(17 24 39 / 72%);
+  color: white;
+  font-size: var(--admin-font-size-xs);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.photoItem:hover .adjustFrame,
+.adjustFrame:focus-visible {
+  opacity: 1;
+}
+
+.adjustFrame:hover {
+  background: rgb(17 24 39 / 92%);
+}
+
+@media (hover: none) {
+  .adjustFrame {
+    opacity: 1;
+  }
+}
+
+.templateNote,
+.templateError {
+  margin: 0;
+  font-size: var(--admin-font-size-sm);
+  line-height: var(--admin-line-height-base);
+}
+
+.templateNote {
+  color: var(--admin-text-muted);
+}
+
+.templateError {
+  padding: var(--admin-space-xl);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-overlay-color-065);
+  color: var(--admin-text-primary);
+}
+
+.templateLink,
+.templateLinkButton {
+  color: var(--admin-link);
+}
+
+.templateLinkButton {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .removePhoto {
   position: absolute;
   top: 4px;

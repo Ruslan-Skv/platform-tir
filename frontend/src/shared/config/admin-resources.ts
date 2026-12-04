@@ -202,6 +202,11 @@ export const ADMIN_RESOURCES: AdminResourceItem[] = [
   { id: 'admin.content.mission', label: 'Миссия компании', path: '/admin/content/mission' },
   { id: 'admin.content.photo', label: 'Наши работы', path: '/admin/content/photo' },
   {
+    id: 'admin.content.photoTemplate',
+    label: 'Шаблон фото',
+    path: '/admin/content/photo-template',
+  },
+  {
     id: 'admin.content.service-catalog',
     label: 'Ремонт квартир',
     path: '/admin/content/service-catalog',

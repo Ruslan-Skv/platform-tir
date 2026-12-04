@@ -1,4 +1,4 @@
-import { IsString, IsOptional, MinLength } from 'class-validator';
+import { IsString, IsOptional, IsObject, MinLength } from 'class-validator';
 
 export class UpdatePhotoDto {
   @IsString()
@@ -9,6 +9,15 @@ export class UpdatePhotoDto {
   @IsOptional()
   @MinLength(1, { message: 'URL изображения не может быть пустым' })
   imageUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  originalImageUrl?: string;
+
+  /** Параметры кадра в шаблоне; передаётся как есть, структуру ведёт фронтенд */
+  @IsOptional()
+  @IsObject()
+  framing?: Record<string, unknown>;
 
   @IsOptional()
   sortOrder?: number;

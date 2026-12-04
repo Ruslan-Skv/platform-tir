@@ -1,0 +1,95 @@
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-xl, 12px);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-md, 8px);
+}
+
+.zoomGroup {
+  display: inline-flex;
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-sm, 6px);
+  overflow: hidden;
+}
+
+.zoomGroup .toolButton + .toolButton {
+  border-left: 1px solid var(--admin-border, #e5e7eb);
+}
+
+.toolButton {
+  padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  cursor: pointer;
+}
+
+.zoomGroup .toolButton {
+  border: none;
+  border-radius: 0;
+}
+
+.toolButton:hover:not(:disabled) {
+  background: var(--admin-surface-soft, #f3f4f6);
+}
+
+.toolButtonActive {
+  background: var(--admin-accent-soft-strong, rgb(var(--color-accent-rgb) / 0.18));
+  font-weight: 600;
+}
+
+.toolButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pickingHint,
+.empty {
+  margin: 0;
+  color: var(--admin-text-secondary, #374151);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+}
+
+.scroll {
+  max-height: calc(100vh - 240px);
+  min-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--admin-border, #e5e7eb);
+  border-radius: var(--admin-radius-md, 8px);
+  background: var(--admin-surface-soft, #f3f4f6);
+}
+
+.picking {
+  cursor: crosshair;
+}
+
+.canvasWrap {
+  position: relative;
+  display: inline-block;
+  /* синхронизировано с CANVAS_WRAP_MARGIN в TemplateStage.tsx */
+  margin: 16px;
+  line-height: 0;
+  box-shadow: var(--admin-shadow-card, 0 1px 3px rgb(0 0 0 / 10%));
+}
+
+.canvas {
+  display: block;
+  background-color: #ffffff;
+}
+
+.empty {
+  padding: var(--admin-space-5xl, 32px);
+  text-align: center;
+}
+
+.hiddenInput {
+  display: none;
+}

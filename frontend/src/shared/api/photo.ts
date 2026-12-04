@@ -12,10 +12,30 @@ export interface PhotoCategory {
   _count?: { projects: number };
 }
 
+export type PhotoFit = 'cover' | 'contain';
+
+/**
+ * Параметры кадра фото в шаблоне рамки («Наши работы»).
+ * Не зависят от разрешения снимка: zoom — относительно базового масштаба,
+ * смещение 0..1 (0.5 — по центру). width/height — размер готового кадра в px:
+ * по ним публичная страница понимает пропорцию плитки.
+ */
+export interface PhotoFraming {
+  fit: PhotoFit;
+  zoom: number;
+  offsetX: number;
+  offsetY: number;
+  width: number;
+  height: number;
+}
+
 export interface Photo {
   id: string;
   projectId: string;
   imageUrl: string;
+  /** Заполнено у фото, собранных в шаблоне рамки */
+  framing?: PhotoFraming | null;
+  originalImageUrl?: string | null;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;

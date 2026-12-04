@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import * as path from 'path';
 import * as fs from 'fs';
 import { extname } from 'path';
@@ -7,9 +12,29 @@ import { CreatePhotoCategoryDto } from './dto/create-photo-category.dto';
 import { CreatePhotoProjectDto } from './dto/create-photo-project.dto';
 import { UpdatePhotoProjectDto } from './dto/update-photo-project.dto';
 import { CreatePhotoDto } from './dto/create-photo.dto';
+import { CreatePhotoBatchItemDto } from './dto/create-photos-batch.dto';
 import { UpdatePhotoDto } from './dto/update-photo.dto';
+import {
+  buildFramedPhotoFilenames,
+  ensurePhotoUploadsDir,
+  framedPhotoPathFromUrl,
+} from './storage/photo-framed-upload.storage';
 import { Prisma } from '@prisma/client';
 import { uploadsBaseUrl } from '../../common/utils/uploads-url';
+
+/** `framing` приходит из multipart строкой JSON; структура — на совести фронтенда, здесь проверяем только «это объект». */
+function parseFraming(raw: string | undefined): void {
+  if (raw == null || raw === '') return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new BadRequestException('Параметры кадра (framing) — некорректный JSON');
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new BadRequestException('Параметры кадра (framing) должны быть объектом');
+  }
+}
 
 @Injectable()
 export class PhotoService {
@@ -215,6 +240,8 @@ export class PhotoService {
       data: {
         projectId: dto.projectId,
         imageUrl: dto.imageUrl,
+        originalImageUrl: dto.originalImageUrl,
+        framing: dto.framing as Prisma.InputJsonValue | undefined,
         sortOrder: dto.sortOrder ?? 0,
       },
       include: {
@@ -227,15 +254,17 @@ export class PhotoService {
     });
   }
 
-  async createPhotos(projectId: string, imageUrls: string[]) {
+  async createPhotos(projectId: string, items: CreatePhotoBatchItemDto[]) {
     await this.findOneProject(projectId);
     const count = await this.prisma.photo.count({ where: { projectId } });
     const photos = await this.prisma.$transaction(
-      imageUrls.map((imageUrl, i) =>
+      items.map((item, i) =>
         this.prisma.photo.create({
           data: {
             projectId,
-            imageUrl,
+            imageUrl: item.imageUrl,
+            originalImageUrl: item.originalImageUrl,
+            framing: item.framing as Prisma.InputJsonValue | undefined,
             sortOrder: count + i,
           },
         }),
@@ -295,13 +324,14 @@ export class PhotoService {
   }
 
   async updatePhoto(id: string, dto: UpdatePhotoDto) {
-    await this.findOnePhoto(id);
+    const current = await this.findOnePhoto(id);
     if (dto.projectId) {
       await this.findOneProject(dto.projectId);
     }
-    return this.prisma.photo.update({
+    const { framing, ...rest } = dto;
+    const updated = await this.prisma.photo.update({
       where: { id },
-      data: dto,
+      data: { ...rest, ...(framing ? { framing: framing as Prisma.InputJsonValue } : {}) },
       include: {
         project: {
           include: {
@@ -310,6 +340,33 @@ export class PhotoService {
         },
       },
     });
+    // кадр пересобрали под новым именем (URL закэширован надолго) — прежний файл убираем
+    if (dto.imageUrl && dto.imageUrl !== current.imageUrl) {
+      await this.removeSupersededFramedFile(current.imageUrl);
+    }
+    return updated;
+  }
+
+  /**
+   * Удаляет прежний кадр после пересборки — только если на него уже не ссылается ни одно фото:
+   * адрес приходит от клиента, поэтому имя сверяется с шаблоном кадра из загрузки с рамкой.
+   */
+  private async removeSupersededFramedFile(replaceUrl: string | null | undefined): Promise<void> {
+    const uploadsDir = ensurePhotoUploadsDir();
+    const filePath = framedPhotoPathFromUrl(replaceUrl, uploadsDir);
+    if (!filePath) return;
+    const suffix = `/uploads/photo/${path.basename(filePath)}`;
+    const used = await this.prisma.photo.count({
+      where: {
+        OR: [{ imageUrl: { endsWith: suffix } }, { originalImageUrl: { endsWith: suffix } }],
+      },
+    });
+    if (used > 0) return;
+    try {
+      fs.rmSync(filePath, { force: true });
+    } catch {
+      // файл занят другим процессом — оставшийся на диске кадр ничему не мешает
+    }
   }
 
   async removePhoto(id: string) {
@@ -359,5 +416,52 @@ export class PhotoService {
     const imageUrl = `/uploads/photo/${filename}`;
     const prefix = uploadsBaseUrl(baseUrl);
     return { imageUrl: `${prefix}${imageUrl}` };
+  }
+
+  /**
+   * Фото в рамке шаблона: готовый кадр собирает браузер (Canvas), сюда приходят он и оригинал снимка.
+   * Оригинал сохраняется рядом — по нему кадр можно подогнать повторно.
+   * replaceUrl — прежний кадр этого же фото, когда оно ещё не записано в базе; файл удаляется.
+   */
+  async uploadFramedImage(
+    framed: Express.Multer.File | undefined,
+    original: Express.Multer.File | undefined,
+    framingRaw: string | undefined,
+    baseUrl: string,
+    replaceUrl?: string | null,
+  ): Promise<{ imageUrl: string; originalImageUrl: string | null }> {
+    if (!framed?.path) {
+      // оригинал мог приехать без кадра — его временный файл тоже не оставляем
+      if (original?.path) fs.rmSync(original.path, { force: true });
+      throw new ConflictException('Файл не загружен');
+    }
+    const uploadsDir = ensurePhotoUploadsDir();
+    const names = buildFramedPhotoFilenames(framed.originalname, original?.originalname);
+    const saved: string[] = [];
+    // всё, что может упасть после того, как multer записал временные файлы, — внутри try:
+    // отклонённый запрос не должен оставлять ни «темпов», ни половины пары
+    try {
+      parseFraming(framingRaw);
+      fs.renameSync(framed.path, path.join(uploadsDir, names.framed));
+      saved.push(names.framed);
+      if (original?.path && names.original) {
+        fs.renameSync(original.path, path.join(uploadsDir, names.original));
+        saved.push(names.original);
+      }
+    } catch (error) {
+      for (const name of saved) fs.rmSync(path.join(uploadsDir, name), { force: true });
+      for (const temp of [framed?.path, original?.path]) {
+        if (temp) fs.rmSync(temp, { force: true });
+      }
+      throw error;
+    }
+
+    if (replaceUrl) await this.removeSupersededFramedFile(replaceUrl);
+
+    const prefix = uploadsBaseUrl(baseUrl);
+    return {
+      imageUrl: `${prefix}/uploads/photo/${names.framed}`,
+      originalImageUrl: names.original ? `${prefix}/uploads/photo/${names.original}` : null,
+    };
   }
 }

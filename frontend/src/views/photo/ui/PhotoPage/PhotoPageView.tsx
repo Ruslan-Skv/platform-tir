@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 
 import Link from 'next/link';
 
+import { hasPortraitFramedPhoto } from '@/features/photo-template/lib/framed-photo';
 import type { PhotoProject } from '@/shared/api/photo';
 import { renderProductDescriptionHtml } from '@/shared/lib/sanitize';
 
@@ -77,6 +78,10 @@ export function PhotoPageView({ model }: PhotoPageViewProps) {
       };
     };
 
+    // фото в вертикальной рамке шаблона (3:4): плитки повторяют пропорцию,
+    // иначе рамка обрежется до середины снимка
+    const portrait = hasPortraitFramedPhoto(photos);
+
     if (mode === 'slider') {
       return (
         <PhotoProjectSlider
@@ -87,6 +92,7 @@ export function PhotoPageView({ model }: PhotoPageViewProps) {
           globalPhotoOffset={globalPhotoOffset}
           getImageUrl={getImageUrl}
           imgAttrs={imgAttrs}
+          portrait={portrait}
           onOpenLightbox={(index) => setLightbox({ project, index })}
         />
       );
@@ -120,7 +126,7 @@ export function PhotoPageView({ model }: PhotoPageViewProps) {
           <button
             key={photo.id}
             type="button"
-            className={styles.gridItem}
+            className={`${styles.gridItem} ${portrait ? styles.gridItemPortrait : ''}`}
             onClick={() => setLightbox({ project, index: i })}
           >
             <img

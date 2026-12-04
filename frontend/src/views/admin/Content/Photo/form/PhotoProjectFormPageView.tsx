@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 
+import { FramePhotoDialog } from '@/features/photo-template/components/FramePhotoDialog';
+import { isPortraitFraming } from '@/features/photo-template/lib/framed-photo';
 import type { PhotoDisplayMode } from '@/shared/api/admin-photo';
 import { publicUploadUrl } from '@/shared/lib/public-upload-url';
 import { isRichTextEmpty, toRichTextEditorHtml } from '@/shared/lib/sanitize';
@@ -37,6 +39,15 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
     uploading,
     message,
     fileInputRef,
+    templateStatus,
+    templateError,
+    framingEnabled,
+    retryTemplate,
+    frameDialog,
+    framingDialogTemplate,
+    openFrameDialog,
+    closeFrameDialog,
+    handleFrameApply,
     handleSave,
     handleFileSelect,
     handleRemovePhoto,
@@ -49,6 +60,8 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
       </div>
     );
   }
+
+  const templatePreparing = templateStatus === 'loading' || templateStatus === 'idle';
 
   return (
     <div className={styles.page}>
@@ -174,26 +187,90 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
             type="button"
             className={styles.uploadButton}
             onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
+            disabled={uploading || templatePreparing || templateStatus === 'error'}
           >
-            {uploading ? 'Загрузка...' : '+ Загрузить фото (можно несколько)'}
+            {uploading
+              ? 'Обработка...'
+              : templatePreparing
+                ? 'Подготовка шаблона рамки...'
+                : '+ Загрузить фото (можно несколько)'}
           </button>
+
+          {templateStatus === 'error' && (
+            <p className={styles.templateError}>
+              Шаблон рамки не загрузился, поэтому загрузка фото отключена — иначе снимки попадут на
+              сайт без рамки. {templateError}{' '}
+              <button
+                data-admin-mutation
+                type="button"
+                className={styles.templateLinkButton}
+                onClick={() => void retryTemplate()}
+              >
+                Попробовать ещё раз
+              </button>{' '}
+              или{' '}
+              <Link href="/admin/content/photo-template" className={styles.templateLink}>
+                отключите шаблон
+              </Link>
+              .
+            </p>
+          )}
+
+          {framingEnabled && (
+            <p className={styles.templateNote}>
+              Фото автоматически вставляются в рамку. Положение снимка можно подогнать у каждого
+              фото.{' '}
+              <Link href="/admin/content/photo-template" className={styles.templateLink}>
+                Изменить шаблон
+              </Link>
+            </p>
+          )}
+
           {photos.length > 0 && (
             <div className={styles.photosGrid}>
-              {photos.map((photo) => (
-                <div key={photo.id} className={styles.photoItem}>
-                  <img src={publicUploadUrl(photo.imageUrl)} alt="" />
-                  <button
-                    data-admin-mutation
-                    type="button"
-                    className={styles.removePhoto}
-                    onClick={() => void handleRemovePhoto(photo.id)}
-                    aria-label="Удалить"
+              {photos.map((photo) => {
+                const canAdjust =
+                  photo.state === 'ready' &&
+                  Boolean(photo.framing) &&
+                  Boolean(photo.file || photo.originalImageUrl);
+                return (
+                  <div
+                    key={photo.id}
+                    className={`${styles.photoItem} ${
+                      isPortraitFraming(photo.framing) ? styles.photoItemPortrait : ''
+                    }`}
                   >
-                    ×
-                  </button>
-                </div>
-              ))}
+                    <img src={photo.previewUrl || publicUploadUrl(photo.imageUrl)} alt="" />
+                    {photo.state === 'processing' && (
+                      <div className={styles.photoState}>Вставляем в рамку…</div>
+                    )}
+                    {photo.state === 'error' && (
+                      <div className={`${styles.photoState} ${styles.photoStateError}`}>
+                        Не обработано: {photo.error}
+                      </div>
+                    )}
+                    {canAdjust && (
+                      <button
+                        data-admin-mutation
+                        type="button"
+                        className={styles.adjustFrame}
+                        onClick={() => openFrameDialog(photo.id)}
+                      >
+                        Подогнать кадр
+                      </button>
+                    )}
+                    <button
+                      data-admin-mutation
+                      type="button"
+                      className={styles.removePhoto}
+                      onClick={() => void handleRemovePhoto(photo.id)}
+                      aria-label="Удалить"
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
@@ -207,6 +284,18 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
           </Link>
         </div>
       </form>
+
+      {frameDialog && framingDialogTemplate && (
+        <FramePhotoDialog
+          isOpen
+          onClose={closeFrameDialog}
+          template={framingDialogTemplate}
+          photoSrc={frameDialog.photoSrc}
+          previewSrc={frameDialog.previewSrc}
+          initialFraming={frameDialog.framing}
+          onApply={handleFrameApply}
+        />
+      )}
     </div>
   );
 }

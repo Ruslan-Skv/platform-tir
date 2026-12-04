@@ -1674,15 +1674,29 @@ model PhotoProject {
 }
 
 model Photo {
-  id        String       @id @default(cuid())
-  projectId String
-  imageUrl  String
-  sortOrder Int          @default(0)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-  project   PhotoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  id               String       @id @default(cuid())
+  projectId        String
+  imageUrl         String
+  // Оригинал снимка — для повторной подгонки кадра; пусто у фото без рамки и у старых загрузок
+  originalImageUrl String?
+  // Параметры кадра в шаблоне (fit, zoom, смещение, размер результата); структуру ведёт фронтенд
+  framing          Json?
+  sortOrder        Int          @default(0)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  project          PhotoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@map("photos")
+}
+
+/// Шаблон рамки для фото раздела «Наши работы»: единственная строка `main`.
+/// config — JSON, структуру ведёт фронтенд (features/photo-template), бэкенд проверяет только базовую форму.
+model PhotoTemplateSettings {
+  id        String   @id @default("main")
+  config    Json
+  updatedAt DateTime @updatedAt
+
+  @@map("photo_template_settings")
 }
 
 model Promotion {

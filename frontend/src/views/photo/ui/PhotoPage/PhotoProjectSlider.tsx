@@ -21,6 +21,8 @@ export interface PhotoProjectSliderProps {
   globalPhotoOffset: number;
   getImageUrl: (url: string, width?: number) => string;
   imgAttrs: ImgAttrs;
+  /** В объекте есть фото в вертикальной рамке шаблона — кадры слайдера делаем вертикальными */
+  portrait: boolean;
   onOpenLightbox: (index: number) => void;
 }
 
@@ -47,6 +49,7 @@ export function PhotoProjectSlider({
   globalPhotoOffset,
   getImageUrl,
   imgAttrs,
+  portrait,
   onOpenLightbox,
 }: PhotoProjectSliderProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -147,7 +150,7 @@ export function PhotoProjectSlider({
           <button
             key={photo.id}
             type="button"
-            className={styles.sliderPhoto}
+            className={`${styles.sliderPhoto} ${portrait ? styles.sliderPhotoPortrait : ''}`}
             onPointerDown={onSlidePointerDown}
             onPointerMove={onSlidePointerMove}
             onClick={() => onSlideClick(i)}

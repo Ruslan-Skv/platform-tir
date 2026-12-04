@@ -387,6 +387,11 @@ const baseNavItems: NavItem[] = [
       },
       { label: 'Наши работы', href: '/admin/content/photo', resourceId: 'admin.content.photo' },
       {
+        label: 'Шаблон фото',
+        href: '/admin/content/photo-template',
+        resourceId: 'admin.content.photoTemplate',
+      },
+      {
         label: 'Ремонт квартир',
         href: '/admin/content/service-catalog',
         resourceId: 'admin.content.service-catalog',

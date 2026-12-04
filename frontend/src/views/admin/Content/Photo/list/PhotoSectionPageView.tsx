@@ -50,6 +50,9 @@ export function PhotoSectionPageView({ model }: PhotoSectionPageViewProps) {
           >
             + Добавить объект
           </Link>
+          <Link href="/admin/content/photo-template" className={styles.viewLink}>
+            Шаблон рамки
+          </Link>
           <Link href="/photo" target="_blank" rel="noreferrer" className={styles.viewLink}>
             Просмотр на сайте
           </Link>

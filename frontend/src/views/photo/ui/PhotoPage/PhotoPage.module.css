@@ -336,6 +336,12 @@
   display: block;
 }
 
+/* Фото в вертикальной рамке шаблона (3:4): плитка повторяет пропорцию кадра,
+   иначе шапка и подвал рамки срежутся, останется середина снимка */
+.gridItemPortrait {
+  aspect-ratio: 3 / 4;
+}
+
 /* Masonry display mode */
 .masonry {
   column-count: 3;
@@ -424,6 +430,10 @@
   scroll-snap-stop: always;
   background: transparent;
   touch-action: pan-x;
+}
+
+.sliderPhotoPortrait {
+  aspect-ratio: 3 / 4;
 }
 
 .sliderPhoto img {
