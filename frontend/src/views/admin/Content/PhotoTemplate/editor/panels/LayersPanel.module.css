@@ -123,11 +123,11 @@
   height: 14px;
 }
 
-/* Тёмная тема */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .selectButton {
-  color: var(--admin-surface-muted);
-}
-
+/* Тёмная тема: выделенный слой стоит на светлой полосе — его название тёмное */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .itemSelected {
   background: var(--admin-text-secondary);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .itemSelected .selectButton {
+  color: var(--admin-surface-muted);
 }

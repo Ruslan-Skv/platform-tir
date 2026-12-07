@@ -1,0 +1,48 @@
+.control {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-xs, 4px);
+}
+
+.button,
+.select {
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.button {
+  min-width: 24px;
+  padding: 0;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.select {
+  min-width: 7.25rem;
+  padding: 0 var(--admin-space-sm, 6px);
+  font-family: inherit;
+  text-align: center;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--admin-surface-soft, #f3f4f6);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Тёмная тема */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .button,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .select {
+  background: var(--admin-text-secondary);
+  border-color: var(--admin-sidebar-text);
+  color: var(--admin-border);
+}

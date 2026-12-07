@@ -1,37 +1,49 @@
 .page {
-  padding: var(--admin-space-4xl, 24px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-xl, 12px);
+  /* вся высота под липкой шапкой админки и отступами области контента: страницу не прокручивает */
+  height: calc(100dvh - var(--admin-header-height, 4rem) - var(--admin-space-xl, 12px) * 2);
+  min-height: 420px;
   color: var(--admin-text-secondary, #374151);
+}
+
+/* режим «во весь экран»: редактор поверх меню админки, окно редактора само занимает весь экран */
+.page.focus {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  height: auto;
+  padding: var(--admin-space-xl, 12px);
+  background: var(--admin-bg-page, #ffffff);
 }
 
 .header {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: var(--admin-space-2xl, 16px);
-  margin-bottom: var(--admin-space-2xl, 16px);
-}
-
-.heading {
-  flex: 1 1 320px;
-  min-width: 0;
+  align-items: center;
+  gap: var(--admin-space-md, 8px);
 }
 
 .backLink {
+  flex: none;
   color: var(--admin-text-muted, #6b7280);
   font-size: var(--admin-font-size-md, 0.875rem);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .backLink:hover {
   text-decoration: underline;
 }
 
-.titleRow {
+/* поле названия занимает свободную ширину строки */
+.title {
+  position: relative;
   display: flex;
-  align-items: center;
-  gap: var(--admin-space-md, 8px);
-  margin-top: var(--admin-space-xs, 4px);
+  flex: 1 1 160px;
+  min-width: 0;
 }
 
 .nameInput {
@@ -42,7 +54,7 @@
   border-bottom: 1px dashed transparent;
   background: none;
   color: var(--admin-text-primary, #111827);
-  font-size: var(--admin-page-title-size, 1.75rem);
+  font-size: var(--admin-font-size-2xl, 1.25rem);
   font-weight: 700;
   font-family: inherit;
 }
@@ -61,10 +73,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--admin-space-md, 8px);
+  margin-left: auto;
 }
 
 .notice {
-  margin-right: var(--admin-space-sm, 6px);
+  position: absolute;
+  right: 0;
+  top: 50%;
+  translate: 0 -50%;
 }
 
 .dirtyMark {
@@ -75,9 +91,9 @@
 
 .button,
 .primaryButton {
-  padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
+  padding: var(--admin-space-sm, 6px) var(--admin-space-xl, 12px);
   border-radius: var(--admin-radius-sm, 6px);
-  font-size: var(--admin-font-size-md, 0.875rem);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -109,29 +125,60 @@
   cursor: not-allowed;
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 340px;
-  gap: var(--admin-space-2xl, 16px);
-  align-items: start;
+.downloads {
+  display: flex;
+  gap: var(--admin-space-md, 8px);
+  margin-left: var(--admin-space-sm, 6px);
+  padding-left: var(--admin-space-xl, 12px);
+  border-left: 1px solid var(--admin-border, #e5e7eb);
 }
 
+.layout {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--admin-space-xl, 12px);
+  min-height: 0;
+}
+
+/* каждая открытая панель занимает свою колонку, свёрнутая отдаёт её холсту;
+   :where снимает вес модификаторов, чтобы правило для узкого окна ниже перекрывало их */
+.layout:where(.leftOpen) {
+  grid-template-columns: 272px minmax(0, 1fr);
+}
+
+.layout:where(.rightOpen) {
+  grid-template-columns: minmax(0, 1fr) 312px;
+}
+
+.layout:where(.leftOpen.rightOpen) {
+  grid-template-columns: 272px minmax(0, 1fr) 312px;
+}
+
+/* панели прокручиваются сами — холст при этом стоит на месте */
 .sideColumn {
   display: flex;
   flex-direction: column;
-  gap: var(--admin-space-2xl, 16px);
+  gap: var(--admin-space-xl, 12px);
   min-width: 0;
+  min-height: 0;
+  /* 2px — место для рамки фокуса полей у края */
+  padding: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-/* холст стоит на месте, пока прокручиваются панели */
 .stageColumn {
-  position: sticky;
-  top: var(--admin-space-2xl, 16px);
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: calc(100vh - var(--admin-space-4xl, 24px) * 2);
-  min-height: 520px;
+  min-height: 0;
+}
+
+.layout:not(.leftOpen) .sideColumn[data-side='left'],
+.layout:not(.rightOpen) .sideColumn[data-side='right'] {
+  display: none;
 }
 
 .state,
@@ -148,40 +195,48 @@
   gap: var(--admin-space-2xl, 16px);
 }
 
-@media (max-width: 1280px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr) 340px;
-  }
-
-  .sideColumn:last-child {
-    grid-column: 1 / -1;
-  }
-
-  .stageColumn {
-    position: static;
-    grid-column: 2;
-    grid-row: 1;
-    height: auto;
-    min-height: 60vh;
-  }
-}
-
-@media (max-width: 900px) {
+/* узкое окно: холст на всю ширину, панели открываются поверх него по кнопкам «Слои» и «Свойства» */
+@media (max-width: 1180px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .stageColumn {
-    grid-column: auto;
-    grid-row: auto;
+  .sideColumn {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 20;
+    width: min(320px, calc(100% - 48px));
+    padding: var(--admin-space-md, 8px);
+    border: 1px solid var(--admin-border, #e5e7eb);
+    border-radius: var(--admin-radius-md, 8px);
+    background: var(--admin-bg-page, #ffffff);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+  }
+
+  .sideColumn[data-side='left'] {
+    left: 0;
+  }
+
+  .sideColumn[data-side='right'] {
+    right: 0;
   }
 }
 
-/* Тёмная тема */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .nameInput {
-  color: var(--admin-surface-muted);
+/* планшет и уже: редактор снова в потоке страницы, холст — высокий блок на всю ширину */
+@media (max-width: 1024px) {
+  .page {
+    height: auto;
+    min-height: 0;
+  }
+
+  .stageColumn {
+    height: 78dvh;
+    min-height: 420px;
+  }
 }
 
+/* Тёмная тема: название и подписи берут цвет текста из темы, кнопки становятся светлыми */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .button {
   background: var(--admin-text-secondary);
   border-color: var(--admin-sidebar-text);

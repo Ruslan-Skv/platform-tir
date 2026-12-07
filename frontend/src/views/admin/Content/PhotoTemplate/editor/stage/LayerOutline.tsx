@@ -25,6 +25,8 @@ export type StageGuides = SnapResult['guides'];
 const NO_GUIDES: StageGuides = { x: [], y: [] };
 /** Привязка срабатывает, когда край в стольких экранных пикселях от линии-цели */
 const SNAP_DISTANCE_CSS_PX = 6;
+/** Ближе такого расстояния до верхнего края холста подпись и ручка поворота ставятся внутрь рамки */
+const EDGE_ROOM_CSS_PX = 24;
 const HANDLES: readonly ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 /** Подсказка при наведении на ручку растягивания */
 const HANDLE_TITLES: Record<ResizeHandle, string> = {
@@ -190,11 +192,14 @@ export function LayerOutline({
     onCommit();
   };
 
+  // подписи и ручке поворота нужно место над рамкой: у верхнего края холста их обрезало бы окно
+  const controlsInside = layer.y / scale < EDGE_ROOM_CSS_PX;
   const className = [
     styles.outline,
     selected ? styles.selected : '',
     layer.type === 'photo' ? styles.photo : '',
     !interactive ? styles.inert : '',
+    controlsInside ? styles.insideControls : '',
   ]
     .filter(Boolean)
     .join(' ');

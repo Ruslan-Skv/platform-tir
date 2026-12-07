@@ -58,11 +58,7 @@
   cursor: not-allowed;
 }
 
-/* Тёмная тема */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .name {
-  color: var(--admin-surface-muted);
-}
-
+/* Тёмная тема: название берёт цвет текста из темы, кнопка становится светлой */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .createButton {
   background: var(--admin-text-secondary);
   border-color: var(--admin-sidebar-text);

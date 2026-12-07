@@ -47,8 +47,3 @@
   padding-top: var(--admin-space-2xl, 16px);
   border-top: 1px dashed var(--admin-border, #e5e7eb);
 }
-
-/* Тёмная тема */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .family {
-  color: var(--admin-surface-muted);
-}

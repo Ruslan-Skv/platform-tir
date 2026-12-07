@@ -69,10 +69,13 @@ import type { PhotoFraming } from '@/shared/api/photo';
 import { publicUploadUrl } from '@/shared/lib/public-upload-url';
 import { useAdminSaveFeedback } from '@/shared/ui/admin/useAdminSaveFeedback';
 
+import { useEditorWorkspace } from './useEditorWorkspace';
+
 /** Тип слоя, который можно добавить: место под фото в шаблоне всегда одно. */
 export type AddableLayerType = Exclude<LayerType, 'photo'>;
 
-export type StageZoom = 'fit' | 0.5 | 1 | 2;
+/** Масштаб холста: «вписать» целиком либо доля от натуральной величины (1 — 100%) */
+export type StageZoom = 'fit' | number;
 
 export interface EditorTestPhoto {
   image: HTMLImageElement;
@@ -118,6 +121,7 @@ function nameWithoutExtension(fileName: string): string {
 export function usePhotoTemplateEditor(templateId: string) {
   const fonts = useTemplateFonts();
   const feedback = useAdminSaveFeedback();
+  const workspace = useEditorWorkspace();
 
   // ——— загрузка шаблона из библиотеки ———
   const [loaded, setLoaded] = useState<{
@@ -548,6 +552,8 @@ export function usePhotoTemplateEditor(templateId: string) {
     },
     deselect: () => selectLayer(null),
     cancelPick,
+    focusMode: workspace.focusMode,
+    toggleFocusMode: workspace.toggleFocusMode,
     canDelete: Boolean(selectedLayer) && selectedLayer?.type !== 'photo',
     canDuplicate: Boolean(selectedLayer) && selectedLayer?.type !== 'photo',
     picking: pickHandler !== null,
@@ -560,11 +566,15 @@ export function usePhotoTemplateEditor(templateId: string) {
       if (!(target instanceof HTMLElement)) return false;
       return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
     };
+    /** В открытом окне клавиши относятся к нему, а не к редактору за ним */
+    const isInsideDialog = (target: EventTarget | null): boolean =>
+      target instanceof HTMLElement && Boolean(target.closest('[role="dialog"]'));
 
     const onKeyDown = (event: KeyboardEvent) => {
       const current = shortcutsRef.current;
       const mod = event.ctrlKey || event.metaKey;
 
+      if (isInsideDialog(event.target)) return;
       if (mod && event.key.toLowerCase() === 's') {
         event.preventDefault();
         current.save();
@@ -591,7 +601,13 @@ export function usePhotoTemplateEditor(templateId: string) {
 
       if (event.key === 'Escape') {
         if (current.picking) current.cancelPick();
+        else if (current.focusMode) current.toggleFocusMode();
         else current.deselect();
+        return;
+      }
+      if (!mod && !event.altKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        current.toggleFocusMode();
         return;
       }
       if ((event.key === 'Delete' || event.key === 'Backspace') && current.canDelete) {
@@ -672,6 +688,13 @@ export function usePhotoTemplateEditor(templateId: string) {
     setZoom,
     snapping,
     setSnapping,
+    // рабочая область: панели и режим «во весь экран»
+    leftPanelOpen: workspace.leftPanelOpen,
+    toggleLeftPanel: workspace.toggleLeftPanel,
+    rightPanelOpen: workspace.rightPanelOpen,
+    toggleRightPanel: workspace.toggleRightPanel,
+    focusMode: workspace.focusMode,
+    toggleFocusMode: workspace.toggleFocusMode,
     // пипетка
     picking: pickHandler !== null,
     startPick,

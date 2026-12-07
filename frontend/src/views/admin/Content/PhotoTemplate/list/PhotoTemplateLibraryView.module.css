@@ -126,12 +126,7 @@
   gap: var(--admin-space-3xl, 20px);
 }
 
-/* Тёмная тема */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .title,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .sectionTitle {
-  color: var(--admin-surface-muted);
-}
-
+/* Тёмная тема: заголовки берут цвет текста из темы, кнопки становятся светлыми */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .button,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .importButton {
   background: var(--admin-text-secondary);

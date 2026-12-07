@@ -32,8 +32,9 @@
   text-transform: uppercase;
 }
 
+/* тёмно-зелёный: белая подпись читается и в светлой, и в тёмной теме */
 .badgeDefault {
-  background: var(--admin-overlay-color-108, #22c55e);
+  background: #15803d;
 }
 
 .badgeOff {
@@ -127,14 +128,11 @@
   display: inline-flex;
 }
 
-/* Тёмная тема */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .card .name {
-  color: var(--admin-surface-muted);
-}
-
+/* Тёмная тема: название берёт цвет текста из темы, а на светлом поле правки становится тёмным */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .card .name:focus {
   background: var(--admin-text-secondary);
   border-color: var(--admin-sidebar-text);
+  color: var(--admin-surface-muted);
 }
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .card .button,

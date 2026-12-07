@@ -231,21 +231,13 @@
   display: none;
 }
 
-/* Тёмная тема */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .panelTitle,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .subTitle {
-  color: var(--admin-surface-muted);
-}
-
+/* Тёмная тема: заголовки и подписи берут цвет текста из темы,
+   а поля и кнопки становятся светлыми — текст в них тёмный */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .input,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .select,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .textarea {
   background: var(--admin-text-secondary);
   border-color: var(--admin-sidebar-text);
-  color: var(--admin-surface-muted);
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .checkLabel {
   color: var(--admin-surface-muted);
 }
 

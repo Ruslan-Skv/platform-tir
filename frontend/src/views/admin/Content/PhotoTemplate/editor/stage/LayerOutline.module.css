@@ -153,3 +153,19 @@
 .photo .rotateHandle::before {
   background: #16a34a;
 }
+
+/* слою у верхнего края холста не хватает места над рамкой: подпись и ручка поворота
+   переходят внутрь рамки, иначе их обрезает окно холста */
+.insideControls .label {
+  top: 4px;
+  left: 4px;
+}
+
+.insideControls .rotateHandle {
+  top: 28px;
+}
+
+.insideControls .rotateHandle::before {
+  top: auto;
+  bottom: 15px;
+}

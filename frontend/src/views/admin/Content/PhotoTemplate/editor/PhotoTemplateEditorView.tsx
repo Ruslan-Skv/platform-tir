@@ -42,35 +42,49 @@ export function PhotoTemplateEditorView({ model }: PhotoTemplateEditorViewProps)
     }
   };
 
-  return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <div className={styles.heading}>
-          <Link
-            href="/admin/content/photo-template"
-            className={styles.backLink}
-            title="Вернуться к списку шаблонов. Если есть несохранённые изменения, редактор предложит их сохранить"
-          >
-            ← Шаблоны фото
-          </Link>
-          <div className={styles.titleRow}>
-            <input
-              className={styles.nameInput}
-              value={model.name}
-              aria-label="Название шаблона"
-              placeholder="Название шаблона"
-              title="Название шаблона — как в списке и в выборе при загрузке фото. Сохраняется вместе с шаблоном"
-              onChange={(event) => model.setName(event.target.value)}
-            />
-            <PhotoTemplateRulesInfoTip />
-          </div>
-        </div>
+  const layoutClass = [
+    styles.layout,
+    model.leftPanelOpen ? styles.leftOpen : '',
+    model.rightPanelOpen ? styles.rightOpen : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
-        <div className={styles.actions}>
+  return (
+    <div className={[styles.page, model.focusMode ? styles.focus : ''].filter(Boolean).join(' ')}>
+      <header className={styles.header}>
+        <Link
+          href="/admin/content/photo-template"
+          className={styles.backLink}
+          title="Вернуться к списку шаблонов. Если есть несохранённые изменения, редактор предложит их сохранить"
+        >
+          ← Шаблоны фото
+        </Link>
+        <div className={styles.title}>
+          <input
+            className={styles.nameInput}
+            value={model.name}
+            aria-label="Название шаблона"
+            placeholder="Название шаблона"
+            title="Название шаблона — как в списке и в выборе при загрузке фото. Сохраняется вместе с шаблоном"
+            onChange={(event) => model.setName(event.target.value)}
+          />
+          {/* «Сохранено» появляется над свободным концом поля названия и не растягивает шапку */}
           <AdminSaveNotice visible={model.saveNoticeVisible} className={styles.notice}>
             Сохранено
           </AdminSaveNotice>
-          {model.dirty && <span className={styles.dirtyMark}>Есть несохранённые изменения</span>}
+        </div>
+        <PhotoTemplateRulesInfoTip />
+
+        <div className={styles.actions}>
+          {model.dirty && (
+            <span
+              className={styles.dirtyMark}
+              title="В шаблоне есть изменения, которые ещё не сохранены. Нажмите «Сохранить» (Ctrl+S)"
+            >
+              Не сохранено
+            </span>
+          )}
           <button
             type="button"
             className={styles.button}
@@ -99,6 +113,26 @@ export function PhotoTemplateEditorView({ model }: PhotoTemplateEditorViewProps)
           >
             {model.saving ? 'Сохранение…' : 'Сохранить'}
           </button>
+          <div className={styles.downloads}>
+            <button
+              type="button"
+              className={styles.button}
+              disabled={model.downloading}
+              title="Скачать PNG-макет в полном размере: без снимка, окно под фото прозрачное"
+              onClick={() => void model.downloadPng()}
+            >
+              Скачать PNG
+            </button>
+            <button
+              type="button"
+              className={styles.button}
+              disabled={model.downloading}
+              title="Скачать файл шаблона со вложенными картинками и шрифтами — чтобы перенести на другой сервер"
+              onClick={() => void model.downloadFile()}
+            >
+              Скачать файл шаблона
+            </button>
+          </div>
         </div>
       </header>
 
@@ -123,8 +157,8 @@ export function PhotoTemplateEditorView({ model }: PhotoTemplateEditorViewProps)
           </Link>
         </div>
       ) : (
-        <div className={styles.layout}>
-          <aside className={styles.sideColumn}>
+        <div className={layoutClass}>
+          <aside className={styles.sideColumn} data-side="left" aria-label="Слои, холст и шрифты">
             <LayersPanel
               document={model.document}
               selectedLayerId={model.selectedLayerId}
@@ -182,19 +216,22 @@ export function PhotoTemplateEditorView({ model }: PhotoTemplateEditorViewProps)
               onCommit={model.commitGesture}
               onPickColor={model.pickColorAt}
               toolbar={{
+                leftPanelOpen: model.leftPanelOpen,
+                onToggleLeftPanel: model.toggleLeftPanel,
+                rightPanelOpen: model.rightPanelOpen,
+                onToggleRightPanel: model.toggleRightPanel,
+                focusMode: model.focusMode,
+                onToggleFocus: model.toggleFocusMode,
                 onSnappingChange: model.setSnapping,
                 onTogglePicking: togglePicking,
                 hasTestPhoto: model.testPhoto !== null,
                 onSelectTestPhoto: (file) => void model.setTestPhotoFile(file),
                 onClearTestPhoto: () => void model.setTestPhotoFile(null),
-                onDownloadPng: () => void model.downloadPng(),
-                onDownloadFile: () => void model.downloadFile(),
-                downloading: model.downloading,
               }}
             />
           </section>
 
-          <aside className={styles.sideColumn}>
+          <aside className={styles.sideColumn} data-side="right" aria-label="Свойства слоя">
             <PropertiesPanel
               layer={selected}
               document={model.document}

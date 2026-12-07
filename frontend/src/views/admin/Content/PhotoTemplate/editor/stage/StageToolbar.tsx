@@ -1,18 +1,28 @@
 'use client';
 
-import type { StageZoom } from '../hooks/usePhotoTemplateEditor';
+import {
+  ArrowsPointingOutIcon,
+  EyeDropperIcon,
+  HandRaisedIcon,
+  PhotoIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline';
+
 import styles from './StageToolbar.module.css';
 
-const ZOOM_OPTIONS: ReadonlyArray<{ value: StageZoom; label: string }> = [
-  { value: 'fit', label: 'Вписать' },
-  { value: 0.5, label: '50%' },
-  { value: 1, label: '100%' },
-  { value: 2, label: '200%' },
-];
-
 export interface StageToolbarProps {
-  zoom: StageZoom;
-  onZoomChange: (zoom: StageZoom) => void;
+  /** Панель слоёв (слои, холст и фон, шрифты) открыта */
+  leftPanelOpen: boolean;
+  onToggleLeftPanel: () => void;
+  /** Панель свойств выделенного слоя открыта */
+  rightPanelOpen: boolean;
+  onToggleRightPanel: () => void;
+  /** Инструмент «Рука»: перетаскивание по холсту двигает сам холст, а не слой */
+  handTool: boolean;
+  onToggleHand: () => void;
+  /** Режим «во весь экран»: редактор занимает весь экран, без меню админки */
+  focusMode: boolean;
+  onToggleFocus: () => void;
   snapping: boolean;
   onSnappingChange: (value: boolean) => void;
   /** Пипетка включена: следующий клик по холсту берёт цвет */
@@ -21,15 +31,21 @@ export interface StageToolbarProps {
   hasTestPhoto: boolean;
   onSelectTestPhoto: (file: File) => void;
   onClearTestPhoto: () => void;
-  onDownloadPng: () => void;
-  onDownloadFile: () => void;
-  downloading: boolean;
 }
 
-/** Инструменты над холстом: масштаб, привязка, пипетка, тестовое фото и скачивание. */
+const toggleButton = (active: boolean): string =>
+  [styles.button, active ? styles.buttonActive : ''].filter(Boolean).join(' ');
+
+/** Инструменты над холстом: панели, рука, привязка, пипетка, тестовое фото и весь экран. */
 export function StageToolbar({
-  zoom,
-  onZoomChange,
+  leftPanelOpen,
+  onToggleLeftPanel,
+  rightPanelOpen,
+  onToggleRightPanel,
+  handTool,
+  onToggleHand,
+  focusMode,
+  onToggleFocus,
   snapping,
   onSnappingChange,
   picking,
@@ -37,33 +53,41 @@ export function StageToolbar({
   hasTestPhoto,
   onSelectTestPhoto,
   onClearTestPhoto,
-  onDownloadPng,
-  onDownloadFile,
-  downloading,
 }: StageToolbarProps) {
   return (
     <div className={styles.toolbar}>
       <div className={styles.group}>
-        <label
-          className={styles.zoomLabel}
-          title="Масштаб превью на экране: «Вписать» показывает холст целиком. На итоговый кадр не влияет"
+        <button
+          type="button"
+          className={toggleButton(leftPanelOpen)}
+          aria-pressed={leftPanelOpen}
+          title="Показать или скрыть панель слоёв слева: слои, размер и фон холста, загруженные шрифты. Свёрнутая панель отдаёт место холсту"
+          onClick={onToggleLeftPanel}
         >
-          Масштаб
-          <select
-            className={styles.select}
-            value={String(zoom)}
-            onChange={(event) => {
-              const value = event.target.value;
-              onZoomChange(value === 'fit' ? 'fit' : (Number(value) as StageZoom));
-            }}
-          >
-            {ZOOM_OPTIONS.map((option) => (
-              <option key={option.label} value={String(option.value)}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          Слои
+        </button>
+        <button
+          type="button"
+          className={toggleButton(rightPanelOpen)}
+          aria-pressed={rightPanelOpen}
+          title="Показать или скрыть панель свойств справа: параметры выделенного слоя — положение, размер, цвет, шрифт"
+          onClick={onToggleRightPanel}
+        >
+          Свойства
+        </button>
+        <button
+          type="button"
+          className={toggleButton(handTool)}
+          aria-pressed={handTool}
+          title="Рука: перетаскивание по холсту двигает сам холст, а не слой. То же самое — зажатый пробел или средняя кнопка мыши"
+          onClick={onToggleHand}
+        >
+          <HandRaisedIcon className={styles.icon} aria-hidden />
+          <span className={styles.label}>Рука</span>
+        </button>
+      </div>
+
+      <div className={styles.group}>
         <label
           className={styles.checkLabel}
           title="Привязка: при перетаскивании слой прилипает к краям и серединам холста и других слоёв"
@@ -73,16 +97,17 @@ export function StageToolbar({
             checked={snapping}
             onChange={(event) => onSnappingChange(event.target.checked)}
           />
-          Привязка
+          <span className={styles.snapLabel}>Привязка</span>
         </label>
         <button
           type="button"
-          className={[styles.button, picking ? styles.buttonActive : ''].filter(Boolean).join(' ')}
+          className={toggleButton(picking)}
           aria-pressed={picking}
           title="Пипетка: взять цвет с холста для выделенного текста или иконки. Включите и кликните по нужному месту"
           onClick={onTogglePicking}
         >
-          {picking ? 'Кликните по холсту…' : 'Пипетка'}
+          <EyeDropperIcon className={styles.icon} aria-hidden />
+          <span className={styles.label}>{picking ? 'Кликните по холсту…' : 'Пипетка'}</span>
         </button>
       </div>
 
@@ -104,6 +129,8 @@ export function StageToolbar({
             className={styles.button}
             title="Тестовое фото: загрузите любой снимок, чтобы проверить, как он смотрится в рамке. Файл используется только для превью и никуда не отправляется"
           >
+            <PhotoIcon className={styles.icon} aria-hidden />
+            <span className={styles.label}>Тестовое фото</span>
             <input
               type="file"
               accept="image/*"
@@ -114,31 +141,33 @@ export function StageToolbar({
                 if (file) onSelectTestPhoto(file);
               }}
             />
-            Тестовое фото
           </label>
         )}
       </div>
 
-      <div className={styles.group}>
-        <button
-          type="button"
-          className={styles.button}
-          disabled={downloading}
-          title="Скачать PNG-макет в полном размере: без снимка, окно под фото прозрачное"
-          onClick={onDownloadPng}
-        >
-          Скачать PNG
-        </button>
-        <button
-          type="button"
-          className={styles.button}
-          disabled={downloading}
-          title="Скачать файл шаблона со вложенными картинками и шрифтами — чтобы перенести на другой сервер"
-          onClick={onDownloadFile}
-        >
-          Скачать файл шаблона
-        </button>
-      </div>
+      <button
+        type="button"
+        className={toggleButton(focusMode)}
+        aria-pressed={focusMode}
+        title={
+          focusMode
+            ? 'Выйти из полноэкранного режима: вернуть меню админки. То же самое — клавиша Esc'
+            : 'Во весь экран: редактор занимает весь экран, без меню админки, — больше места под холст. То же самое — клавиша F'
+        }
+        onClick={onToggleFocus}
+      >
+        {focusMode ? (
+          <>
+            <XMarkIcon className={styles.icon} aria-hidden />
+            <span className={styles.label}>Свернуть</span>
+          </>
+        ) : (
+          <>
+            <ArrowsPointingOutIcon className={styles.icon} aria-hidden />
+            <span className={styles.label}>Во весь экран</span>
+          </>
+        )}
+      </button>
     </div>
   );
 }
