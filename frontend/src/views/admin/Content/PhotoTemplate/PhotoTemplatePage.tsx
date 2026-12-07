@@ -1,9 +1,9 @@
 'use client';
 
-import { PhotoTemplatePageView } from './editor/PhotoTemplatePageView';
-import { usePhotoTemplatePage } from './hooks/usePhotoTemplatePage';
+import { PhotoTemplateLibraryView } from './list/PhotoTemplateLibraryView';
+import { usePhotoTemplateLibrary } from './list/hooks/usePhotoTemplateLibrary';
 
 export function PhotoTemplatePage() {
-  const model = usePhotoTemplatePage();
-  return <PhotoTemplatePageView model={model} />;
+  const model = usePhotoTemplateLibrary();
+  return <PhotoTemplateLibraryView model={model} />;
 }

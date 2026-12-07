@@ -37,13 +37,12 @@ export interface AdminPhoto {
   /** Заполнено у фото, собранных в шаблоне рамки */
   framing?: PhotoFraming | null;
   originalImageUrl?: string | null;
+  /** Шаблон, в который вставлено фото; пусто у фото без рамки */
+  templateId?: string | null;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
 }
-
-/** Структуру config ведёт фронтенд (features/photo-template); здесь он просто JSON. */
-export type PhotoTemplateConfigRecord = Record<string, unknown>;
 
 export type PhotoDisplayMode = 'grid' | 'masonry' | 'slider';
 
@@ -89,6 +88,8 @@ export interface CreatePhotoDto {
   /** Оригинал снимка и параметры кадра — у фото в рамке шаблона */
   originalImageUrl?: string;
   framing?: PhotoFraming;
+  /** Шаблон, в который вставлено фото */
+  templateId?: string | null;
   sortOrder?: number;
 }
 
@@ -96,6 +97,7 @@ export interface CreatePhotoBatchItem {
   imageUrl: string;
   originalImageUrl?: string | null;
   framing?: PhotoFraming | null;
+  templateId?: string | null;
 }
 
 /**
@@ -297,35 +299,124 @@ export async function deletePhoto(id: string) {
   if (!res.ok) throw new Error('Ошибка удаления');
 }
 
-// ——— Шаблон рамки для фото («Наши работы») ———
+// ——— Библиотека шаблонов рамки для фото («Наши работы») ———
 
-export async function getPhotoTemplateConfig(): Promise<{
-  config: PhotoTemplateConfigRecord | null;
-  updatedAt: string | null;
-}> {
-  const res = await apiFetch(`${API_URL}/admin/photo-template`, {
-    headers: getAuthHeaders(),
-  });
-  if (!res.ok) throw new Error('Не удалось загрузить шаблон рамки');
-  return res.json();
+/** Структуру документа ведёт фронтенд (features/photo-template); здесь он просто JSON. */
+export type PhotoTemplateConfigRecord = Record<string, unknown>;
+
+export interface AdminPhotoTemplate {
+  id: string;
+  name: string;
+  document: PhotoTemplateConfigRecord;
+  /** Доступен для вставки фото в «Наши работы» */
+  isEnabled: boolean;
+  /** Подставляется в форме объекта по умолчанию; основной может быть только один */
+  isDefault: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export async function savePhotoTemplateConfig(
-  config: PhotoTemplateConfigRecord
-): Promise<{ config: PhotoTemplateConfigRecord; updatedAt: string }> {
-  const res = await apiFetch(`${API_URL}/admin/photo-template`, {
-    method: 'PUT',
+export type UpdatePhotoTemplateInput = Partial<
+  Pick<AdminPhotoTemplate, 'name' | 'document' | 'isEnabled' | 'sortOrder'>
+>;
+
+export interface AdminPhotoTemplateFont {
+  id: string;
+  family: string;
+  weight: number;
+  style: 'normal' | 'italic';
+  url: string;
+  fileName: string;
+  createdAt: string;
+}
+
+export type AddPhotoTemplateFontInput = Pick<
+  AdminPhotoTemplateFont,
+  'family' | 'weight' | 'style' | 'url' | 'fileName'
+>;
+
+async function templateRequest<T>(
+  path: string,
+  init: RequestInit,
+  errorMessage: string
+): Promise<T> {
+  const res = await apiFetch(`${API_URL}/admin/photo-template${path}`, {
+    ...init,
     headers: getAuthHeaders(),
-    body: JSON.stringify({ config }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || 'Не удалось сохранить шаблон');
+    throw new Error(err.message || errorMessage);
   }
   return res.json();
 }
 
-/** PNG-макет, картинка зоны или файл шрифта. */
+export async function getPhotoTemplates(): Promise<AdminPhotoTemplate[]> {
+  return templateRequest('', {}, 'Не удалось загрузить шаблоны фото');
+}
+
+export async function createPhotoTemplate(input: {
+  name: string;
+  document: PhotoTemplateConfigRecord;
+}): Promise<AdminPhotoTemplate> {
+  return templateRequest(
+    '',
+    { method: 'POST', body: JSON.stringify(input) },
+    'Не удалось создать шаблон'
+  );
+}
+
+export async function updatePhotoTemplate(
+  id: string,
+  data: UpdatePhotoTemplateInput
+): Promise<AdminPhotoTemplate> {
+  return templateRequest(
+    `/${encodeURIComponent(id)}`,
+    { method: 'PUT', body: JSON.stringify(data) },
+    'Не удалось сохранить шаблон'
+  );
+}
+
+export async function setDefaultPhotoTemplate(id: string): Promise<AdminPhotoTemplate> {
+  return templateRequest(
+    `/${encodeURIComponent(id)}/default`,
+    { method: 'PUT' },
+    'Не удалось назначить основной шаблон'
+  );
+}
+
+export async function deletePhotoTemplate(id: string): Promise<{ id: string }> {
+  return templateRequest(
+    `/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+    'Не удалось удалить шаблон'
+  );
+}
+
+export async function getPhotoTemplateFonts(): Promise<AdminPhotoTemplateFont[]> {
+  return templateRequest('/fonts', {}, 'Не удалось загрузить шрифты');
+}
+
+export async function addPhotoTemplateFont(
+  input: AddPhotoTemplateFontInput
+): Promise<AdminPhotoTemplateFont> {
+  return templateRequest(
+    '/fonts',
+    { method: 'POST', body: JSON.stringify(input) },
+    'Не удалось добавить шрифт'
+  );
+}
+
+export async function deletePhotoTemplateFont(id: string): Promise<{ id: string }> {
+  return templateRequest(
+    `/fonts/${encodeURIComponent(id)}`,
+    { method: 'DELETE' },
+    'Не удалось удалить шрифт'
+  );
+}
+
+/** Картинка, иконка или файл шрифта шаблона. */
 export async function uploadPhotoTemplateAsset(file: File): Promise<{ url: string }> {
   const formData = new FormData();
   formData.append('file', file);

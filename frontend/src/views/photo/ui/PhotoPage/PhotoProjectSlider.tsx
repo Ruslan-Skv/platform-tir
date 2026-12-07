@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { FramedTileShape } from '@/features/photo-template/lib/framed-photo';
 import type { Photo, PhotoProject } from '@/shared/api/photo';
 
 import styles from './PhotoPage.module.css';
@@ -14,6 +15,14 @@ type ImgAttrs = (localIndex: number) => {
 /** Ширина серверного превью слайда: фуллскрин на мобиле и 2x-плотность на десктопе. */
 const SLIDE_WIDTH = 800;
 
+/** Класс слайда по пропорции готового кадра рамки. */
+const SLIDE_SHAPE_CLASS: Record<FramedTileShape, string> = {
+  portrait: styles.sliderPhotoPortrait,
+  square: styles.sliderPhotoSquare,
+  landscape: styles.sliderPhotoLandscape,
+  tall: styles.sliderPhotoTall,
+};
+
 export interface PhotoProjectSliderProps {
   project: PhotoProject;
   photos: Photo[];
@@ -21,8 +30,8 @@ export interface PhotoProjectSliderProps {
   globalPhotoOffset: number;
   getImageUrl: (url: string, width?: number) => string;
   imgAttrs: ImgAttrs;
-  /** В объекте есть фото в вертикальной рамке шаблона — кадры слайдера делаем вертикальными */
-  portrait: boolean;
+  /** Пропорция фото в рамке шаблона — кадры слайдера повторяют её; null — обычные 4:3 */
+  shape: FramedTileShape | null;
   onOpenLightbox: (index: number) => void;
 }
 
@@ -49,7 +58,7 @@ export function PhotoProjectSlider({
   globalPhotoOffset,
   getImageUrl,
   imgAttrs,
-  portrait,
+  shape,
   onOpenLightbox,
 }: PhotoProjectSliderProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -150,7 +159,9 @@ export function PhotoProjectSlider({
           <button
             key={photo.id}
             type="button"
-            className={`${styles.sliderPhoto} ${portrait ? styles.sliderPhotoPortrait : ''}`}
+            className={[styles.sliderPhoto, shape ? SLIDE_SHAPE_CLASS[shape] : '']
+              .filter(Boolean)
+              .join(' ')}
             onPointerDown={onSlidePointerDown}
             onPointerMove={onSlidePointerMove}
             onClick={() => onSlideClick(i)}

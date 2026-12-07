@@ -95,3 +95,10 @@ export function createPskPresetConfig(): PhotoTemplateConfig {
     ],
   };
 }
+
+/** Документ — фирменный макет ПСК: прежний формат с тем же PNG. */
+export function isPskPresetDocument(document: unknown): boolean {
+  if (typeof document !== 'object' || document === null) return false;
+  const record = document as Partial<PhotoTemplateConfig>;
+  return record.version === 1 && record.image?.url === PSK_TEMPLATE_IMAGE.url;
+}

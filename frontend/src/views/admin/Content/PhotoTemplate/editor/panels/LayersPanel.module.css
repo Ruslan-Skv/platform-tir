@@ -1,0 +1,133 @@
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-md, 8px);
+}
+
+.shapeAdd {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-xs, 4px);
+}
+
+.shapeAdd > select {
+  padding: var(--admin-space-xs, 4px) var(--admin-space-md, 8px);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-xs, 4px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  border: 1px solid var(--admin-border, #e5e7eb);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  cursor: grab;
+}
+
+.item:active {
+  cursor: grabbing;
+}
+
+.itemSelected {
+  border-color: var(--admin-accent, #111827);
+  background: var(--admin-surface-soft, #f3f4f6);
+}
+
+.itemHidden .selectButton,
+.itemHidden .badge {
+  opacity: 0.55;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-xs, 4px);
+  padding: var(--admin-space-xs, 4px);
+}
+
+.badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: var(--admin-radius-xs, 4px);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-transform: uppercase;
+}
+
+.typephoto {
+  background: #16a34a;
+}
+
+.typetext {
+  background: #2563eb;
+}
+
+.typepicture {
+  background: #7c3aed;
+}
+
+.typeicon {
+  background: #0891b2;
+}
+
+.typeshape {
+  background: #db2777;
+}
+
+.selectButton {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--admin-space-xs, 4px);
+  border: none;
+  background: none;
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.selectButton:hover {
+  text-decoration: underline;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-xs, 4px);
+  padding: 0 var(--admin-space-xs, 4px) var(--admin-space-xs, 4px);
+}
+
+.rowActions > button {
+  padding: 2px var(--admin-space-md, 8px);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+}
+
+.removeButton {
+  color: #dc2626;
+}
+
+.icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* Тёмная тема */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .selectButton {
+  color: var(--admin-surface-muted);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .itemSelected {
+  background: var(--admin-text-secondary);
+}

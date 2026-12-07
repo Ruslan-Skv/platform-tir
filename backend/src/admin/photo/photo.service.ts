@@ -242,6 +242,7 @@ export class PhotoService {
         imageUrl: dto.imageUrl,
         originalImageUrl: dto.originalImageUrl,
         framing: dto.framing as Prisma.InputJsonValue | undefined,
+        templateId: dto.templateId,
         sortOrder: dto.sortOrder ?? 0,
       },
       include: {
@@ -265,6 +266,7 @@ export class PhotoService {
             imageUrl: item.imageUrl,
             originalImageUrl: item.originalImageUrl,
             framing: item.framing as Prisma.InputJsonValue | undefined,
+            templateId: item.templateId,
             sortOrder: count + i,
           },
         }),

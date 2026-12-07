@@ -387,7 +387,7 @@ const baseNavItems: NavItem[] = [
       },
       { label: 'Наши работы', href: '/admin/content/photo', resourceId: 'admin.content.photo' },
       {
-        label: 'Шаблон фото',
+        label: 'Шаблоны фото',
         href: '/admin/content/photo-template',
         resourceId: 'admin.content.photoTemplate',
       },

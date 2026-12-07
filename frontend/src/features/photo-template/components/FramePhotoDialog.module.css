@@ -7,6 +7,7 @@
 
 /* тёмная подложка: на ней видны и светлые, и тёмные края рамки */
 .stage {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -31,8 +32,14 @@
   cursor: grabbing;
 }
 
+/* сообщение лежит поверх сцены: пока кадр не готов, видно почему */
 .stageMessage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
   padding: var(--admin-space-5xl, 32px);
+  background: rgb(31 41 55 / 88%);
   color: #f9fafb;
   font-size: var(--admin-font-size-md, 0.875rem);
   text-align: center;
@@ -61,6 +68,27 @@
 .range {
   width: 100%;
   accent-color: var(--admin-accent, #111827);
+}
+
+.select {
+  min-width: 0;
+  padding: var(--admin-space-md, 8px) var(--admin-space-xl, 12px);
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  font-family: inherit;
+}
+
+.notice {
+  margin: 0;
+  padding: var(--admin-space-xl, 12px);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-info-soft, #f0f9ff);
+  color: var(--admin-text-secondary, #374151);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  line-height: var(--admin-line-height-md, 1.4);
 }
 
 .buttonRow,

@@ -1681,6 +1681,8 @@ model Photo {
   originalImageUrl String?
   // Параметры кадра в шаблоне (fit, zoom, смещение, размер результата); структуру ведёт фронтенд
   framing          Json?
+  // Шаблон, в который вставлено фото. Без внешнего ключа: шаблон можно удалить, кадр уже собран
+  templateId       String?
   sortOrder        Int          @default(0)
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
@@ -1689,14 +1691,34 @@ model Photo {
   @@map("photos")
 }
 
-/// Шаблон рамки для фото раздела «Наши работы»: единственная строка `main`.
-/// config — JSON, структуру ведёт фронтенд (features/photo-template), бэкенд проверяет только базовую форму.
-model PhotoTemplateSettings {
-  id        String   @id @default("main")
-  config    Json
+/// Шаблон рамки для фото раздела «Наши работы»; библиотека шаблонов.
+/// document — JSON, структуру ведёт фронтенд (features/photo-template), бэкенд проверяет только базовую форму.
+model PhotoTemplate {
+  id        String   @id @default(cuid())
+  name      String
+  document  Json
+  // Доступен для вставки фото в «Наши работы»
+  isEnabled Boolean  @default(true)
+  // Подставляется в форме объекта по умолчанию; основной может быть только один
+  isDefault Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@map("photo_template_settings")
+  @@map("photo_templates")
+}
+
+/// Файл шрифта, загруженный для шаблонов фото; общая библиотека для всех шаблонов.
+model PhotoTemplateFont {
+  id        String   @id @default(cuid())
+  family    String
+  weight    Int      @default(400)
+  style     String   @default("normal")
+  url       String
+  fileName  String
+  createdAt DateTime @default(now())
+
+  @@map("photo_template_fonts")
 }
 
 model Promotion {

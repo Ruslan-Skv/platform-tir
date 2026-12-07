@@ -336,10 +336,22 @@
   display: block;
 }
 
-/* Фото в вертикальной рамке шаблона (3:4): плитка повторяет пропорцию кадра,
+/* Фото в рамке шаблона: плитка повторяет пропорцию готового кадра,
    иначе шапка и подвал рамки срежутся, останется середина снимка */
 .gridItemPortrait {
   aspect-ratio: 3 / 4;
+}
+
+.gridItemSquare {
+  aspect-ratio: 1 / 1;
+}
+
+.gridItemLandscape {
+  aspect-ratio: 4 / 3;
+}
+
+.gridItemTall {
+  aspect-ratio: 9 / 16;
 }
 
 /* Masonry display mode */
@@ -434,6 +446,18 @@
 
 .sliderPhotoPortrait {
   aspect-ratio: 3 / 4;
+}
+
+.sliderPhotoSquare {
+  aspect-ratio: 1 / 1;
+}
+
+.sliderPhotoLandscape {
+  aspect-ratio: 4 / 3;
+}
+
+.sliderPhotoTall {
+  aspect-ratio: 9 / 16;
 }
 
 .sliderPhoto img {

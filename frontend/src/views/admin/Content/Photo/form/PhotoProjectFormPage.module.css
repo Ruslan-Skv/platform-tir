@@ -83,6 +83,13 @@
   min-height: 100px;
 }
 
+.uploadRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-xl);
+}
+
 .uploadButton {
   padding: var(--admin-space-md) var(--admin-space-2xl);
   background: var(--admin-border);
@@ -100,6 +107,26 @@
 .uploadButton:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* рамка, в которую встанут новые фото */
+.templateField {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-md);
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-md);
+}
+
+.templateSelect {
+  max-width: 280px;
+  padding: var(--admin-space-xs) var(--admin-space-md);
+  border: 1px solid var(--admin-border-strong);
+  border-radius: var(--admin-radius-sm);
+  background: var(--admin-surface);
+  color: var(--admin-text-primary);
+  font-size: var(--admin-font-size-md);
 }
 
 .hiddenFileInput {
@@ -126,9 +153,17 @@
   object-fit: cover;
 }
 
-/* Вертикальная рамка 3:4 — миниатюра тоже вертикальная, чтобы шапка и подвал рамки были видны */
+/* Миниатюра повторяет пропорцию готового кадра — шапка и подвал рамки остаются видны */
 .photoItemPortrait {
   aspect-ratio: 3 / 4;
+}
+
+.photoItemLandscape {
+  aspect-ratio: 4 / 3;
+}
+
+.photoItemTall {
+  aspect-ratio: 9 / 16;
 }
 
 .photoState {

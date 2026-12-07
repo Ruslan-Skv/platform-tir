@@ -1,0 +1,20 @@
+.guideVertical,
+.guideHorizontal {
+  position: absolute;
+  background: #f43f5e;
+  pointer-events: none;
+}
+
+.guideVertical {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+}
+
+.guideHorizontal {
+  left: 0;
+  right: 0;
+  height: 1px;
+  margin-top: -0.5px;
+}

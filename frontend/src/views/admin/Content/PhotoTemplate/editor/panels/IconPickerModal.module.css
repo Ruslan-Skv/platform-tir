@@ -1,0 +1,55 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-md, 8px);
+  margin-bottom: var(--admin-space-2xl, 16px);
+}
+
+.filters > input {
+  flex: 2 1 220px;
+}
+
+.filters > select {
+  flex: 1 1 160px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: var(--admin-space-xs, 4px);
+  max-height: 60vh;
+  margin: 0;
+  padding: var(--admin-space-xs, 4px);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  cursor: pointer;
+}
+
+.cell:hover,
+.cell:focus-visible {
+  border-color: #0891b2;
+  background: #ecfeff;
+  outline: none;
+}
+
+/* Тёмная тема */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .cell {
+  background: var(--admin-text-secondary);
+  color: var(--admin-border);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .cell:hover,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .cell:focus-visible {
+  border-color: var(--admin-sidebar-text);
+  background: var(--admin-text-secondary);
+}

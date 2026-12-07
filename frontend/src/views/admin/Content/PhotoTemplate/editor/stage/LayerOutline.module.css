@@ -1,0 +1,155 @@
+.outline {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  cursor: move;
+  /* жест обрабатываем сами — страница под пальцем не едет */
+  touch-action: none;
+  user-select: none;
+}
+
+.outline:hover {
+  border-color: rgb(37 99 235 / 70%);
+}
+
+.selected,
+.selected:hover {
+  border: 1px solid #2563eb;
+}
+
+/* место под фото — зелёная рамка: его нельзя удалить или спрятать */
+.photo,
+.photo:hover {
+  border-color: rgb(22 163 74 / 80%);
+}
+
+.photo.selected,
+.photo.selected:hover {
+  border: 1px solid #16a34a;
+}
+
+.inert {
+  cursor: inherit;
+  pointer-events: none;
+}
+
+.label {
+  position: absolute;
+  left: -1px;
+  top: -24px;
+  max-width: 240px;
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.photo .label {
+  background: #16a34a;
+}
+
+.handle {
+  position: absolute;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border: 1px solid #2563eb;
+  border-radius: 2px;
+  background: #ffffff;
+}
+
+.photo .handle,
+.photo .rotateHandle {
+  border-color: #16a34a;
+}
+
+.nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+
+.n {
+  top: -6px;
+  left: 50%;
+  margin-left: -6px;
+  cursor: ns-resize;
+}
+
+.ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+
+.e {
+  top: 50%;
+  right: -6px;
+  margin-top: -6px;
+  cursor: ew-resize;
+}
+
+.se {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}
+
+.s {
+  bottom: -6px;
+  left: 50%;
+  margin-left: -6px;
+  cursor: ns-resize;
+}
+
+.sw {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.w {
+  top: 50%;
+  left: -6px;
+  margin-top: -6px;
+  cursor: ew-resize;
+}
+
+.rotateHandle {
+  position: absolute;
+  top: -40px;
+  left: 50%;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border: 1px solid #2563eb;
+  border-radius: 50%;
+  background: #ffffff;
+  cursor: grab;
+}
+
+.rotateHandle:active {
+  cursor: grabbing;
+}
+
+/* линия от ручки поворота к верхнему краю рамки */
+.rotateHandle::before {
+  content: '';
+  position: absolute;
+  top: 15px;
+  left: 6px;
+  width: 1px;
+  height: 18px;
+  background: #2563eb;
+}
+
+.photo .rotateHandle::before {
+  background: #16a34a;
+}

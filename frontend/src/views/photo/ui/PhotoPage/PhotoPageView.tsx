@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 
 import Link from 'next/link';
 
-import { hasPortraitFramedPhoto } from '@/features/photo-template/lib/framed-photo';
+import { type FramedTileShape, projectTileShape } from '@/features/photo-template/lib/framed-photo';
 import type { PhotoProject } from '@/shared/api/photo';
 import { renderProductDescriptionHtml } from '@/shared/lib/sanitize';
 
@@ -20,6 +20,14 @@ const EAGER_IMAGE_COUNT = 18;
 const THUMB_WIDTH = 640;
 /** Ширина для лайтбокса: на весь экран, но не оригинал с телефона. */
 const LIGHTBOX_WIDTH = 1600;
+
+/** Класс плитки по пропорции готового кадра: рамка не обрезается. */
+const GRID_SHAPE_CLASS: Record<FramedTileShape, string> = {
+  portrait: styles.gridItemPortrait,
+  square: styles.gridItemSquare,
+  landscape: styles.gridItemLandscape,
+  tall: styles.gridItemTall,
+};
 
 const photoProjectPublishedFormatter = new Intl.DateTimeFormat('ru-RU', {
   day: '2-digit',
@@ -78,9 +86,9 @@ export function PhotoPageView({ model }: PhotoPageViewProps) {
       };
     };
 
-    // фото в вертикальной рамке шаблона (3:4): плитки повторяют пропорцию,
+    // фото в рамке шаблона (3:4, 9:16, 1:1): плитки повторяют пропорцию кадра,
     // иначе рамка обрежется до середины снимка
-    const portrait = hasPortraitFramedPhoto(photos);
+    const shape = projectTileShape(photos);
 
     if (mode === 'slider') {
       return (
@@ -92,7 +100,7 @@ export function PhotoPageView({ model }: PhotoPageViewProps) {
           globalPhotoOffset={globalPhotoOffset}
           getImageUrl={getImageUrl}
           imgAttrs={imgAttrs}
-          portrait={portrait}
+          shape={shape}
           onOpenLightbox={(index) => setLightbox({ project, index })}
         />
       );
@@ -126,7 +134,9 @@ export function PhotoPageView({ model }: PhotoPageViewProps) {
           <button
             key={photo.id}
             type="button"
-            className={`${styles.gridItem} ${portrait ? styles.gridItemPortrait : ''}`}
+            className={[styles.gridItem, shape ? GRID_SHAPE_CLASS[shape] : '']
+              .filter(Boolean)
+              .join(' ')}
             onClick={() => setLightbox({ project, index: i })}
           >
             <img

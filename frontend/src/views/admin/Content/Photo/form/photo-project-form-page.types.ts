@@ -13,6 +13,8 @@ export type PhotoProjectFormPhoto = {
   previewUrl: string;
   /** Заполнено у фото, вставленного в рамку шаблона */
   framing?: PhotoFraming | null;
+  /** Шаблон, в который вставлено фото; null — без рамки или фирменным макетом вне библиотеки */
+  templateId?: string | null;
   originalImageUrl?: string | null;
   /** Фото ещё не привязано к объекту в базе: новый объект или идёт пакетная загрузка */
   pending?: boolean;

@@ -1,0 +1,58 @@
+import {
+  aspectLabel,
+  canvasSizeLabel,
+  templateSizeOf,
+  toConfigRecord,
+  uniqueName,
+} from './photo-template-library.utils';
+
+describe('uniqueName', () => {
+  it('свободное имя остаётся как есть', () => {
+    expect(uniqueName('Классика', ['Другой'])).toBe('Классика');
+  });
+
+  it('к занятому имени добавляется номер', () => {
+    expect(uniqueName('Классика', ['Классика'])).toBe('Классика (2)');
+    expect(uniqueName('Классика', ['Классика', 'Классика (2)', 'Классика (3)'])).toBe(
+      'Классика (4)'
+    );
+  });
+});
+
+describe('aspectLabel', () => {
+  it('узнаёт распространённые пропорции', () => {
+    expect(aspectLabel(3024, 4032)).toBe('3:4');
+    expect(aspectLabel(4032, 3024)).toBe('4:3');
+    expect(aspectLabel(3024, 3024)).toBe('1:1');
+    expect(aspectLabel(2160, 3840)).toBe('9:16');
+  });
+
+  it('пропорции печати и произвольные — своим способом', () => {
+    expect(aspectLabel(2480, 3508)).toBe('A4');
+    expect(aspectLabel(1000, 777)).toBe('1.29:1');
+    expect(aspectLabel(0, 100)).toBe('—');
+  });
+});
+
+describe('canvasSizeLabel / templateSizeOf / toConfigRecord', () => {
+  it('подпись размера содержит пиксели и пропорцию', () => {
+    expect(canvasSizeLabel(3024, 4032)).toBe('3024 × 4032 · 3:4');
+  });
+
+  it('размер читается из документа любого формата, битый даёт null', () => {
+    const layered = {
+      version: 2,
+      canvas: { width: 1000, height: 500, background: { type: 'color', color: '#ffffff' } },
+      layers: [],
+    };
+    expect(templateSizeOf(layered)).toEqual({ width: 1000, height: 500 });
+    expect(templateSizeOf({ version: 2, canvas: {} })).toBeNull();
+    expect(templateSizeOf({})).toBeNull();
+  });
+
+  it('документ превращается в запись без потери полей', () => {
+    const document = { version: 2 as const, canvas: { width: 10, height: 10 } };
+    expect(toConfigRecord(document)).toEqual(document);
+    expect(toConfigRecord(document)).not.toBe(document);
+  });
+});

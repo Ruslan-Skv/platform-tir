@@ -19,6 +19,11 @@ export class UpdatePhotoDto {
   @IsObject()
   framing?: Record<string, unknown>;
 
+  /** Шаблон, в который вставлено фото; пусто у фото без рамки */
+  @IsOptional()
+  @IsString()
+  templateId?: string;
+
   @IsOptional()
   sortOrder?: number;
 }

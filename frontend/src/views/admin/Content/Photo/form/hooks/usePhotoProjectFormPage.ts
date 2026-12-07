@@ -1,13 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useRouter } from 'next/navigation';
 
 import {
+  type FrameApplyInput,
+  type FrameTemplateOption,
+} from '@/features/photo-template/components/FramePhotoDialog';
+import {
+  templateCanvasSize,
+  templateDefaultFit,
+} from '@/features/photo-template/document/dispatch';
+import {
+  type TemplateSource,
   toErrorMessage,
-  useReadyPhotoTemplate,
-} from '@/features/photo-template/hooks/useReadyPhotoTemplate';
+  useReadyTemplate,
+} from '@/features/photo-template/hooks/useReadyTemplate';
+import { useTemplateFonts } from '@/features/photo-template/hooks/useTemplateFonts';
 import {
   type FramedPhotoJob,
   renderFramePreview,
@@ -15,10 +25,12 @@ import {
 } from '@/features/photo-template/lib/frame-photo';
 import { defaultFraming, normalizeFraming } from '@/features/photo-template/lib/framing';
 import { loadImageElement, loadImageFromFile } from '@/features/photo-template/lib/images';
-import type { ReadyPhotoTemplate } from '@/features/photo-template/lib/load-template';
+import type { AnyReadyTemplate } from '@/features/photo-template/lib/load-template';
+import { createPskPresetConfig } from '@/features/photo-template/lib/photo-template-psk-preset';
 import type {
   AdminPhotoCategory,
   AdminPhotoProject,
+  AdminPhotoTemplate,
   CreatePhotoBatchItem,
   PhotoDisplayMode,
 } from '@/shared/api/admin-photo';
@@ -28,6 +40,7 @@ import {
   deletePhoto,
   getAdminPhotoCategories,
   getAdminProject,
+  getPhotoTemplates,
   updatePhoto,
   updatePhotoProject,
   uploadFramedPhoto,
@@ -54,12 +67,27 @@ export type PhotoFrameDialogState = {
   /** Уменьшенная серверная копия для превью; для локального файла — null */
   previewSrc: string | null;
   framing: PhotoFraming;
+  /** Шаблон, в который вставлено фото */
+  templateId: string | null;
   /** photoSrc создан как object URL из локального файла — освобождаем при закрытии */
   ownsPhotoSrc: boolean;
 };
 
+export type TemplateLibraryStatus = 'loading' | 'ready' | 'error';
+
+/** Значение селектора шаблона: рамка не применяется. */
+export const NO_FRAME_VALUE = '';
+/** Значение селектора для фирменного макета, когда в библиотеке нет ни одного шаблона. */
+export const PSK_FALLBACK_VALUE = '__psk__';
+
+/** Выбранный шаблон помним во вкладке: следующий объект грузится в ту же рамку. */
+const TEMPLATE_STORAGE_KEY = 'photo-project-form.template-id';
+
 /** Высота превью кадра в сетке формы: хватает для миниатюр, весит десятки килобайт. */
 const GRID_PREVIEW_HEIGHT = 640;
+
+/** Когда в библиотеке нет ни одного шаблона, работает фирменный макет — как до библиотеки. */
+const PSK_FALLBACK_NAME = 'Фирменный макет ПСК';
 
 function createPendingId(): string {
   return `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -74,7 +102,27 @@ function toBatchItem(photo: PhotoProjectFormPhoto): CreatePhotoBatchItem {
     imageUrl: photo.imageUrl,
     originalImageUrl: photo.originalImageUrl ?? undefined,
     framing: photo.framing ?? undefined,
+    templateId: photo.templateId ?? undefined,
   };
+}
+
+function readStoredTemplateId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage.getItem(TEMPLATE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function storeTemplateId(id: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (id === NO_FRAME_VALUE) window.sessionStorage.removeItem(TEMPLATE_STORAGE_KEY);
+    else window.sessionStorage.setItem(TEMPLATE_STORAGE_KEY, id);
+  } catch {
+    // хранилище недоступно (приватный режим) — просто не запомним выбор
+  }
 }
 
 export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOptions) {
@@ -95,13 +143,60 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<PhotoProjectFormPageMessage | null>(null);
-  const template = useReadyPhotoTemplate();
   const [frameDialog, setFrameDialog] = useState<PhotoFrameDialogState | null>(null);
   const frameDialogRef = useRef<PhotoFrameDialogState | null>(null);
   frameDialogRef.current = frameDialog;
 
-  const readyTemplate = template.status === 'ready' ? template.template : null;
-  const framingEnabled = readyTemplate !== null && readyTemplate.config.enabled;
+  // ——— шаблоны рамки ———
+  const [templates, setTemplates] = useState<AdminPhotoTemplate[]>([]);
+  const [templatesStatus, setTemplatesStatus] = useState<TemplateLibraryStatus>('loading');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(NO_FRAME_VALUE);
+  const fonts = useTemplateFonts();
+
+  const enabledTemplates = useMemo(
+    () => templates.filter((template) => template.isEnabled),
+    [templates]
+  );
+  const libraryEmpty = templatesStatus === 'ready' && templates.length === 0;
+
+  /** Фирменный макет как запасной шаблон без id — пока в библиотеке ничего нет. */
+  const pskFallback = useMemo<FrameTemplateOption>(
+    () => ({ id: null, name: PSK_FALLBACK_NAME, document: createPskPresetConfig() }),
+    []
+  );
+
+  /** Что можно выбрать в диалоге подгонки: доступные шаблоны или один фирменный макет. */
+  const dialogTemplates = useMemo<readonly FrameTemplateOption[]>(
+    () =>
+      libraryEmpty
+        ? [pskFallback]
+        : enabledTemplates.map((template) => ({
+            id: template.id,
+            name: template.name,
+            document: template.document,
+          })),
+    [libraryEmpty, pskFallback, enabledTemplates]
+  );
+
+  const templateOptions = useMemo(
+    () => [
+      { value: NO_FRAME_VALUE, label: 'Без рамки' },
+      ...(libraryEmpty
+        ? [{ value: PSK_FALLBACK_VALUE, label: PSK_FALLBACK_NAME }]
+        : enabledTemplates.map((template) => ({ value: template.id, label: template.name }))),
+    ],
+    [libraryEmpty, enabledTemplates]
+  );
+
+  const loadTemplates = useCallback(async () => {
+    setTemplatesStatus('loading');
+    try {
+      setTemplates(await getPhotoTemplates());
+      setTemplatesStatus('ready');
+    } catch {
+      setTemplatesStatus('error');
+    }
+  }, []);
 
   const showMessage = useCallback((type: 'success' | 'error', text: string) => {
     setMessage({ type, text });
@@ -139,6 +234,7 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
           previewUrl: uploadImageUrl(photo.imageUrl, 480),
           framing: normalizeFraming(photo.framing, { width: 0, height: 0 }),
           originalImageUrl: photo.originalImageUrl ?? null,
+          templateId: photo.templateId ?? null,
           state: 'ready' as const,
         }))
       );
@@ -151,7 +247,8 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
 
   useEffect(() => {
     void loadCategories();
-  }, [loadCategories]);
+    void loadTemplates();
+  }, [loadCategories, loadTemplates]);
 
   useEffect(() => {
     void loadProject();
@@ -165,6 +262,40 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
     },
     []
   );
+
+  // выбор шаблона: прошлый выбор → основной → первый доступный; «без рамки» не подменяем
+  useEffect(() => {
+    if (templatesStatus !== 'ready') return;
+    setSelectedTemplateId((prev) => {
+      if (libraryEmpty) return prev === NO_FRAME_VALUE ? prev : PSK_FALLBACK_VALUE;
+      const available = (id: string) => enabledTemplates.some((template) => template.id === id);
+      if (prev === NO_FRAME_VALUE || available(prev)) return prev;
+      const remembered = readStoredTemplateId();
+      if (remembered && available(remembered)) return remembered;
+      return enabledTemplates.find((template) => template.isDefault)?.id ?? NO_FRAME_VALUE;
+    });
+  }, [templatesStatus, enabledTemplates, libraryEmpty]);
+
+  const selectTemplate = (id: string) => {
+    setSelectedTemplateId(id);
+    // фирменный макет — не выбор из библиотеки, запоминать нечего
+    if (id !== PSK_FALLBACK_VALUE) storeTemplateId(id);
+  };
+
+  /** Шаблон, в который встанут новые фото. */
+  const uploadSource = useMemo<TemplateSource | null>(() => {
+    if (selectedTemplateId === NO_FRAME_VALUE) return null;
+    if (selectedTemplateId === PSK_FALLBACK_VALUE) return libraryEmpty ? pskFallback : null;
+    const template = enabledTemplates.find((item) => item.id === selectedTemplateId);
+    return template ? { id: template.id, name: template.name, document: template.document } : null;
+  }, [selectedTemplateId, libraryEmpty, pskFallback, enabledTemplates]);
+
+  const template = useReadyTemplate(uploadSource, fonts.files);
+
+  const readyTemplate = template.status === 'ready' ? template.template : null;
+  const frameSelected = uploadSource !== null;
+  const selectedTemplateName = uploadSource?.name ?? '';
+  const selectedTemplate = enabledTemplates.find((item) => item.id === selectedTemplateId);
 
   const handleSave = async () => {
     if (!title.trim()) {
@@ -223,7 +354,7 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
     }
   };
 
-  /** Прежний путь — без рамки, когда шаблон выключен. */
+  /** Прежний путь — без рамки, когда шаблон не выбран. */
   const uploadWithoutFrame = async (files: File[]) => {
     const urls: string[] = [];
     for (const file of files) {
@@ -246,19 +377,26 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
   };
 
   /** Каждое фото сразу вставляется в рамку: кадр собирается в браузере и грузится парой с оригиналом. */
-  const uploadWithFrame = async (files: File[], ready: ReadyPhotoTemplate) => {
-    const size = ready.config.image;
+  const uploadWithFrame = async (
+    files: File[],
+    ready: AnyReadyTemplate,
+    templateId: string | null
+  ) => {
+    // у кадра сохраняем размер всего холста: по нему публичная страница понимает пропорцию плитки
+    const size = templateCanvasSize(ready.config);
+    const fit = templateDefaultFit(ready.config);
     const attached: PhotoProjectFormPhoto[] = [];
     let failed = 0;
 
     for (const file of files) {
       const id = createPendingId();
-      const framing = defaultFraming(size.width, size.height, ready.config.photoWindow.fit);
+      const framing = defaultFraming(size.width, size.height, fit);
       const base: PhotoProjectFormPhoto = {
         id,
         imageUrl: '',
         previewUrl: '',
         framing,
+        templateId,
         pending: true,
       };
       try {
@@ -307,24 +445,26 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
     e.target.value = '';
     if (files.length === 0) return;
 
-    // шаблон включён, но не готов — не отдаём фото молча без рамки
-    if (template.status === 'loading') {
-      showMessage('error', 'Шаблон рамки ещё загружается — повторите через несколько секунд');
-      return;
-    }
-    if (template.status === 'error') {
-      showMessage('error', `Шаблон рамки не загрузился: ${template.message}`);
-      return;
-    }
-
     setUploading(true);
     try {
-      if (readyTemplate && readyTemplate.config.enabled) {
-        await uploadWithFrame(files, readyTemplate);
-      } else {
+      if (!frameSelected) {
         await uploadWithoutFrame(files);
         showMessage('success', `Загружено ${files.length} фото`);
+        return;
       }
+      // шаблон выбран, но не готов — не отдаём фото молча без рамки
+      if (template.status === 'loading' || template.status === 'idle') {
+        showMessage('error', 'Шаблон рамки ещё загружается — повторите через несколько секунд');
+        return;
+      }
+      if (template.status === 'error' || !readyTemplate) {
+        showMessage(
+          'error',
+          `Шаблон рамки не загрузился: ${template.status === 'error' ? template.message : 'неизвестная ошибка'}. Выберите другой шаблон или «Без рамки».`
+        );
+        return;
+      }
+      await uploadWithFrame(files, readyTemplate, selectedTemplate?.id ?? null);
     } catch (err) {
       showMessage('error', err instanceof Error ? err.message : 'Ошибка загрузки');
     } finally {
@@ -359,6 +499,7 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
       photoSrc,
       previewSrc: fromFile ? null : uploadImageUrl(photo.originalImageUrl, 1600),
       framing: photo.framing,
+      templateId: photo.templateId ?? null,
       ownsPhotoSrc: fromFile !== null,
     });
   };
@@ -368,10 +509,14 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
     setFrameDialog(null);
   };
 
-  /** Новый кадр: собираем заново и заменяем готовый файл; оригинал на сервере уже лежит. */
-  const handleFrameApply = async (framing: PhotoFraming) => {
+  /** Новый кадр: собираем заново — тем шаблоном, что выбран в диалоге — и заменяем готовый файл. */
+  const handleFrameApply = async ({
+    framing,
+    template: frameTemplate,
+    templateId,
+  }: FrameApplyInput) => {
     const dialog = frameDialog;
-    if (!dialog || !readyTemplate) return;
+    if (!dialog) return;
     const photo = photos.find((item) => item.id === dialog.photoId);
     if (!photo) return;
 
@@ -379,7 +524,7 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
       ? await loadImageFromFile(photo.file)
       : { image: await loadImageElement(dialog.photoSrc), objectUrl: null };
     try {
-      const job: FramedPhotoJob = { template: readyTemplate, photo: loaded.image, framing };
+      const job: FramedPhotoJob = { template: frameTemplate, photo: loaded.image, framing };
       const blob = await renderFrameUploadJpeg(job);
       const previewUrl = makePreviewUrl(job);
       // прежний кадр передаём серверу: пока фото не записано в базе, старый файл уже никому не нужен;
@@ -390,20 +535,11 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
         framing,
         replaceUrl: photo.imageUrl,
       });
-      if (photo.pending || !projectId) {
-        setPhotos((prev) =>
-          prev.map((item) =>
-            item.id === photo.id ? { ...item, imageUrl, framing, previewUrl } : item
-          )
-        );
-      } else {
-        await updatePhoto(photo.id, { imageUrl, framing });
-        setPhotos((prev) =>
-          prev.map((item) =>
-            item.id === photo.id ? { ...item, imageUrl, framing, previewUrl } : item
-          )
-        );
+      const next = { imageUrl, framing, templateId, previewUrl };
+      if (!photo.pending && projectId) {
+        await updatePhoto(photo.id, { imageUrl, framing, templateId });
       }
+      setPhotos((prev) => prev.map((item) => (item.id === photo.id ? { ...item, ...next } : item)));
     } finally {
       if (loaded.objectUrl) URL.revokeObjectURL(loaded.objectUrl);
     }
@@ -431,13 +567,22 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
     uploading,
     message,
     fileInputRef,
-    // шаблон рамки
+    // шаблон рамки при загрузке
+    templatesStatus,
+    retryTemplates: loadTemplates,
+    templateOptions,
+    selectedTemplateId,
+    selectTemplate,
+    frameSelected,
+    selectedTemplateName,
+    /** id выбранного шаблона для ссылки на редактор; null — фирменный макет или «без рамки» */
+    selectedTemplateEditorId: selectedTemplate?.id ?? null,
     templateStatus: template.status,
     templateError: template.status === 'error' ? template.message : null,
-    framingEnabled,
     retryTemplate: template.reload,
+    // подгонка кадра
     frameDialog,
-    framingDialogTemplate: readyTemplate,
+    dialogTemplates,
     openFrameDialog,
     closeFrameDialog,
     handleFrameApply,

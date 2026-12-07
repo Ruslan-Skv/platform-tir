@@ -1,0 +1,150 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--admin-border, #e5e7eb);
+  border-radius: var(--admin-radius-md, 8px);
+  background: var(--admin-surface, #ffffff);
+}
+
+.preview {
+  position: relative;
+  padding: var(--admin-space-2xl, 16px) var(--admin-space-2xl, 16px) 0;
+}
+
+.badges {
+  position: absolute;
+  top: var(--admin-space-xl, 12px);
+  left: var(--admin-space-xl, 12px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-xs, 4px);
+}
+
+.badgeDefault,
+.badgeOff {
+  padding: 2px var(--admin-space-md, 8px);
+  border-radius: var(--admin-radius-xs, 4px);
+  color: #ffffff;
+  font-size: var(--admin-font-size-2xs, 0.65rem);
+  font-weight: 600;
+  line-height: 18px;
+  text-transform: uppercase;
+}
+
+.badgeDefault {
+  background: var(--admin-overlay-color-108, #22c55e);
+}
+
+.badgeOff {
+  background: #6b7280;
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--admin-space-md, 8px);
+  padding: var(--admin-space-2xl, 16px);
+}
+
+.name {
+  min-width: 0;
+  padding: var(--admin-space-xs, 4px) var(--admin-space-md, 8px);
+  border: 1px solid transparent;
+  border-radius: var(--admin-radius-sm, 6px);
+  background: transparent;
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-lg, 1rem);
+  font-weight: 600;
+}
+
+.name:hover {
+  border-color: var(--admin-border, #e5e7eb);
+}
+
+.name:focus {
+  border-color: var(--admin-border-strong, #d1d5db);
+  background: var(--admin-surface, #ffffff);
+  outline: none;
+}
+
+.meta {
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+}
+
+.editLink {
+  padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-overlay-color-108, #22c55e);
+  color: #ffffff;
+  font-size: var(--admin-font-size-md, 0.875rem);
+  font-weight: 500;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.editLink:hover {
+  background: var(--admin-overlay-color-052, #16a34a);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-md, 8px);
+}
+
+.button,
+.dangerButton {
+  padding: var(--admin-space-md, 8px) var(--admin-space-xl, 12px);
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled),
+.dangerButton:hover:not(:disabled) {
+  background: var(--admin-surface-soft, #f3f4f6);
+}
+
+.button:disabled,
+.dangerButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dangerButton {
+  color: #dc2626;
+}
+
+/* Обёртка кнопки, которая бывает выключена: держит подсказку, пока кнопка недоступна */
+.hintWrap {
+  display: inline-flex;
+}
+
+/* Тёмная тема */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .card .name {
+  color: var(--admin-surface-muted);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .card .name:focus {
+  background: var(--admin-text-secondary);
+  border-color: var(--admin-sidebar-text);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .card .button,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .card .dangerButton {
+  background: var(--admin-text-secondary);
+  border-color: var(--admin-sidebar-text);
+  color: var(--admin-border);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .card .editLink {
+  background: var(--admin-success);
+  color: #ffffff;
+}

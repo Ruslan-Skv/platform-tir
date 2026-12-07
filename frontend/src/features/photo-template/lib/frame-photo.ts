@@ -1,10 +1,12 @@
 import type { PhotoFraming } from '@/shared/api/photo';
 
-import type { ReadyPhotoTemplate } from './load-template';
-import { canvasToUploadJpeg, renderTemplateFrame, templateCanvasSize } from './render';
+import { templateCanvasSize } from '../document/dispatch';
+import { renderTemplate } from '../engine/render-template';
+import type { AnyReadyTemplate } from './load-template';
+import { canvasToUploadJpeg } from './render';
 
 export interface FramedPhotoJob {
-  template: ReadyPhotoTemplate;
+  template: AnyReadyTemplate;
   /** Снимок; naturalWidth/Height браузер уже привёл к нужной ориентации по EXIF */
   photo: HTMLImageElement;
   framing: PhotoFraming;
@@ -14,10 +16,10 @@ export interface FramedPhotoJob {
 export const FRAME_PREVIEW_MAX_HEIGHT = 1008;
 
 export function framePreviewScale(
-  template: ReadyPhotoTemplate,
+  template: AnyReadyTemplate,
   maxHeight = FRAME_PREVIEW_MAX_HEIGHT
 ): number {
-  return Math.min(1, maxHeight / template.config.image.height);
+  return Math.min(1, maxHeight / templateCanvasSize(template.config).height);
 }
 
 export interface RenderFramePreviewOptions {
@@ -31,7 +33,7 @@ export function renderFramePreview(
   job: FramedPhotoJob,
   options: RenderFramePreviewOptions = {}
 ): HTMLCanvasElement {
-  return renderTemplateFrame(job.template, framePreviewScale(job.template, options.maxHeight), {
+  return renderTemplate(job.template, framePreviewScale(job.template, options.maxHeight), {
     photo: job.photo,
     framing: job.framing,
     target: options.target,
@@ -40,7 +42,7 @@ export function renderFramePreview(
 
 /** Кадр в разрешении макета — то, что уйдёт на сервер. */
 export function renderFrameFull(job: FramedPhotoJob): HTMLCanvasElement {
-  return renderTemplateFrame(job.template, 1, { photo: job.photo, framing: job.framing });
+  return renderTemplate(job.template, 1, { photo: job.photo, framing: job.framing });
 }
 
 /** Итоговый JPEG; при необходимости дожимается под лимит загрузки. */
@@ -49,5 +51,5 @@ export function renderFrameUploadJpeg(job: FramedPhotoJob): Promise<Blob> {
 }
 
 export function frameOutputSize(job: FramedPhotoJob): { width: number; height: number } {
-  return templateCanvasSize(job.template.config, 1);
+  return templateCanvasSize(job.template.config);
 }

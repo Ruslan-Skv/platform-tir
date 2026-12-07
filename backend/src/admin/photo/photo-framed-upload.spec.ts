@@ -294,6 +294,22 @@ describe('фото в рамке шаблона', () => {
       expect(prisma.photo.count).not.toHaveBeenCalled();
     });
 
+    it('запоминает шаблон, в который пересобран кадр', async () => {
+      await request(app.getHttpServer()).patch('/admin/photo/photos/photo-1').send({
+        imageUrl: '/uploads/photo/photo-1799999999999-000000000000.jpg',
+        templateId: 'tpl-2',
+      });
+
+      expect(prisma.photo.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            imageUrl: '/uploads/photo/photo-1799999999999-000000000000.jpg',
+            templateId: 'tpl-2',
+          }),
+        }),
+      );
+    });
+
     it('не трогает прежние файлы без случайного суффикса', async () => {
       const legacy = 'photo-1700000000000.jpg';
       prisma.photo.findUnique.mockImplementation(async () => photoRow(`/uploads/photo/${legacy}`));
@@ -317,7 +333,7 @@ describe('фото в рамке шаблона', () => {
       prisma.$transaction.mockImplementation((ops: unknown[]) => Promise.all(ops));
     });
 
-    it('сохраняет оригинал и параметры кадра у каждого фото и продолжает нумерацию', async () => {
+    it('сохраняет оригинал, параметры кадра и шаблон у каждого фото и продолжает нумерацию', async () => {
       const res = await request(app.getHttpServer())
         .post('/admin/photo/photos/batch')
         .send({
@@ -327,6 +343,7 @@ describe('фото в рамке шаблона', () => {
               imageUrl: '/uploads/photo/photo-1.jpg',
               originalImageUrl: '/uploads/photo/photo-1-orig.jpg',
               framing,
+              templateId: 'tpl-1',
             },
             { imageUrl: '/uploads/photo/photo-2.jpg' },
           ],
@@ -339,6 +356,7 @@ describe('фото в рамке шаблона', () => {
           imageUrl: '/uploads/photo/photo-1.jpg',
           originalImageUrl: '/uploads/photo/photo-1-orig.jpg',
           framing,
+          templateId: 'tpl-1',
           sortOrder: 3,
         },
       });

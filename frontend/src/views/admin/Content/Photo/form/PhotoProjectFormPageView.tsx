@@ -3,7 +3,7 @@
 import Link from 'next/link';
 
 import { FramePhotoDialog } from '@/features/photo-template/components/FramePhotoDialog';
-import { isPortraitFraming } from '@/features/photo-template/lib/framed-photo';
+import { type FramedTileShape, framedTileShape } from '@/features/photo-template/lib/framed-photo';
 import type { PhotoDisplayMode } from '@/shared/api/admin-photo';
 import { publicUploadUrl } from '@/shared/lib/public-upload-url';
 import { isRichTextEmpty, toRichTextEditorHtml } from '@/shared/lib/sanitize';
@@ -15,6 +15,14 @@ import { PHOTO_DISPLAY_MODES } from './photo-project-form-page.constants';
 
 type PhotoProjectFormPageViewProps = {
   model: PhotoProjectFormPageModel;
+};
+
+/** Класс миниатюры по форме готового кадра; квадрат — обычная миниатюра. */
+const TILE_SHAPE_CLASS: Record<FramedTileShape, string> = {
+  portrait: styles.photoItemPortrait,
+  square: '',
+  landscape: styles.photoItemLandscape,
+  tall: styles.photoItemTall,
 };
 
 export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProps) {
@@ -39,12 +47,19 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
     uploading,
     message,
     fileInputRef,
+    templatesStatus,
+    retryTemplates,
+    templateOptions,
+    selectedTemplateId,
+    selectTemplate,
+    frameSelected,
+    selectedTemplateName,
+    selectedTemplateEditorId,
     templateStatus,
     templateError,
-    framingEnabled,
     retryTemplate,
     frameDialog,
-    framingDialogTemplate,
+    dialogTemplates,
     openFrameDialog,
     closeFrameDialog,
     handleFrameApply,
@@ -61,7 +76,11 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
     );
   }
 
-  const templatePreparing = templateStatus === 'loading' || templateStatus === 'idle';
+  const templatesLoading = templatesStatus === 'loading';
+  // выбранный шаблон ещё готовится — кадр собирать нечем
+  const templatePreparing =
+    frameSelected && (templateStatus === 'loading' || templateStatus === 'idle');
+  const templateBroken = frameSelected && templateStatus === 'error';
 
   return (
     <div className={styles.page}>
@@ -175,53 +194,101 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
 
         <div className={styles.formGroup}>
           <label className={styles.label}>Фотографии</label>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            onChange={handleFileSelect}
-            className={styles.hiddenFileInput}
-          />
-          <button
-            type="button"
-            className={styles.uploadButton}
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading || templatePreparing || templateStatus === 'error'}
-          >
-            {uploading
-              ? 'Обработка...'
-              : templatePreparing
-                ? 'Подготовка шаблона рамки...'
-                : '+ Загрузить фото (можно несколько)'}
-          </button>
+          <div className={styles.uploadRow}>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={handleFileSelect}
+              className={styles.hiddenFileInput}
+            />
+            <button
+              type="button"
+              className={styles.uploadButton}
+              title="Выбрать фото на компьютере — можно несколько. При выбранной рамке каждое фото сразу вставляется в неё"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading || templatesLoading || templatePreparing || templateBroken}
+            >
+              {uploading
+                ? 'Обработка...'
+                : templatesLoading
+                  ? 'Загрузка шаблонов...'
+                  : templatePreparing
+                    ? 'Подготовка шаблона рамки...'
+                    : '+ Загрузить фото (можно несколько)'}
+            </button>
 
-          {templateStatus === 'error' && (
+            <label
+              className={styles.templateField}
+              title="Рамка, в которую вставятся загружаемые фото: основной шаблон по умолчанию или любой включённый. «Без рамки» загружает фото как есть"
+            >
+              Рамка
+              <select
+                className={styles.templateSelect}
+                title="Рамка, в которую вставятся загружаемые фото: основной шаблон по умолчанию или любой включённый. «Без рамки» загружает фото как есть"
+                value={selectedTemplateId}
+                disabled={uploading}
+                onChange={(e) => selectTemplate(e.target.value)}
+              >
+                {templateOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {templatesStatus === 'error' && (
             <p className={styles.templateError}>
-              Шаблон рамки не загрузился, поэтому загрузка фото отключена — иначе снимки попадут на
+              Не удалось загрузить список шаблонов — фото можно загрузить только без рамки.{' '}
+              <button
+                data-admin-mutation
+                type="button"
+                className={styles.templateLinkButton}
+                title="Загрузить список шаблонов ещё раз"
+                onClick={() => void retryTemplates()}
+              >
+                Попробовать ещё раз
+              </button>
+            </p>
+          )}
+
+          {templateBroken && (
+            <p className={styles.templateError}>
+              Шаблон рамки не загрузился, поэтому загрузка с ним отключена — иначе снимки попадут на
               сайт без рамки. {templateError}{' '}
               <button
                 data-admin-mutation
                 type="button"
                 className={styles.templateLinkButton}
+                title="Загрузить выбранный шаблон ещё раз"
                 onClick={() => void retryTemplate()}
               >
                 Попробовать ещё раз
               </button>{' '}
-              или{' '}
-              <Link href="/admin/content/photo-template" className={styles.templateLink}>
-                отключите шаблон
-              </Link>
-              .
+              или выберите другой шаблон либо «Без рамки».
             </p>
           )}
 
-          {framingEnabled && (
+          {frameSelected && !templateBroken && (
             <p className={styles.templateNote}>
-              Фото автоматически вставляются в рамку. Положение снимка можно подогнать у каждого
-              фото.{' '}
+              Фото автоматически вставляются в рамку «{selectedTemplateName}». Положение снимка
+              можно подогнать у каждого фото.{' '}
+              {selectedTemplateEditorId && (
+                <>
+                  <Link
+                    href={`/admin/content/photo-template/${selectedTemplateEditorId}`}
+                    className={styles.templateLink}
+                  >
+                    Изменить шаблон
+                  </Link>{' '}
+                  ·{' '}
+                </>
+              )}
               <Link href="/admin/content/photo-template" className={styles.templateLink}>
-                Изменить шаблон
+                Все шаблоны
               </Link>
             </p>
           )}
@@ -233,12 +300,13 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
                   photo.state === 'ready' &&
                   Boolean(photo.framing) &&
                   Boolean(photo.file || photo.originalImageUrl);
+                const shape = framedTileShape(photo.framing);
                 return (
                   <div
                     key={photo.id}
-                    className={`${styles.photoItem} ${
-                      isPortraitFraming(photo.framing) ? styles.photoItemPortrait : ''
-                    }`}
+                    className={[styles.photoItem, shape ? TILE_SHAPE_CLASS[shape] : '']
+                      .filter(Boolean)
+                      .join(' ')}
                   >
                     <img src={photo.previewUrl || publicUploadUrl(photo.imageUrl)} alt="" />
                     {photo.state === 'processing' && (
@@ -254,6 +322,7 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
                         data-admin-mutation
                         type="button"
                         className={styles.adjustFrame}
+                        title="Подогнать положение и масштаб снимка в рамке или пересобрать кадр другим шаблоном"
                         onClick={() => openFrameDialog(photo.id)}
                       >
                         Подогнать кадр
@@ -265,6 +334,7 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
                       className={styles.removePhoto}
                       onClick={() => void handleRemovePhoto(photo.id)}
                       aria-label="Удалить"
+                      title="Удалить фото из объекта"
                     >
                       ×
                     </button>
@@ -276,7 +346,13 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
         </div>
 
         <div className={styles.formActions}>
-          <button data-admin-mutation type="submit" className={styles.saveButton} disabled={saving}>
+          <button
+            data-admin-mutation
+            type="submit"
+            className={styles.saveButton}
+            title="Сохранить объект: название, описание, отображение и добавленные фото"
+            disabled={saving}
+          >
             {saving ? 'Сохранение...' : 'Сохранить'}
           </button>
           <Link href="/admin/content/photo" className={styles.cancelLink}>
@@ -285,11 +361,12 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
         </div>
       </form>
 
-      {frameDialog && framingDialogTemplate && (
+      {frameDialog && (
         <FramePhotoDialog
           isOpen
           onClose={closeFrameDialog}
-          template={framingDialogTemplate}
+          templates={dialogTemplates}
+          initialTemplateId={frameDialog.templateId}
           photoSrc={frameDialog.photoSrc}
           previewSrc={frameDialog.previewSrc}
           initialFraming={frameDialog.framing}

@@ -1,0 +1,145 @@
+.page {
+  padding: var(--admin-space-4xl, 24px);
+  color: var(--admin-text-secondary, #374151);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--admin-space-3xl, 20px);
+  margin-bottom: var(--admin-space-3xl, 20px);
+}
+
+.heading {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-md, 8px);
+}
+
+.title {
+  margin: 0;
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-page-title-size, 1.75rem);
+  font-weight: 700;
+}
+
+.subtitle {
+  max-width: 720px;
+  margin: var(--admin-space-md, 8px) 0 0;
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-md, 0.875rem);
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-xl, 12px);
+}
+
+.button,
+.createButton,
+.importButton {
+  display: inline-block;
+  padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
+  border-radius: var(--admin-radius-sm, 6px);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  cursor: pointer;
+}
+
+.button,
+.importButton {
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+}
+
+.button:hover,
+.importButton:hover {
+  background: var(--admin-surface-soft, #f3f4f6);
+}
+
+.createButton {
+  border: 1px solid transparent;
+  background: var(--admin-overlay-color-108, #22c55e);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.createButton:hover {
+  background: var(--admin-overlay-color-052, #16a34a);
+}
+
+.hiddenInput {
+  display: none;
+}
+
+.message {
+  margin-bottom: var(--admin-space-2xl, 16px);
+}
+
+.loadError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-xl, 12px);
+}
+
+.loading,
+.empty,
+.sectionNote {
+  margin: 0;
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-md, 0.875rem);
+}
+
+.section {
+  margin-bottom: var(--admin-space-4xl, 24px);
+}
+
+.section + .section .sectionTitle {
+  padding-top: var(--admin-space-3xl, 20px);
+  border-top: 1px solid var(--admin-border, #e5e7eb);
+}
+
+.sectionTitle {
+  margin: 0 0 var(--admin-space-2xl, 16px);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-xl, 1.125rem);
+  font-weight: 600;
+}
+
+.sectionNote {
+  margin-bottom: var(--admin-space-2xl, 16px);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: var(--admin-space-3xl, 20px);
+}
+
+/* Тёмная тема */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .title,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .sectionTitle {
+  color: var(--admin-surface-muted);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .button,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .importButton {
+  background: var(--admin-text-secondary);
+  border-color: var(--admin-sidebar-text);
+  color: var(--admin-border);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .createButton {
+  background: var(--admin-success);
+  color: #ffffff;
+}

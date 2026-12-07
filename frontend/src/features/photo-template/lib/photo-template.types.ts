@@ -33,7 +33,7 @@ export interface PhotoWindowSettings extends TemplateRect {
   fit: PhotoFit;
 }
 
-/** Шрифт, загруженный в раздел «Шаблон фото»; подключается на страницу через FontFace. */
+/** Файл шрифта: загружен пользователем в библиотеку или входит во встроенный набор шаблонов. */
 export interface TemplateFont {
   id: string;
   family: string;
@@ -41,6 +41,8 @@ export interface TemplateFont {
   style: 'normal' | 'italic';
   url: string;
   fileName: string;
+  /** Диапазон символов файла (как unicode-range в CSS) — у встроенных шрифтов файл разбит по алфавитам */
+  unicodeRange?: string;
 }
 
 interface ZoneBase extends TemplateRect {
