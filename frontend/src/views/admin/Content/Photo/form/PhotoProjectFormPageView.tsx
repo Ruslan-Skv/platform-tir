@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 
+import { PhotoEditorDialog } from '@/features/photo-editor/components/PhotoEditorDialog';
 import { FramePhotoDialog } from '@/features/photo-template/components/FramePhotoDialog';
 import { type FramedTileShape, framedTileShape } from '@/features/photo-template/lib/framed-photo';
 import type { PhotoDisplayMode } from '@/shared/api/admin-photo';
@@ -63,6 +64,12 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
     openFrameDialog,
     closeFrameDialog,
     handleFrameApply,
+    editTarget,
+    editFrames,
+    canEditPhoto,
+    openEditDialog,
+    closeEditDialog,
+    handleEditApply,
     handleSave,
     handleFileSelect,
     handleRemovePhoto,
@@ -317,16 +324,31 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
                         Не обработано: {photo.error}
                       </div>
                     )}
-                    {canAdjust && (
-                      <button
-                        data-admin-mutation
-                        type="button"
-                        className={styles.adjustFrame}
-                        title="Подогнать положение и масштаб снимка в рамке или пересобрать кадр другим шаблоном"
-                        onClick={() => openFrameDialog(photo.id)}
-                      >
-                        Подогнать кадр
-                      </button>
+                    {(canAdjust || canEditPhoto(photo)) && (
+                      <div className={styles.photoActions}>
+                        {canAdjust && (
+                          <button
+                            data-admin-mutation
+                            type="button"
+                            className={styles.adjustFrame}
+                            title="Подогнать положение и масштаб снимка в рамке или пересобрать кадр другим шаблоном"
+                            onClick={() => openFrameDialog(photo.id)}
+                          >
+                            Подогнать кадр
+                          </button>
+                        )}
+                        {canEditPhoto(photo) && (
+                          <button
+                            data-admin-mutation
+                            type="button"
+                            className={styles.editPhoto}
+                            title="Открыть фото в редакторе обработки: кадр, свет и цвет, надписи и логотип, размытие участков. После «Применить» фото в объекте заменяется обработанным"
+                            onClick={() => openEditDialog(photo.id)}
+                          >
+                            Обработать
+                          </button>
+                        )}
+                      </div>
                     )}
                     <button
                       data-admin-mutation
@@ -371,6 +393,16 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
           previewSrc={frameDialog.previewSrc}
           initialFraming={frameDialog.framing}
           onApply={handleFrameApply}
+        />
+      )}
+
+      {editTarget && (
+        <PhotoEditorDialog
+          isOpen
+          input={editTarget.input}
+          frames={editFrames}
+          onClose={closeEditDialog}
+          onApply={handleEditApply}
         />
       )}
     </div>

@@ -20,7 +20,6 @@ import {
 import { useTemplateFonts } from '@/features/photo-template/hooks/useTemplateFonts';
 import {
   type FramedPhotoJob,
-  renderFramePreview,
   renderFrameUploadJpeg,
 } from '@/features/photo-template/lib/frame-photo';
 import { defaultFraming, normalizeFraming } from '@/features/photo-template/lib/framing';
@@ -53,7 +52,12 @@ import type {
   PhotoProjectFormPageMessage,
   PhotoProjectFormPhoto,
 } from '../photo-project-form-page.types';
-import { fromDatetimeLocalToIso, toDatetimeLocalValue } from '../photo-project-form-page.utils';
+import {
+  fromDatetimeLocalToIso,
+  makeFramePreviewUrl,
+  toDatetimeLocalValue,
+} from '../photo-project-form-page.utils';
+import { usePhotoEditInForm } from './usePhotoEditInForm';
 
 export type UsePhotoProjectFormPageOptions = {
   projectId?: string;
@@ -83,18 +87,11 @@ export const PSK_FALLBACK_VALUE = '__psk__';
 /** Выбранный шаблон помним во вкладке: следующий объект грузится в ту же рамку. */
 const TEMPLATE_STORAGE_KEY = 'photo-project-form.template-id';
 
-/** Высота превью кадра в сетке формы: хватает для миниатюр, весит десятки килобайт. */
-const GRID_PREVIEW_HEIGHT = 640;
-
 /** Когда в библиотеке нет ни одного шаблона, работает фирменный макет — как до библиотеки. */
 const PSK_FALLBACK_NAME = 'Фирменный макет ПСК';
 
 function createPendingId(): string {
   return `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function makePreviewUrl(job: FramedPhotoJob): string {
-  return renderFramePreview(job, { maxHeight: GRID_PREVIEW_HEIGHT }).toDataURL('image/jpeg', 0.82);
 }
 
 function toBatchItem(photo: PhotoProjectFormPhoto): CreatePhotoBatchItem {
@@ -290,6 +287,18 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
     return template ? { id: template.id, name: template.name, document: template.document } : null;
   }, [selectedTemplateId, libraryEmpty, pskFallback, enabledTemplates]);
 
+  const getPhoto = useCallback(
+    (photoId: string) => photos.find((item) => item.id === photoId),
+    [photos]
+  );
+  const photoEdit = usePhotoEditInForm({
+    projectId,
+    getPhoto,
+    setPhotos,
+    dialogTemplates,
+    showMessage,
+  });
+
   const template = useReadyTemplate(uploadSource, fonts.files);
 
   const readyTemplate = template.status === 'ready' ? template.template : null;
@@ -404,7 +413,7 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
         // превью делаем сами — object URL больше не нужен
         URL.revokeObjectURL(loaded.objectUrl);
         const job: FramedPhotoJob = { template: ready, photo: loaded.image, framing };
-        const previewUrl = makePreviewUrl(job);
+        const previewUrl = makeFramePreviewUrl(job);
         setPhotos((prev) => [...prev, { ...base, previewUrl, state: 'processing' }]);
 
         const blob = await renderFrameUploadJpeg(job);
@@ -526,7 +535,7 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
     try {
       const job: FramedPhotoJob = { template: frameTemplate, photo: loaded.image, framing };
       const blob = await renderFrameUploadJpeg(job);
-      const previewUrl = makePreviewUrl(job);
+      const previewUrl = makeFramePreviewUrl(job);
       // прежний кадр передаём серверу: пока фото не записано в базе, старый файл уже никому не нужен;
       // у сохранённого его удалит updatePhoto после смены адреса
       const { imageUrl } = await uploadFramedPhoto({
@@ -586,6 +595,13 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
     openFrameDialog,
     closeFrameDialog,
     handleFrameApply,
+    // обработка готового фото в редакторе
+    editTarget: photoEdit.editTarget,
+    editFrames: photoEdit.editFrames,
+    canEditPhoto: photoEdit.canEditPhoto,
+    openEditDialog: photoEdit.openEditDialog,
+    closeEditDialog: photoEdit.closeEditDialog,
+    handleEditApply: photoEdit.handleEditApply,
     handleSave,
     handleFileSelect,
     handleRemovePhoto,

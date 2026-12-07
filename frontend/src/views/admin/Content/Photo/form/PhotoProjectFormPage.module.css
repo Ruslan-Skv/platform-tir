@@ -183,11 +183,19 @@
   background: rgb(185 28 28 / 82%);
 }
 
-.adjustFrame {
+/* действия над готовым фото: видны при наведении на миниатюру, друг под другом — плитка узкая */
+.photoActions {
   position: absolute;
   right: 4px;
   bottom: 4px;
   left: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-xs);
+}
+
+.adjustFrame,
+.editPhoto {
   padding: var(--admin-space-xs) var(--admin-space-sm);
   border: none;
   border-radius: var(--admin-radius-xs);
@@ -199,17 +207,19 @@
   transition: opacity 0.15s;
 }
 
-.photoItem:hover .adjustFrame,
-.adjustFrame:focus-visible {
+.photoItem:hover .photoActions > button,
+.photoActions > button:focus-visible {
   opacity: 1;
 }
 
-.adjustFrame:hover {
+.adjustFrame:hover,
+.editPhoto:hover {
   background: rgb(17 24 39 / 92%);
 }
 
 @media (hover: none) {
-  .adjustFrame {
+  .adjustFrame,
+  .editPhoto {
     opacity: 1;
   }
 }

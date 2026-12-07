@@ -1,0 +1,111 @@
+.modal {
+  padding: var(--admin-space-2xl, 16px);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-md, 8px);
+}
+
+.notice {
+  margin: 0 0 var(--admin-space-sm, 6px);
+  padding: var(--admin-space-xl, 12px);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-info-bg-soft, #eff6ff);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  line-height: var(--admin-line-height-base, 1.35);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 264px;
+  margin: 0;
+  padding: var(--admin-space-xs, 4px);
+  overflow-y: auto;
+  border: 1px solid var(--admin-border, #e5e7eb);
+  border-radius: var(--admin-radius-sm, 6px);
+  list-style: none;
+}
+
+.project {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: var(--admin-space-sm, 6px) var(--admin-space-md, 8px);
+  border: 1px solid transparent;
+  border-radius: var(--admin-radius-sm, 6px);
+  background: none;
+  color: var(--admin-text-primary, #111827);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.project:hover {
+  background: var(--admin-surface-soft, #f3f4f6);
+}
+
+.projectActive,
+.projectActive:hover {
+  border-color: var(--admin-accent, #111827);
+  background: var(--admin-surface, #ffffff);
+}
+
+.projectTitle {
+  font-size: var(--admin-font-size-md, 0.875rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projectMeta {
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-xs, 0.75rem);
+}
+
+.error,
+.failures {
+  margin: 0;
+  padding: var(--admin-space-md, 8px) var(--admin-space-xl, 12px);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-danger-bg-soft, #fee2e2);
+  color: var(--admin-danger-text, #991b1b);
+  font-size: var(--admin-font-size-md, 0.875rem);
+}
+
+.failuresTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+.failures ul {
+  margin: var(--admin-space-xs, 4px) 0 0;
+  padding-left: var(--admin-space-2xl, 16px);
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-md, 8px);
+  padding: var(--admin-space-xl, 12px);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-success-bg-soft, #d1fae5);
+}
+
+.resultTitle {
+  margin: 0;
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  font-weight: 600;
+}
+
+.progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--admin-accent, #111827);
+}

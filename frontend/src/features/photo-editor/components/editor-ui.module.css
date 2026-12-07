@@ -1,0 +1,285 @@
+/*
+ * Общие элементы редактора обработки фото: панели, секции, поля и кнопки.
+ * В тёмной теме текст берёт цвет из темы, а поля и кнопки становятся светлыми.
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--admin-border, #e5e7eb);
+  border-radius: var(--admin-radius-md, 8px);
+  background: var(--admin-surface, #ffffff);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-md, 8px);
+  padding: var(--admin-space-2xl, 16px);
+  border-bottom: 1px solid var(--admin-border, #e5e7eb);
+}
+
+.section:last-child {
+  border-bottom: none;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--admin-space-sm, 6px);
+}
+
+.sectionTitle {
+  margin: 0;
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  font-weight: 600;
+}
+
+.sectionAside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-xs, 4px);
+}
+
+.help {
+  margin: 0;
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  line-height: var(--admin-line-height-base, 1.35);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-sm, 6px);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-xs, 4px);
+  min-width: 0;
+}
+
+.fieldLabelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--admin-space-sm, 6px);
+}
+
+.fieldLabel {
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+}
+
+.fieldValue,
+.colorValue {
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fieldHint {
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-xs, 0.75rem);
+  line-height: var(--admin-line-height-base, 1.35);
+}
+
+.input,
+.select,
+.textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: var(--admin-space-sm, 6px) var(--admin-space-md, 8px);
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  font-family: inherit;
+}
+
+.textarea {
+  min-height: 58px;
+  resize: vertical;
+}
+
+.input:disabled,
+.select:disabled,
+.textarea:disabled {
+  opacity: 0.6;
+}
+
+.range {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--admin-accent, #111827);
+  cursor: pointer;
+}
+
+.range:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.checkLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-sm, 6px);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  cursor: pointer;
+}
+
+.checkLabel:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.colorInput {
+  flex: none;
+  box-sizing: border-box;
+  width: 34px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-xs, 4px);
+  background: var(--admin-surface, #ffffff);
+  cursor: pointer;
+}
+
+.colorInput:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.button,
+.primaryButton,
+.dangerButton,
+.iconButton {
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button,
+.primaryButton,
+.dangerButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--admin-space-xs, 4px);
+  padding: var(--admin-space-sm, 6px) var(--admin-space-xl, 12px);
+}
+
+.button:hover:not(:disabled),
+.dangerButton:hover:not(:disabled),
+.iconButton:hover:not(:disabled),
+.buttonOn {
+  background: var(--admin-surface-soft, #f3f4f6);
+}
+
+.buttonOn {
+  border-color: var(--admin-accent, #111827);
+}
+
+.iconButton {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--admin-radius-xs, 4px);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  line-height: 1;
+}
+
+.dangerButton {
+  color: #dc2626;
+}
+
+.primaryButton {
+  border-color: transparent;
+  background: var(--admin-overlay-color-108, #22c55e);
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--admin-overlay-color-052, #16a34a);
+}
+
+.button:disabled,
+.primaryButton:disabled,
+.dangerButton:disabled,
+.iconButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* пресеты и небольшие кнопки в панели */
+.chip {
+  padding: var(--admin-space-xs, 4px) var(--admin-space-sm, 6px);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+}
+
+.chipGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--admin-space-xs, 4px);
+}
+
+.chipGridThree {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--admin-space-xs, 4px);
+}
+
+.icon {
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+}
+
+.hiddenInput {
+  display: none;
+}
+
+/* Тёмная тема: поля и кнопки становятся светлыми, текст в них тёмный */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .input,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .select,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .textarea,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .button,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .dangerButton,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .iconButton,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .colorInput {
+  background: var(--admin-text-secondary);
+  border-color: var(--admin-sidebar-text);
+  color: var(--admin-border);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .dangerButton {
+  color: #fca5a5;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .primaryButton {
+  background: var(--admin-success);
+  color: #ffffff;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .buttonOn {
+  border-color: var(--admin-accent);
+}

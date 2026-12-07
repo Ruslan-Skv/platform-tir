@@ -3,12 +3,13 @@ import type { PhotoFraming } from '@/shared/api/photo';
 import { templateCanvasSize } from '../document/dispatch';
 import { renderTemplate } from '../engine/render-template';
 import type { AnyReadyTemplate } from './load-template';
+import type { PhotoSource } from './photo-source';
 import { canvasToUploadJpeg } from './render';
 
 export interface FramedPhotoJob {
   template: AnyReadyTemplate;
-  /** Снимок; naturalWidth/Height браузер уже привёл к нужной ориентации по EXIF */
-  photo: HTMLImageElement;
+  /** Снимок: загруженная картинка (с разворотом по EXIF) или готовый canvas */
+  photo: PhotoSource;
   framing: PhotoFraming;
 }
 

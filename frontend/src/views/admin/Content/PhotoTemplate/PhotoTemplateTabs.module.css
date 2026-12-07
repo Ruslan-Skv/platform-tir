@@ -1,0 +1,35 @@
+/* Ярлычки вкладок над содержимым: активный приоткрыт и сливается с областью под ним */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-xs, 4px);
+  padding: var(--admin-space-4xl, 24px) var(--admin-space-4xl, 24px) 0;
+  border-bottom: 1px solid var(--admin-border, #e5e7eb);
+}
+
+.tab {
+  position: relative;
+  margin-bottom: -1px;
+  padding: var(--admin-space-sm, 6px) var(--admin-space-lg, 10px);
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--admin-radius-md, 8px) var(--admin-radius-md, 8px) 0 0;
+  background: none;
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: var(--admin-surface-soft, #f3f4f6);
+  color: var(--admin-text-primary, #111827);
+}
+
+.tabActive,
+.tabActive:hover {
+  border-color: var(--admin-border, #e5e7eb);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  font-weight: 600;
+}

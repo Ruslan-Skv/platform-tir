@@ -2,6 +2,7 @@ import type { PhotoFraming } from '@/shared/api/photo';
 
 import { cssFontFamily } from './fonts';
 import { computePhotoPlacement } from './framing';
+import { type PhotoSource, photoSourceSize } from './photo-source';
 import type { TemplateRect, TextAlign, TextVAlign } from './photo-template.types';
 
 /** Ниже этой доли размера шрифт не уменьшаем, чтобы вместить текст, — лучше обрезать. */
@@ -99,12 +100,13 @@ export function roundedRectPath(
 
 export function drawPhoto(
   g: CanvasRenderingContext2D,
-  photo: HTMLImageElement,
+  photo: PhotoSource,
   framing: PhotoFraming,
   area: TemplateRect,
   scale: number
 ): void {
-  const placement = computePhotoPlacement(area, photo.naturalWidth, photo.naturalHeight, framing);
+  const size = photoSourceSize(photo);
+  const placement = computePhotoPlacement(area, size.width, size.height, framing);
   g.drawImage(
     photo,
     placement.dx * scale,

@@ -57,7 +57,8 @@ export function PhotoTemplateLibraryView({ model }: PhotoTemplateLibraryViewProp
           </div>
           <p className={styles.subtitle}>
             Рамки, в которые при загрузке вставляются фото раздела «Наши работы». Основной
-            подставляется по умолчанию, любой включённый можно выбрать при загрузке фото.
+            подставляется по умолчанию, любой включённый можно выбрать при загрузке фото. Сами
+            снимки обрабатываются на вкладке «Обработка фото».
           </p>
         </div>
         <div className={styles.headerActions}>

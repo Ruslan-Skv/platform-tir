@@ -4,13 +4,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useRouter } from 'next/navigation';
 
+/** Куда уходят после подтверждения: адрес страницы или другое действие — например, сменить вкладку */
+export type LeaveTarget = string | (() => void);
+
 interface UseLeaveGuardParams {
   /** Пока шаблон загружается — перехватывать нечего */
   enabled: boolean;
   isDirty: boolean;
   saving: boolean;
-  /** Сохраняет шаблон и сообщает, удалось ли */
-  save: () => Promise<boolean>;
+  /** Сохраняет и сообщает, удалось ли; без него в окне только «уйти» и «остаться» */
+  save?: () => Promise<boolean>;
 }
 
 /**
@@ -21,17 +24,21 @@ export function useLeaveGuard({ enabled, isDirty, saving, save }: UseLeaveGuardP
   const router = useRouter();
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const [leaveSaving, setLeaveSaving] = useState(false);
-  const pendingHrefRef = useRef<string | null>(null);
+  const pendingRef = useRef<LeaveTarget | null>(null);
   const bypassRef = useRef(false);
   const isDirtyRef = useRef(isDirty);
   isDirtyRef.current = isDirty;
 
   const navigateTo = useCallback(
-    (href: string) => {
-      bypassRef.current = true;
+    (target: LeaveTarget) => {
       setLeaveConfirmOpen(false);
-      pendingHrefRef.current = null;
-      router.push(href);
+      pendingRef.current = null;
+      if (typeof target === 'function') {
+        target();
+        return;
+      }
+      bypassRef.current = true;
+      router.push(target);
       window.setTimeout(() => {
         bypassRef.current = false;
       }, 0);
@@ -40,12 +47,12 @@ export function useLeaveGuard({ enabled, isDirty, saving, save }: UseLeaveGuardP
   );
 
   const requestLeave = useCallback(
-    (href: string) => {
+    (target: LeaveTarget) => {
       if (!enabled || bypassRef.current || !isDirtyRef.current) {
-        navigateTo(href);
+        navigateTo(target);
         return;
       }
-      pendingHrefRef.current = href;
+      pendingRef.current = target;
       setLeaveConfirmOpen(true);
     },
     [enabled, navigateTo]
@@ -53,30 +60,30 @@ export function useLeaveGuard({ enabled, isDirty, saving, save }: UseLeaveGuardP
 
   const cancelLeave = useCallback(() => {
     if (leaveSaving) return;
-    pendingHrefRef.current = null;
+    pendingRef.current = null;
     setLeaveConfirmOpen(false);
   }, [leaveSaving]);
 
   const confirmLeaveWithoutSave = useCallback(() => {
     if (leaveSaving) return;
-    const href = pendingHrefRef.current;
-    if (!href) {
+    const target = pendingRef.current;
+    if (!target) {
       setLeaveConfirmOpen(false);
       return;
     }
-    navigateTo(href);
+    navigateTo(target);
   }, [leaveSaving, navigateTo]);
 
   const confirmLeaveWithSave = useCallback(async () => {
-    if (leaveSaving || saving) return;
-    const href = pendingHrefRef.current;
-    if (!href) {
+    if (leaveSaving || saving || !save) return;
+    const target = pendingRef.current;
+    if (!target) {
       setLeaveConfirmOpen(false);
       return;
     }
     setLeaveSaving(true);
     try {
-      if (await save()) navigateTo(href);
+      if (await save()) navigateTo(target);
     } finally {
       setLeaveSaving(false);
     }

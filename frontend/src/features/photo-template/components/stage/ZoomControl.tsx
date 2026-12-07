@@ -1,7 +1,6 @@
 'use client';
 
-import type { StageZoom } from '../hooks/usePhotoTemplateEditor';
-import styles from './ZoomControl.module.css';
+import type { StageZoom } from '../../lib/stage-zoom';
 import {
   ZOOM_KEY_STEP,
   ZOOM_MIN,
@@ -9,7 +8,8 @@ import {
   isCustomZoomValue,
   zoomPercent,
   zoomSelectValue,
-} from './stage-zoom';
+} from '../../lib/stage-zoom';
+import styles from './ZoomControl.module.css';
 
 export interface ZoomControlProps {
   /** «Вписать» либо доля от натуральной величины (1 — 100%) */

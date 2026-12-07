@@ -1,0 +1,113 @@
+/* рамка кадра над выпрямленным снимком; всё за кадром затемнено */
+.overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  /* жест обрабатываем сами — страница под пальцем не едет */
+  touch-action: none;
+  user-select: none;
+  cursor: move;
+}
+
+.frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid #ffffff;
+  /* синяя обводка и затемнение всего, что останется за кадром */
+  box-shadow:
+    0 0 0 1px rgb(37 99 235 / 90%),
+    0 0 0 100000px rgb(0 0 0 / 55%);
+  /* сетка по третям: помогает построить кадр */
+  background-image:
+    linear-gradient(
+      to right,
+      transparent calc(33.333% - 0.5px),
+      rgb(255 255 255 / 45%) calc(33.333% - 0.5px),
+      rgb(255 255 255 / 45%) calc(33.333% + 0.5px),
+      transparent calc(33.333% + 0.5px)
+    ),
+    linear-gradient(
+      to right,
+      transparent calc(66.666% - 0.5px),
+      rgb(255 255 255 / 45%) calc(66.666% - 0.5px),
+      rgb(255 255 255 / 45%) calc(66.666% + 0.5px),
+      transparent calc(66.666% + 0.5px)
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(33.333% - 0.5px),
+      rgb(255 255 255 / 45%) calc(33.333% - 0.5px),
+      rgb(255 255 255 / 45%) calc(33.333% + 0.5px),
+      transparent calc(33.333% + 0.5px)
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(66.666% - 0.5px),
+      rgb(255 255 255 / 45%) calc(66.666% - 0.5px),
+      rgb(255 255 255 / 45%) calc(66.666% + 0.5px),
+      transparent calc(66.666% + 0.5px)
+    );
+  cursor: move;
+}
+
+.handle {
+  position: absolute;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 1px solid #2563eb;
+  border-radius: 2px;
+  background: #ffffff;
+}
+
+.nw {
+  top: -7px;
+  left: -7px;
+  cursor: nwse-resize;
+}
+
+.n {
+  top: -7px;
+  left: 50%;
+  margin-left: -6px;
+  cursor: ns-resize;
+}
+
+.ne {
+  top: -7px;
+  right: -7px;
+  cursor: nesw-resize;
+}
+
+.e {
+  top: 50%;
+  right: -7px;
+  margin-top: -6px;
+  cursor: ew-resize;
+}
+
+.se {
+  right: -7px;
+  bottom: -7px;
+  cursor: nwse-resize;
+}
+
+.s {
+  bottom: -7px;
+  left: 50%;
+  margin-left: -6px;
+  cursor: ns-resize;
+}
+
+.sw {
+  bottom: -7px;
+  left: -7px;
+  cursor: nesw-resize;
+}
+
+.w {
+  top: 50%;
+  left: -7px;
+  margin-top: -6px;
+  cursor: ew-resize;
+}

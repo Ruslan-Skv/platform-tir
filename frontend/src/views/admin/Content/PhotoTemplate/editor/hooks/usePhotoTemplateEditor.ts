@@ -57,6 +57,7 @@ import type {
   TemplateFont,
   TemplateRect,
 } from '@/features/photo-template/lib/photo-template.types';
+import type { StageZoom } from '@/features/photo-template/lib/stage-zoom';
 import {
   type AdminPhotoTemplateFont,
   addPhotoTemplateFont,
@@ -73,9 +74,6 @@ import { useEditorWorkspace } from './useEditorWorkspace';
 
 /** Тип слоя, который можно добавить: место под фото в шаблоне всегда одно. */
 export type AddableLayerType = Exclude<LayerType, 'photo'>;
-
-/** Масштаб холста: «вписать» целиком либо доля от натуральной величины (1 — 100%) */
-export type StageZoom = 'fit' | number;
 
 export interface EditorTestPhoto {
   image: HTMLImageElement;

@@ -10,6 +10,8 @@ export interface ModalProps {
   onClose: () => void;
   children: React.ReactNode;
   title?: React.ReactNode;
+  /** Название окна для скринридателя, когда видимого заголовка нет */
+  ariaLabel?: string;
   /** Содержимое справа от заголовка (например индикатор заполнения / «Создано»). */
   titleAside?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
@@ -31,6 +33,7 @@ export const Modal: React.FC<ModalProps> = ({
   onClose,
   children,
   title,
+  ariaLabel,
   titleAside,
   size = 'md',
   showCloseButton = true,
@@ -48,7 +51,13 @@ export const Modal: React.FC<ModalProps> = ({
   };
 
   return (
-    <Dialog open={isOpen} onClose={onClose} className={styles.dialog}>
+    <Dialog
+      open={isOpen}
+      onClose={onClose}
+      // роль dialog у корневого элемента окна — название для скринридателя принадлежит ему
+      aria-label={title ? undefined : ariaLabel}
+      className={styles.dialog}
+    >
       <DialogBackdrop transition className={styles.backdrop} />
 
       <div className={styles.container}>

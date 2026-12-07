@@ -15,6 +15,7 @@ import {
   compileColorReplacements,
   isEffectiveColorRule,
 } from '../lib/color-replacement';
+import type { PhotoSource } from '../lib/photo-source';
 import type { TemplateRect } from '../lib/photo-template.types';
 import { drawIcon } from './draw-icon';
 import { type PictureBackdrop, applyRectFills, resolveBackdropFills } from './picture-pixels';
@@ -28,7 +29,7 @@ export interface PaintDeps {
   images: ReadonlyMap<string, HTMLImageElement>;
   /** Готовые картинки слоёв по ключу «слой + подложки + замены»; переживают повторные отрисовки */
   baseCache: Map<string, HTMLCanvasElement>;
-  photo?: HTMLImageElement | null;
+  photo?: PhotoSource | null;
   framing?: PhotoFraming | null;
   /** Нейтральная заглушка вместо снимка */
   placeholder?: boolean;

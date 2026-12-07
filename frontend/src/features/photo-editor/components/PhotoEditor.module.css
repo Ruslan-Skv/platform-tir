@@ -1,0 +1,195 @@
+.editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  /* лента и панель перестраиваются по ширине самого редактора, а не окна */
+  container: editor / inline-size;
+}
+
+/* во весь экран: редактор занимает весь экран, без меню админки */
+.editorFocus {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  height: auto;
+  padding: var(--admin-space-xl, 12px);
+  background: var(--admin-bg-page, #f5f7fa);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--admin-space-md, 8px) var(--admin-space-xl, 12px);
+  margin-bottom: var(--admin-space-md, 8px);
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--admin-space-md, 8px);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-xl, 1.0625rem);
+  font-weight: 600;
+}
+
+.count {
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-sm, 6px);
+}
+
+.message {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--admin-space-sm, 6px);
+  margin-bottom: var(--admin-space-md, 8px);
+}
+
+.messageBody {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.errorList {
+  margin: 0;
+  padding-left: var(--admin-space-2xl, 16px);
+}
+
+.body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--admin-space-md, 8px);
+  min-height: 0;
+}
+
+.noFilmstrip {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.noPanel {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.noFilmstrip.noPanel {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stageCell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dropOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--admin-accent, #111827);
+  border-radius: var(--admin-radius-md, 8px);
+  background: rgb(255 255 255 / 88%);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-lg, 1rem);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* снимков нет: подсказка по центру поля (доска без содержимого — точка в центре) */
+.empty {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--admin-space-sm, 6px);
+  width: max-content;
+  max-width: min(420px, 60vw);
+  padding: var(--admin-space-2xl, 16px);
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  text-align: center;
+  pointer-events: none;
+}
+
+.emptyIcon {
+  width: 48px;
+  height: 48px;
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--admin-text-secondary, #374151);
+  font-size: var(--admin-font-size-lg, 1rem);
+  font-weight: 600;
+}
+
+.emptyText {
+  max-width: 40ch;
+  margin: 0;
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  line-height: var(--admin-line-height-base, 1.35);
+}
+
+.loadingNote {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: rgb(255 255 255 / 92%);
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* узкий редактор: лента и панель уходят под рабочее поле, каждые со своей прокруткой */
+@container editor (max-width: 860px) {
+  .body,
+  .body.noFilmstrip,
+  .body.noPanel,
+  .body.noFilmstrip.noPanel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(240px, 1fr) auto auto;
+    overflow-y: auto;
+  }
+
+  .body > * {
+    min-height: 0;
+  }
+
+  .stageCell {
+    min-height: 240px;
+  }
+
+  .body > aside {
+    max-height: 40vh;
+  }
+}

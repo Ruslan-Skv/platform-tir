@@ -1,0 +1,68 @@
+/* тёмная нейтральная доска: на ней видны и светлые, и тёмные края снимка */
+.board {
+  background-color: #20242b;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* обработанный снимок, когда показана рамка: не виден, но из него рамка берёт картинку */
+.canvasSource {
+  display: none;
+}
+
+.error {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  max-width: calc(100% - 32px);
+  padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: var(--admin-font-size-md, 0.875rem);
+  text-align: center;
+}
+
+/* строка состояния: снимок и размер кадра, координаты курсора, масштаб */
+.status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--admin-space-xl, 12px);
+  min-height: 28px;
+  padding-top: var(--admin-space-xs, 4px);
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.statusMain {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusFixed {
+  flex: none;
+  min-width: 5.5rem;
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* в узкой рабочей области остаётся главное: координаты и масштаб */
+@container stage (max-width: 460px) {
+  .statusMain {
+    display: none;
+  }
+
+  .statusFixed {
+    min-width: 0;
+  }
+}

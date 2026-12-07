@@ -1,0 +1,9 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-xl, 12px);
+  /* вся высота под липкой шапкой админки и отступами области контента: страницу не прокручивает */
+  height: calc(100dvh - var(--admin-header-height, 4rem) - var(--admin-space-xl, 12px) * 2);
+  min-height: 480px;
+  color: var(--admin-text-secondary, #374151);
+}

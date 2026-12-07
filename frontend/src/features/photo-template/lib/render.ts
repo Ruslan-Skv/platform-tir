@@ -16,6 +16,7 @@ import {
   isEffectiveColorRule,
 } from './color-replacement';
 import { parseHexColor } from './color-utils';
+import type { PhotoSource } from './photo-source';
 import type { PhotoTemplateConfig, TemplateRect, TemplateZone } from './photo-template.types';
 import { pickZoneCoverMaterial } from './pixel-material';
 
@@ -61,7 +62,7 @@ export function photoArea(config: PhotoTemplateConfig): TemplateRect {
 }
 
 export interface RenderFrameOptions {
-  photo?: HTMLImageElement | null;
+  photo?: PhotoSource | null;
   framing?: PhotoFraming | null;
   /** Нейтральная заглушка вместо снимка (редактор шаблона без тестового фото) */
   placeholder?: boolean;

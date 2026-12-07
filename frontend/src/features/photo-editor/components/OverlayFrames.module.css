@@ -1,0 +1,57 @@
+/* рамки надписей и логотипов над готовым кадром */
+.overlay {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.frame {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed rgb(255 255 255 / 80%);
+  cursor: move;
+}
+
+.frame:hover,
+.selected {
+  border: 1px solid #2563eb;
+}
+
+.selected {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 80%);
+}
+
+.handle {
+  position: absolute;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1px solid #2563eb;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.nw {
+  top: -6px;
+  left: -6px;
+  cursor: nwse-resize;
+}
+
+.ne {
+  top: -6px;
+  right: -6px;
+  cursor: nesw-resize;
+}
+
+.sw {
+  bottom: -6px;
+  left: -6px;
+  cursor: nesw-resize;
+}
+
+.se {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
+}

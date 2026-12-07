@@ -1,0 +1,25 @@
+.panel {
+  flex: none;
+  width: 312px;
+}
+
+.header {
+  flex: none;
+  padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
+  border-bottom: 1px solid var(--admin-border, #e5e7eb);
+}
+
+.title {
+  margin: 0;
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  font-weight: 600;
+}
+
+.scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}

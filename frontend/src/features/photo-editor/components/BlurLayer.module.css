@@ -1,0 +1,22 @@
+/* кисть размытия: слой над снимком; курсор заменён кружком кисти */
+.layer {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  cursor: none;
+}
+
+.brush {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid #ffffff;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 10%);
+  box-shadow:
+    0 0 0 1px rgb(37 99 235 / 90%),
+    inset 0 0 0 1px rgb(37 99 235 / 60%);
+  /* центр кружка — под курсором */
+  translate: -50% -50%;
+  pointer-events: none;
+}

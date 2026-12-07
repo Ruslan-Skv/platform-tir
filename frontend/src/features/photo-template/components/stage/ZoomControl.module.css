@@ -39,7 +39,7 @@
   cursor: not-allowed;
 }
 
-/* Тёмная тема */
+/* Тёмная тема: поле и кнопки становятся светлыми, текст в них тёмный */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .button,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .select {
   background: var(--admin-text-secondary);

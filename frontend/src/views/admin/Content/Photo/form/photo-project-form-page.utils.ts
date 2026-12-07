@@ -1,3 +1,5 @@
+import { type FramedPhotoJob, renderFramePreview } from '@/features/photo-template/lib/frame-photo';
+
 /** Значение для input[type=datetime-local] в локальном часовом поясе */
 export function toDatetimeLocalValue(iso: string): string {
   const d = new Date(iso);
@@ -18,4 +20,12 @@ export function fromDatetimeLocalToIso(local: string): string {
     throw new Error('Некорректная дата и время на сайте');
   }
   return d.toISOString();
+}
+
+/** Высота превью кадра в сетке формы: хватает для миниатюр, весит десятки килобайт. */
+export const GRID_PREVIEW_HEIGHT = 640;
+
+/** Миниатюра кадра в сетке формы — локальная, пока новый кадр не привязан к фото в базе. */
+export function makeFramePreviewUrl(job: FramedPhotoJob): string {
+  return renderFramePreview(job, { maxHeight: GRID_PREVIEW_HEIGHT }).toDataURL('image/jpeg', 0.82);
 }

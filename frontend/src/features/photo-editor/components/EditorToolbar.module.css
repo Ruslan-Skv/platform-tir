@@ -1,0 +1,111 @@
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-sm, 6px) var(--admin-space-xl, 12px);
+  margin-bottom: var(--admin-space-md, 8px);
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-sm, 6px);
+}
+
+.groupRight {
+  margin-left: auto;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--admin-space-xs, 4px);
+  padding: var(--admin-space-sm, 6px) var(--admin-space-xl, 12px);
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled),
+.buttonActive {
+  background: var(--admin-surface-soft, #f3f4f6);
+}
+
+.buttonActive {
+  border-color: var(--admin-accent, #111827);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.icon {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.select {
+  max-width: 13rem;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 var(--admin-space-sm, 6px);
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  font-size: var(--admin-font-size-md, 0.875rem);
+  font-family: inherit;
+  text-overflow: ellipsis;
+}
+
+/* в узкой рабочей области инструменты остаются в одну строку: подписи уступают место значкам,
+   а смысл те же подсказки при наведении. Подпись не убирается из разметки — по ней кнопку
+   называют программы чтения с экрана */
+@container stage (max-width: 860px) {
+  .toolbar {
+    gap: var(--admin-space-sm, 6px) var(--admin-space-md, 8px);
+  }
+
+  .toolbar .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .button {
+    padding: var(--admin-space-sm, 6px) var(--admin-space-md, 8px);
+  }
+
+  .select {
+    max-width: 9.5rem;
+  }
+}
+
+@container stage (max-width: 520px) {
+  .select {
+    display: none;
+  }
+}
+
+/* Тёмная тема: кнопки и список становятся светлыми, текст в них тёмный */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .button,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .select {
+  background: var(--admin-text-secondary);
+  border-color: var(--admin-sidebar-text);
+  color: var(--admin-border);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .buttonActive {
+  border-color: var(--admin-accent);
+}
