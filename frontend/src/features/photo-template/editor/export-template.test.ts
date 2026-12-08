@@ -5,6 +5,9 @@ import {
   TEMPLATE_FILE_FORMAT,
   collectDocumentFonts,
   collectDocumentImages,
+  dataUrlToFile,
+  importTemplateExport,
+  parseDataUrl,
   parseTemplateExport,
   replaceDocumentImages,
 } from './export-template';
@@ -100,28 +103,29 @@ describe('collectDocumentFonts', () => {
   });
 });
 
-describe('parseTemplateExport', () => {
-  const buildFile = () => ({
-    format: TEMPLATE_FILE_FORMAT,
-    version: 1,
-    name: 'Мой шаблон',
-    exportedAt: '2026-12-07T00:00:00.000Z',
-    document: documentWithImages(),
-    assets: {
-      '/uploads/bg.png': 'data:image/png;base64,bG9nbw==',
-      '/uploads/logo.png': 'data:image/png;base64,bG9nbw==',
+/** Готовый файл шаблона: две картинки (фон и логотип) и один загруженный шрифт. */
+const buildFile = () => ({
+  format: TEMPLATE_FILE_FORMAT,
+  version: 1,
+  name: 'Мой шаблон',
+  exportedAt: '2026-12-07T00:00:00.000Z',
+  document: documentWithImages(),
+  assets: {
+    '/uploads/bg.png': 'data:image/png;base64,bG9nbw==',
+    '/uploads/logo.png': 'data:image/png;base64,bG9nbw==',
+  },
+  fonts: [
+    {
+      family: 'Roboto',
+      weight: 700,
+      style: 'normal',
+      fileName: 'roboto.woff2',
+      data: 'data:font/woff2;base64,bG9nbw==',
     },
-    fonts: [
-      {
-        family: 'Roboto',
-        weight: 700,
-        style: 'normal',
-        fileName: 'roboto.woff2',
-        data: 'data:font/woff2;base64,bG9nbw==',
-      },
-    ],
-  });
+  ],
+});
 
+describe('parseTemplateExport', () => {
   it('читает корректный файл', () => {
     const parsed = parseTemplateExport(JSON.stringify(buildFile()));
 
@@ -168,5 +172,80 @@ describe('parseTemplateExport', () => {
     expect(parsed.name).toBe('Шаблон');
     expect(parsed.version).toBe(1);
     expect(parsed.document.version).toBe(2);
+  });
+});
+
+describe('импорт файла шаблона', () => {
+  // на проде политика безопасности страницы запрещает fetch по адресам data: — там он падает
+  const withoutFetchToData = async (run: () => Promise<void>) => {
+    const original = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL) =>
+      String(input).startsWith('data:')
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : original(input)) as typeof fetch;
+    try {
+      await run();
+    } finally {
+      globalThis.fetch = original;
+    }
+  };
+
+  it('читает вложенный файл напрямую, без запроса по data:-адресу', async () => {
+    await withoutFetchToData(async () => {
+      const file = await dataUrlToFile('data:image/png;base64,bG9nbw==', 'logo.png');
+      expect(file.name).toBe('logo.png');
+      expect(file.type).toBe('image/png');
+      expect(file.size).toBe(4);
+    });
+  });
+
+  it('переносит картинки и шрифт на сервер, когда fetch по data:… запрещён', async () => {
+    await withoutFetchToData(async () => {
+      const uploaded: string[] = [];
+      const addFont = jest.fn();
+      const document = await importTemplateExport(
+        parseTemplateExport(JSON.stringify(buildFile())),
+        {
+          uploadAsset: async (file) => {
+            uploaded.push(`${file.name} ${file.type} ${file.size}`);
+            return { url: `/uploads/new/${file.name}` };
+          },
+          hasFont: () => false,
+          addFont,
+        }
+      );
+
+      expect(uploaded).toEqual([
+        'bg.png image/png 4',
+        'logo.png image/png 4',
+        'roboto.woff2 font/woff2 4',
+      ]);
+      expect(addFont).toHaveBeenCalledWith({
+        family: 'Roboto',
+        weight: 700,
+        style: 'normal',
+        url: '/uploads/new/roboto.woff2',
+        fileName: 'roboto.woff2',
+      });
+      expect(document.canvas.background).toEqual({
+        type: 'image',
+        src: '/uploads/new/bg.png',
+        fit: 'cover',
+      });
+      expect(document.layers[1]).toMatchObject({ type: 'picture', src: '/uploads/new/logo.png' });
+    });
+  });
+
+  it('параметры типа не попадают в MIME, байты — как в записи', () => {
+    const parsed = parseDataUrl('data:image/svg+xml;charset=utf-8;base64,PHN2Zz48L3N2Zz4=');
+    expect(parsed?.type).toBe('image/svg+xml');
+    expect(String.fromCharCode(...(parsed?.bytes ?? []))).toBe('<svg></svg>');
+  });
+
+  it('повреждённый вложенный файл — понятная ошибка, а не падение', async () => {
+    await expect(dataUrlToFile('не data URL', 'logo.png')).rejects.toThrow(
+      'Файл шаблона повреждён: не читается вложенный файл «logo.png»'
+    );
+    expect(parseDataUrl('data:image/png;base64,не base64')).toBeNull();
   });
 });

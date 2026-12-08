@@ -84,6 +84,8 @@ export function collectDocumentFonts(
 }
 
 async function readDataUrl(url: string, label: string): Promise<string> {
+  // уже data URL — читать нечего, а fetch по нему политика безопасности и не пропустит
+  if (url.startsWith('data:')) return url;
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Не удалось прочитать ${label} (HTTP ${response.status})`);
   const blob = await response.blob();
@@ -184,10 +186,34 @@ export function parseTemplateExport(text: string): TemplateExportFile {
   };
 }
 
-/** Из data URL — файл, который можно отправить на сервер как обычную загрузку. */
+/**
+ * data URL → MIME-тип и байты; null — если это не data URL или он не читается.
+ * Ждёт base64-запись: так вкладывает файлы выгрузка шаблона, другой в файле не бывает.
+ */
+export function parseDataUrl(
+  dataUrl: string
+): { type: string; bytes: Uint8Array<ArrayBuffer> } | null {
+  const match = /^data:([^,;]*)([^,]*);base64,([\s\S]*)$/i.exec(dataUrl);
+  if (!match) return null;
+  try {
+    const binary = atob(match[3].replace(/\s+/g, ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return { type: match[1].toLowerCase() || 'application/octet-stream', bytes };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Из data URL — файл, который можно отправить на сервер как обычную загрузку.
+ * Читается напрямую, без fetch: политика безопасности страницы разрешает запросы
+ * только своим адресам, и на проде fetch по data:… блокируется.
+ */
 export async function dataUrlToFile(dataUrl: string, fileName: string): Promise<File> {
-  const blob = await (await fetch(dataUrl)).blob();
-  return new File([blob], fileName, { type: blob.type });
+  const parsed = parseDataUrl(dataUrl);
+  if (!parsed) throw new Error(`Файл шаблона повреждён: не читается вложенный файл «${fileName}»`);
+  return new File([parsed.bytes], fileName, { type: parsed.type });
 }
 
 function fileNameOf(src: string): string {
