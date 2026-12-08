@@ -27,6 +27,7 @@ import type {
   TemplateDocument,
   TemplateLayer,
 } from '@/features/photo-template/document/types';
+import { documentFingerprint } from '@/features/photo-template/editor/document-fingerprint';
 import {
   type DocumentMutator,
   createEditorState,
@@ -67,6 +68,7 @@ import {
   uploadPhotoTemplateAsset,
 } from '@/shared/api/admin-photo';
 import type { PhotoFraming } from '@/shared/api/photo';
+import { isLetterKey } from '@/shared/lib/keyboard';
 import { publicUploadUrl } from '@/shared/lib/public-upload-url';
 import { useAdminSaveFeedback } from '@/shared/ui/admin/useAdminSaveFeedback';
 
@@ -82,6 +84,12 @@ export interface EditorTestPhoto {
 
 const EMPTY_DOCUMENT = createEmptyDocument({ width: 1024, height: 1024 });
 const TEMPLATE_FILE_SUFFIX = '.photo-template.json';
+
+/**
+ * Правки одного поля, идущие подряд чаще этого интервала, склеиваются в один шаг истории:
+ * печать в поле и движение ползунка дают много мелких правок, а отменять их нужно одним шагом.
+ */
+const TYPING_MERGE_MS = 1000;
 
 /** Какую загрузку ждём: кнопки загрузки на это время выключены. */
 type UploadKind = 'picture' | 'background' | 'replace' | 'font';
@@ -181,12 +189,16 @@ export function usePhotoTemplateEditor(templateId: string) {
     dispatch({ type: 'reset', document: loaded.initial });
     setName(loaded.name);
     setSavedName(loaded.name);
-    setSavedJson(JSON.stringify(loaded.initial));
+    setSavedJson(documentFingerprint(loaded.initial));
   }, [loaded]);
 
   const document = currentDocument(editor);
-  const documentJson = useMemo(() => JSON.stringify(document), [document]);
+  // отпечаток, а не JSON: порядок ключей у слоя из редактора и у того же слоя после сервера разный
+  const documentJson = useMemo(() => documentFingerprint(document), [document]);
   const dirty = savedJson !== null && (savedJson !== documentJson || name.trim() !== savedName);
+  /** Документ на текущий момент — нужен после ожидания запроса, когда замыкание уже устарело */
+  const documentRef = useRef(document);
+  documentRef.current = document;
 
   const selectedIndex = editor.selectedLayerId
     ? document.layers.findIndex((layer) => layer.id === editor.selectedLayerId)
@@ -223,17 +235,43 @@ export function usePhotoTemplateEditor(templateId: string) {
     feedback.showSaveError(toErrorMessage(error, fallback));
 
   // ——— базовые правки ———
-  const edit = useCallback((mutate: DocumentMutator) => dispatch({ type: 'edit', mutate }), []);
-  const live = useCallback((mutate: DocumentMutator) => dispatch({ type: 'live', mutate }), []);
+  /** Поле, которое правят прямо сейчас: подряд идущие правки того же поля склеиваются в один шаг истории */
+  const typingRef = useRef<{ key: string; until: number } | null>(null);
+
+  // любое другое действие заканчивает печать — следующая правка поля начнёт новый шаг истории
+  const edit = useCallback((mutate: DocumentMutator) => {
+    typingRef.current = null;
+    dispatch({ type: 'edit', mutate });
+  }, []);
+  const live = useCallback((mutate: DocumentMutator) => {
+    typingRef.current = null;
+    dispatch({ type: 'live', mutate });
+  }, []);
   const commitGesture = useCallback(() => dispatch({ type: 'commit' }), []);
   const selectLayer = useCallback((id: string | null) => dispatch({ type: 'select', id }), []);
-  const undo = useCallback(() => dispatch({ type: 'undo' }), []);
-  const redo = useCallback(() => dispatch({ type: 'redo' }), []);
+  const undo = useCallback(() => {
+    typingRef.current = null;
+    dispatch({ type: 'undo' });
+  }, []);
+  const redo = useCallback(() => {
+    typingRef.current = null;
+    dispatch({ type: 'redo' });
+  }, []);
 
   /** Готовая правка слоя: сразу попадает в историю. */
   const patchLayer = useCallback(
     (id: string, patch: Partial<TemplateLayer>) => {
-      edit((next) => withLayer(next, id, patch));
+      // правка одного поля подряд (печать, движение ползунка) дописывает последний шаг истории
+      const fields = Object.keys(patch);
+      const key = fields.length === 1 ? `${id}:${fields[0]}` : null;
+      const now = Date.now();
+      const typing = typingRef.current;
+      if (key && typing?.key === key && typing.until > now) {
+        dispatch({ type: 'replace', mutate: (next) => withLayer(next, id, patch) });
+      } else {
+        edit((next) => withLayer(next, id, patch));
+      }
+      typingRef.current = key ? { key, until: now + TYPING_MERGE_MS } : null;
     },
     [edit]
   );
@@ -494,10 +532,20 @@ export function usePhotoTemplateEditor(templateId: string) {
         document: { ...document },
       });
       const savedDocument = normalizeAnyDocument(saved.document);
+      // сохранённый документ показываем в редакторе, если сервер привёл его к норме (например, обрезал значение)
+      const nextSaved = savedDocument ? toEditableDocument(savedDocument) : document;
+      const sentJson = documentFingerprint(document);
+      if (
+        // за время запроса ничего не поправили — иначе свежие правки затёрлись бы сохранённым документом
+        documentFingerprint(documentRef.current) === sentJson &&
+        documentFingerprint(nextSaved) !== sentJson
+      ) {
+        edit(() => nextSaved);
+      }
       setName(saved.name);
       setSavedName(saved.name);
       // история остаётся: отменить можно и после сохранения (тогда снова появятся несохранённые правки)
-      setSavedJson(JSON.stringify(savedDocument ? toEditableDocument(savedDocument) : document));
+      setSavedJson(documentFingerprint(nextSaved));
       feedback.showSaveSuccess();
       return true;
     } catch (error) {
@@ -573,23 +621,23 @@ export function usePhotoTemplateEditor(templateId: string) {
       const mod = event.ctrlKey || event.metaKey;
 
       if (isInsideDialog(event.target)) return;
-      if (mod && event.key.toLowerCase() === 's') {
+      if (mod && isLetterKey(event, 'S')) {
         event.preventDefault();
         current.save();
         return;
       }
-      if (mod && event.key.toLowerCase() === 'z') {
+      if (mod && isLetterKey(event, 'Z')) {
         event.preventDefault();
         if (event.shiftKey) current.redo();
         else current.undo();
         return;
       }
-      if (mod && event.key.toLowerCase() === 'y') {
+      if (mod && isLetterKey(event, 'Y')) {
         event.preventDefault();
         current.redo();
         return;
       }
-      if (mod && event.key.toLowerCase() === 'd') {
+      if (mod && isLetterKey(event, 'D')) {
         if (isTypingTarget(event.target) || !current.canDuplicate) return;
         event.preventDefault();
         current.duplicateSelected();
@@ -603,7 +651,7 @@ export function usePhotoTemplateEditor(templateId: string) {
         else current.deselect();
         return;
       }
-      if (!mod && !event.altKey && event.key.toLowerCase() === 'f') {
+      if (!mod && !event.altKey && isLetterKey(event, 'F')) {
         event.preventDefault();
         current.toggleFocusMode();
         return;

@@ -52,7 +52,8 @@ export function TextProperties({
         label="Текст"
         value={layer.text}
         rows={3}
-        title="Текст слоя. Enter переносит строку, если включён перенос; щелчок мимо поля сохраняет правку"
+        multiline={layer.multiline}
+        title="Текст слоя. Enter переносит строку, если включён перенос; выключен — Enter завершает правку. Щелчок мимо поля сохраняет правку"
         onChange={(text) => onPatch({ text })}
       />
 

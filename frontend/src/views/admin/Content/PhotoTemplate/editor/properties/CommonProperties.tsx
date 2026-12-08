@@ -20,7 +20,17 @@ import type { CommonPropertiesProps } from './property-types';
 const NEW_STROKE = { color: '#111827', width: 8 };
 const NEW_SHADOW = { color: 'rgba(0, 0, 0, 0.35)', blur: 40, offsetX: 0, offsetY: 20 };
 
-/** Что есть у любого слоя: имя, положение, размер, поворот, прозрачность, обводка, тень, наложение. */
+/** Название слоя — в самом верху панели: сразу видно, какой слой выделен. */
+export function LayerNameField({
+  layer,
+  onPatch,
+}: Pick<CommonPropertiesProps, 'layer' | 'onPatch'>) {
+  return (
+    <TextField label="Название слоя" value={layer.name} onChange={(name) => onPatch({ name })} />
+  );
+}
+
+/** Что есть у любого слоя: положение, размер, поворот, прозрачность, обводка, тень, наложение. */
 export function CommonProperties({
   layer,
   isPicking,
@@ -38,8 +48,6 @@ export function CommonProperties({
 
   return (
     <>
-      <TextField label="Название слоя" value={layer.name} onChange={(name) => onPatch({ name })} />
-
       <Row>
         <NumberField
           label="X"
@@ -84,7 +92,7 @@ export function CommonProperties({
           value={Math.round(layer.opacity * 100)}
           min={0}
           max={100}
-          format={(value) => `${value}%`}
+          unit="%"
           disabled={isPhoto}
           onChange={(value) => onPatch({ opacity: value / 100 })}
         />
@@ -154,7 +162,8 @@ export function CommonProperties({
       />
       {shadow && (
         <>
-          <Row>
+          {/* цвет с пипеткой и ползунок рядом не помещаются в узкой панели — столбиком */}
+          <div className={fieldStyles.stack}>
             <ColorField
               label="Цвет тени"
               value={shadowParts.color}
@@ -173,14 +182,14 @@ export function CommonProperties({
               value={Math.round(shadowParts.alpha * 100)}
               min={0}
               max={100}
-              format={(value) => `${value}%`}
+              unit="%"
               onChange={(value) =>
                 onPatch({
                   shadow: { ...shadow, color: toShadowColor(shadowParts.color, value / 100) },
                 })
               }
             />
-          </Row>
+          </div>
           <Row>
             <NumberField
               label="Размытие"

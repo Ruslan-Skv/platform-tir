@@ -7,9 +7,9 @@ import type { TemplateDocument, TemplateLayer } from '@/features/photo-template/
 import type { Alignment } from '@/features/photo-template/engine/layer-geometry';
 import type { TemplateFont } from '@/features/photo-template/lib/photo-template.types';
 
-import { Panel } from '../fields/EditorFields';
+import { Divider, Panel } from '../fields/EditorFields';
 import fieldStyles from '../fields/EditorFields.module.css';
-import { CommonProperties } from './CommonProperties';
+import { CommonProperties, LayerNameField } from './CommonProperties';
 import { IconProperties } from './IconProperties';
 import { PhotoProperties } from './PhotoProperties';
 import { PictureProperties } from './PictureProperties';
@@ -53,7 +53,7 @@ export function PropertiesPanel({
       <Panel title="Свойства слоя">
         <p className={fieldStyles.muted}>
           Выберите слой в списке слева или кликните по нему на холсте — здесь появятся его
-          положение, размер, прозрачность, заливка и прочее.
+          настройки: содержание и цвет слоя, положение, размер, прозрачность и прочее.
         </p>
       </Panel>
     );
@@ -76,11 +76,9 @@ export function PropertiesPanel({
         </>
       }
     >
-      <CommonProperties
-        layer={layer}
-        {...shared}
-        onAlign={(alignment) => onAlign(layer.id, alignment)}
-      />
+      {/* Настройки самого слоя — раньше общих: выбрав иконку или фигуру, цвет ищут сразу,
+          а не в конце длинной панели, за её краем */}
+      <LayerNameField layer={layer} onPatch={shared.onPatch} />
 
       {layer.type === 'photo' && <PhotoProperties layer={layer} onPatch={shared.onPatch} />}
 
@@ -107,6 +105,14 @@ export function PropertiesPanel({
       )}
 
       {layer.type === 'shape' && <ShapeProperties layer={layer} document={document} {...shared} />}
+
+      <Divider />
+
+      <CommonProperties
+        layer={layer}
+        {...shared}
+        onAlign={(alignment) => onAlign(layer.id, alignment)}
+      />
     </Panel>
   );
 }

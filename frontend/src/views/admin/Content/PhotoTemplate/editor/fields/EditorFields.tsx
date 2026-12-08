@@ -2,6 +2,8 @@
 
 import { type ReactNode, useEffect, useState } from 'react';
 
+import { parseHexColor, rgbToHex } from '@/features/photo-template/lib/color-utils';
+
 import styles from './EditorFields.module.css';
 
 export interface PanelProps {
@@ -103,6 +105,8 @@ export interface TextAreaFieldProps {
   onChange: (value: string) => void;
   rows?: number;
   placeholder?: string;
+  /** false — текст в одну строку: Enter не переносит строку, а завершает правку */
+  multiline?: boolean;
   /** Подсказка при наведении на всё поле */
   title?: string;
 }
@@ -113,6 +117,7 @@ export function TextAreaField({
   onChange,
   rows = 3,
   placeholder,
+  multiline = true,
   title,
 }: TextAreaFieldProps) {
   return (
@@ -123,6 +128,13 @@ export function TextAreaField({
         rows={rows}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
+        // без переноса строк браузер всё равно вставил бы разрыв строки — его пришлось бы стирать руками
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !multiline) {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
       />
     </Field>
   );
@@ -201,26 +213,63 @@ export interface RangeFieldProps {
   min: number;
   max: number;
   step?: number;
-  /** Подпись текущего значения; по умолчанию — само число */
-  format?: (value: number) => string;
+  /** Единица измерения — подпись после точного значения, например «%» */
+  unit?: string;
+  /**
+   * Как значение ползунка превращается в число точного ввода и обратно — когда единицы разные
+   * (толщина линий хранится как 1, а показывается «100%»)
+   */
+  toInputValue?: (value: number) => number;
+  fromInputValue?: (input: number) => number;
   onChange: (value: number) => void;
   disabled?: boolean;
   /** Своё описание; по умолчанию — что значение меняется сразу */
   title?: string;
 }
 
-/** Ползунок: меняет значение сразу, во время движения. */
+const sameValue = (value: number): number => value;
+
+/** Число без лишних нулей после запятой: 63 → «63», 1.25 → «1.25». */
+function formatNumber(value: number): string {
+  return String(Number(value.toFixed(6)));
+}
+
+/**
+ * Ползунок: меняет значение сразу, во время движения. Рядом — поле точного значения:
+ * ползунком в заданную величину попасть трудно, числом она задаётся точно.
+ */
 export function RangeField({
   label,
   value,
   min,
   max,
   step = 1,
-  format,
+  unit = '',
+  toInputValue = sameValue,
+  fromInputValue = sameValue,
   onChange,
   disabled = false,
   title = 'Ползунок: значение меняется сразу, во время движения',
 }: RangeFieldProps) {
+  // точное значение правится числом: пока поле в фокусе, в нём то, что печатает пользователь
+  const shown = toInputValue(value);
+  const [text, setText] = useState(formatNumber(shown));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setText(formatNumber(shown));
+  }, [shown, focused]);
+
+  const commit = () => {
+    const typed = Number(text.replace(',', '.'));
+    const valid = text.trim() !== '' && Number.isFinite(typed);
+    // как на ползунке: значение прилипает к шагу и не выходит за пределы
+    const snapped = min + Math.round((fromInputValue(typed) - min) / step) * step;
+    const next = valid ? Math.min(max, Math.max(min, Number(snapped.toFixed(6)))) : value;
+    if (next !== value) onChange(next);
+    setText(formatNumber(toInputValue(next)));
+  };
+
   return (
     <Field label={label} title={title}>
       <div className={styles.rangeRow}>
@@ -235,7 +284,29 @@ export function RangeField({
           aria-label={typeof label === 'string' ? label : undefined}
           onChange={(event) => onChange(Number(event.target.value))}
         />
-        <span className={styles.rangeValue}>{format ? format(value) : value}</span>
+        <input
+          type="number"
+          className={`${styles.input} ${styles.rangeInput}`}
+          value={text}
+          min={toInputValue(min)}
+          max={toInputValue(max)}
+          step={toInputValue(step)}
+          inputMode="decimal"
+          disabled={disabled}
+          aria-label={typeof label === 'string' ? `${label} — точное значение` : undefined}
+          title="Точное значение: введите число и нажмите Enter"
+          onChange={(event) => setText(event.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            commit();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') commit();
+            if (event.key === 'Escape') setText(formatNumber(shown));
+          }}
+        />
+        {unit !== '' && <span className={styles.rangeUnit}>{unit}</span>}
       </div>
     </Field>
   );
@@ -262,6 +333,20 @@ export function ColorField({
   picking = false,
   title,
 }: ColorFieldProps) {
+  // код цвета правится текстом: пока поле в фокусе, в нём то, что печатает пользователь
+  const [text, setText] = useState(value);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setText(value);
+  }, [value, focused]);
+
+  const commit = () => {
+    const rgb = parseHexColor(text);
+    if (text.trim() !== '' && rgb && rgbToHex(rgb) !== value) onChange(rgbToHex(rgb));
+    else setText(value);
+  };
+
   return (
     <Field label={label} title={title}>
       <div className={styles.colorRow}>
@@ -273,7 +358,25 @@ export function ColorField({
           aria-label={typeof label === 'string' ? label : undefined}
           onChange={(event) => onChange(event.target.value)}
         />
-        <span className={styles.colorValue}>{value}</span>
+        <input
+          type="text"
+          className={`${styles.input} ${styles.hexInput}`}
+          value={text}
+          spellCheck={false}
+          disabled={disabled}
+          aria-label={typeof label === 'string' ? `${label} — HEX-код` : undefined}
+          title="Код цвета: введите HEX-код (например, #d90652 или d90652) и нажмите Enter"
+          onChange={(event) => setText(event.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            commit();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') commit();
+            if (event.key === 'Escape') setText(value);
+          }}
+        />
         {onPick && (
           <button
             type="button"

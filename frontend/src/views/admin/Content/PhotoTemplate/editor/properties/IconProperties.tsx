@@ -67,7 +67,9 @@ export function IconProperties({
         min={0.25}
         max={4}
         step={0.05}
-        format={(value) => `${Math.round(value * 100)}%`}
+        unit="%"
+        toInputValue={(value) => Math.round(value * 100)}
+        fromInputValue={(percent) => percent / 100}
         onChange={(strokeScale) => onPatch({ strokeScale })}
       />
       <p className={fieldStyles.muted}>

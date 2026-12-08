@@ -78,8 +78,7 @@
   font-size: var(--admin-font-size-sm, 0.8125rem);
 }
 
-.fieldValue,
-.colorValue {
+.fieldValue {
   color: var(--admin-text-muted, #6b7280);
   font-size: var(--admin-font-size-sm, 0.8125rem);
   font-variant-numeric: tabular-nums;
@@ -160,6 +159,14 @@
 .colorInput:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* Код цвета рядом с образцом: занимает остаток строки */
+.hexInput {
+  flex: 1 1 auto;
+  width: auto;
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  font-variant-numeric: tabular-nums;
 }
 
 .button,

@@ -20,6 +20,11 @@ export type EditorAction =
   | { type: 'live'; mutate: DocumentMutator }
   /** Жест закончен: накопленные правки становятся одной записью истории */
   | { type: 'commit' }
+  /**
+   * Правка поверх последней записи истории — печать в поле и движение ползунка идут
+   * подряд мелкими шагами и должны отменяться одним шагом
+   */
+  | { type: 'replace'; mutate: DocumentMutator }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'select'; id: string | null }
@@ -62,6 +67,20 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, live: action.mutate(currentDocument(state)) };
     case 'commit':
       return commitLive(state);
+    case 'replace': {
+      // склеивать можно только с готовым шагом — незакрытый жест сначала закрываем
+      const base = commitLive(state);
+      const { entries, index } = base.history;
+      const current = entries[index];
+      const next = action.mutate(current);
+      if (sameDocument(current, next)) return base;
+      // правка вернула то, что было до склеиваемого шага, — сам шаг больше не нужен
+      if (index > 0 && sameDocument(entries[index - 1], next)) {
+        return { ...base, history: { entries: entries.slice(0, index), index: index - 1 } };
+      }
+      // ветку повтора отбрасываем, как у любой новой правки
+      return { ...base, history: { entries: [...entries.slice(0, index), next], index } };
+    }
     case 'undo': {
       // незавершённый жест сначала закрываем — тогда отмена возвращает к его началу
       const base = commitLive(state);

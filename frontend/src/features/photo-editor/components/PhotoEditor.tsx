@@ -30,6 +30,7 @@ import {
 } from '@/features/photo-template/document/dispatch';
 import { toErrorMessage } from '@/features/photo-template/hooks/useReadyTemplate';
 import type { StageZoom } from '@/features/photo-template/lib/stage-zoom';
+import { isLetterKey } from '@/shared/lib/keyboard';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
 import { AdminHelpTooltip } from '@/shared/ui/admin/AdminHelpTooltip';
@@ -256,9 +257,7 @@ export function PhotoEditor({
         setFocusMode(false);
         return;
       }
-      // на русской раскладке клавиша F даёт «а»
-      const key = event.key.toLowerCase();
-      if (key === 'f' || key === 'а') setFocusMode((value) => !value);
+      if (isLetterKey(event, 'F')) setFocusMode((value) => !value);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

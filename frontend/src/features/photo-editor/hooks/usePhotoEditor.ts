@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { canRedo, canUndo, createHistory } from '@/features/photo-template/editor/history';
 import { createTemplateId } from '@/features/photo-template/lib/photo-template-config';
+import { isLetterKey } from '@/shared/lib/keyboard';
 
 import { type SeriesCopyOptions, copySeriesSettings } from '../engine/copy-settings';
 import {
@@ -495,7 +496,8 @@ export function usePhotoEditor(rootRef: React.RefObject<HTMLElement | null>): Ph
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
-      const key = event.key.toLowerCase();
+      // клавишу узнаём по физической кнопке: на русской раскладке Z даёт «я», а Ctrl+Z должно отменять
+      const key = isLetterKey(event, 'Z') ? 'z' : isLetterKey(event, 'Y') ? 'y' : '';
       if (key !== 'z' && key !== 'y') return;
       if (isEditableTarget(event.target)) return;
       // в окне, открытом поверх редактора (экспорт, отправка), клавиши — его собственные

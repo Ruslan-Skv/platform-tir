@@ -60,6 +60,52 @@ describe('editorReducer', () => {
     expect(committed.history.entries).toHaveLength(1);
   });
 
+  it('склеиваемая правка заменяет последнюю запись истории, а не добавляет новую', () => {
+    const initial = createEditorState(withLayers(layerA));
+    const typed1 = editorReducer(initial, { type: 'edit', mutate: rename('a', 'т') });
+    const typed2 = editorReducer(typed1, { type: 'replace', mutate: rename('a', 'те') });
+    const typed3 = editorReducer(typed2, { type: 'replace', mutate: rename('a', 'тек') });
+
+    expect(layerNames(typed3)).toEqual(['A', 'тек']);
+    expect(typed3.history.index).toBe(1);
+    expect(currentDocument(editorReducer(typed3, { type: 'undo' })).layers[0].name).toBe('A');
+  });
+
+  it('склеиваемая правка после отмены отбрасывает ветку повтора, как и новая правка', () => {
+    const initial = createEditorState(withLayers(layerA));
+    const edited = editorReducer(initial, { type: 'edit', mutate: rename('a', 'A1') });
+    const undone = editorReducer(edited, { type: 'undo' });
+    const replaced = editorReducer(undone, { type: 'replace', mutate: rename('a', 'A2') });
+
+    expect(layerNames(replaced)).toEqual(['A2']);
+    expect(replaced.history.index).toBe(0);
+    expect(editorReducer(replaced, { type: 'redo' })).toBe(replaced);
+  });
+
+  it('склеиваемая правка, вернувшая прежнее значение, убирает ставший лишним шаг', () => {
+    const initial = createEditorState(withLayers(layerA));
+    const edited = editorReducer(initial, { type: 'edit', mutate: rename('a', 'A1') });
+    const reverted = editorReducer(edited, { type: 'replace', mutate: rename('a', 'A') });
+
+    expect(layerNames(reverted)).toEqual(['A']);
+    expect(reverted.history.index).toBe(0);
+  });
+
+  it('склеиваемая правка поверх незавершённого жеста сначала закрывает жест', () => {
+    const initial = createEditorState(withLayers(layerA));
+    const dragging = editorReducer(initial, { type: 'live', mutate: rename('a', 'тянем') });
+    const replaced = editorReducer(dragging, { type: 'replace', mutate: rename('a', 'отпустили') });
+
+    expect(replaced.live).toBeNull();
+    expect(layerNames(replaced)).toEqual(['A', 'отпустили']);
+  });
+
+  it('склеиваемая правка, ничего не меняющая, не трогает историю', () => {
+    const initial = createEditorState(withLayers(layerA));
+    const edited = editorReducer(initial, { type: 'edit', mutate: rename('a', 'A1') });
+    expect(editorReducer(edited, { type: 'replace', mutate: rename('a', 'A1') })).toBe(edited);
+  });
+
   it('отмена и повтор ходят по записям истории', () => {
     const initial = createEditorState(withLayers(layerA));
     const edited = editorReducer(initial, { type: 'edit', mutate: rename('a', 'A1') });

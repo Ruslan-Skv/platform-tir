@@ -30,6 +30,20 @@ describe('findBackdropTarget', () => {
     expect(findBackdropTarget(layers, 1)).toBeNull();
     expect(findBackdropTarget(layers, 5)).toBe(4);
   });
+
+  it('слой лежит мимо картинки — подложке нечего закрывать', () => {
+    const layers = [
+      layer('picture', { id: 'bg', x: 0, y: 0, width: 100, height: 100 }),
+      layer('shape', { id: 'aside', x: 200, y: 200, width: 100, height: 100 }),
+      layer('icon', { id: 'over', x: 50, y: 50, width: 60, height: 60 }),
+      layer('text', { id: 'tilted', x: 500, y: 500, width: 100, height: 40, rotation: 30 }),
+    ];
+
+    expect(findBackdropTarget(layers, 1)).toBeNull();
+    expect(findBackdropTarget(layers, 2)).toBe(0);
+    // повёрнутый слой может попадать на картинку — настройка остаётся
+    expect(findBackdropTarget(layers, 3)).toBe(0);
+  });
 });
 
 describe('collectPictureBackdrops', () => {

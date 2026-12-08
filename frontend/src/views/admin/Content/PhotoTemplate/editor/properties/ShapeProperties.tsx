@@ -2,7 +2,7 @@
 
 import type { ShapeLayer, TemplateDocument } from '@/features/photo-template/document/types';
 
-import { ColorField, Divider, NumberField, Row, SelectField } from '../fields/EditorFields';
+import { ColorField, Divider, NumberField, SelectField } from '../fields/EditorFields';
 import fieldStyles from '../fields/EditorFields.module.css';
 import { BackdropField } from './BackdropField';
 import { FILL_OPTIONS, SHAPE_OPTIONS } from './property-options';
@@ -63,7 +63,8 @@ export function ShapeProperties({
 
       {fill.type === 'gradient' && (
         <>
-          <Row>
+          {/* два цвета с пипетками рядом не помещаются в узкой панели — столбиком */}
+          <div className={fieldStyles.stack}>
             <ColorField
               label="От"
               value={fill.from}
@@ -85,7 +86,7 @@ export function ShapeProperties({
               max={360}
               onCommit={(angle) => onPatch({ fill: { ...fill, angle } })}
             />
-          </Row>
+          </div>
           <p className={fieldStyles.muted}>0° — снизу вверх, 90° — слева направо.</p>
         </>
       )}

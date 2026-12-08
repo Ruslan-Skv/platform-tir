@@ -7,6 +7,7 @@ import {
   type ZoneCoverMaterial,
   pickZoneCoverMaterial,
 } from '../lib/pixel-material';
+import { isAxisAligned } from './layer-geometry';
 
 /** Что закрасить в картинке: прямоугольник холста и материал — как вокруг или свой цвет. */
 export interface PictureBackdrop {
@@ -21,18 +22,32 @@ export interface RectFill {
   material: ZoneCoverMaterial;
 }
 
+/** Пересекаются ли прямоугольники двух слоёв — без учёта поворота. */
+function rectsOverlap(a: TemplateRect, b: TemplateRect): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
 /**
  * Индекс картинки, которую чистит подложка слоя: ближайшая картинка ниже,
- * пока по пути не встретилось место под фото. null — подложке чистить нечего.
+ * пока по пути не встретилось место под фото. null — подложке чистить нечего:
+ * картинки нет либо слой лежит мимо неё.
  */
 export function findBackdropTarget(
   layers: readonly TemplateLayer[],
   layerIndex: number
 ): number | null {
+  const layer = layers[layerIndex];
   for (let i = layerIndex - 1; i >= 0; i -= 1) {
-    const type = layers[i].type;
-    if (type === 'picture') return i;
-    if (type === 'photo') return null;
+    const below = layers[i];
+    if (below.type === 'picture') {
+      // у повёрнутых прямоугольники не сравнить — считаем, что слой попадает на картинку
+      const aside =
+        isAxisAligned(layer.rotation) &&
+        isAxisAligned(below.rotation) &&
+        !rectsOverlap(layer, below);
+      return aside ? null : i;
+    }
+    if (below.type === 'photo') return null;
   }
   return null;
 }

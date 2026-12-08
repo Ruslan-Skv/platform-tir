@@ -169,6 +169,12 @@
   overscroll-behavior: contain;
 }
 
+/* снизу — место под плавающую кнопку «Запросить помощь»: иначе последнее поле панели
+   не удаётся прокрутить выше неё */
+.sideColumn[data-side='right'] {
+  padding-bottom: 56px;
+}
+
 .stageColumn {
   display: flex;
   flex-direction: column;

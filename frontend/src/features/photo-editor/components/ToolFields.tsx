@@ -1,6 +1,8 @@
 'use client';
 
-import { type ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
+
+import { parseHexColor, rgbToHex } from '@/features/photo-template/lib/color-utils';
 
 import styles from './editor-ui.module.css';
 
@@ -172,6 +174,20 @@ export function ColorField({
   disabled?: boolean;
   onChange: (color: string) => void;
 }) {
+  // код цвета правится текстом: пока поле в фокусе, в нём то, что печатает пользователь
+  const [text, setText] = useState(value);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setText(value);
+  }, [value, focused]);
+
+  const commit = () => {
+    const rgb = parseHexColor(text);
+    if (text.trim() !== '' && rgb && rgbToHex(rgb) !== value) onChange(rgbToHex(rgb));
+    else setText(value);
+  };
+
   return (
     <label className={styles.field} title={title}>
       <span className={styles.fieldLabel}>{label}</span>
@@ -184,7 +200,25 @@ export function ColorField({
           aria-label={label}
           onChange={(event) => onChange(event.target.value)}
         />
-        <span className={styles.colorValue}>{value}</span>
+        <input
+          type="text"
+          className={`${styles.input} ${styles.hexInput}`}
+          value={text}
+          spellCheck={false}
+          disabled={disabled}
+          aria-label={`${label} — HEX-код`}
+          title="Код цвета: введите HEX-код (например, #d90652 или d90652) и нажмите Enter"
+          onChange={(event) => setText(event.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            commit();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') commit();
+            if (event.key === 'Escape') setText(value);
+          }}
+        />
       </span>
     </label>
   );
