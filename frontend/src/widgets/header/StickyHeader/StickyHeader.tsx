@@ -262,7 +262,7 @@ function StickyHeaderChrome({
         <div className={styles.mainHeader}>
           <div className={styles.container}>
             <div className={styles.logoSection}>
-              <Logo />
+              <Logo hoverSphere />
               {/* В компактном режиме (пилюля) поиск переезжает из TopBar сюда:
                * компактное поле у телефона, по клику разворачивается */}
               {scrolled && <PillSearch catalogSearch={catalogSearch} />}
@@ -272,7 +272,7 @@ function StickyHeaderChrome({
             {isMounted && (
               <div className={headerStyles.mobileHeader}>
                 <div className={headerStyles.mobileHeaderRow}>
-                  <Logo />
+                  <Logo hoverSphere />
                   <a
                     href={PHONE_LINK}
                     className={headerStyles.mobileHeaderIcon}

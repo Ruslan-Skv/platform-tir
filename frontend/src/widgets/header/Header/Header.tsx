@@ -179,14 +179,14 @@ function HeaderChrome({
       <div className={styles.mainHeader}>
         <div className={styles.container}>
           <div className={styles.logoSection}>
-            <Logo />
+            <Logo hoverSphere />
             <ActionButtons onMobileMenuOpen={() => setMobileMenuOpen(!mobileMenuOpen)} />
           </div>
 
           {isMounted && (
             <div className={styles.mobileHeader}>
               <div className={styles.mobileHeaderRow}>
-                <Logo />
+                <Logo hoverSphere />
                 <a href={PHONE_LINK} className={styles.mobileHeaderIcon} aria-label="Позвонить">
                   <PhoneIcon className={styles.mobileHeaderIconSvg} />
                 </a>

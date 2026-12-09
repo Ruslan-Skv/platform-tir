@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { BadgeTooltip } from '@/shared/ui/BadgeTooltip';
 
 import styles from './Logo.module.css';
+import { LogoHouseSphere } from './LogoHouseSphere';
+import { HOUSE_PATH, LOGO_SQUARES } from './houseSphereEngine';
 
 // Ширина 852.5 вместо 847.16 (реальный правый край текста): буквы Я/Х/Й упирались
 // в границу viewBox и срезались при растеризации — добавлен запас справа.
@@ -13,6 +15,9 @@ const FULL_VIEWBOX = '0 0 852.5 237.78';
 const MARK_VIEWBOX = '-3 -3 200.48 243.78';
 /** Только цветные квадраты — вариант знака без контура домика ( bbox квадратов 44.58..154.85 × 91.91..199.05 + inset ). */
 const SQUARES_VIEWBOX = '41.58 88.91 116.27 113.14';
+
+/** Цвета квадратов домика в порядке LOGO_SQUARES: жёлтый, зелёный, синий, акцентный. */
+const SQUARE_CLASS_NAMES = [styles.color3, styles.color1, styles.color2, styles.color5];
 
 export type LogoProps = {
   href?: string;
@@ -23,59 +28,40 @@ export type LogoProps = {
   /** Без ссылки (например, внутри другой ссылки в админке). */
   unlinked?: boolean;
   ariaLabel?: string;
+  /** Полный логотип оживает при наведении на домик: цветные квадраты расщепляются на точки
+      и собираются во вращающуюся сферу, а когда курсор уходит — тормозят и складываются
+      обратно в квадраты. Только для устройств с курсором. */
+  hoverSphere?: boolean;
 };
-
-const HOUSE_PATH =
-  'M194.48 88.67 111.63 5.82C108.46 2.6 104.24.86 99.71.86S90.97 2.6 87.79 5.82L4.96 88.67C1.74 91.84 0 96.06 0 100.59v120.33c0 9.26 7.57 16.87 16.87 16.87h165.69c9.31 0 16.87-7.61 16.87-16.87V100.59c0-4.52-1.74-8.74-4.96-11.92Zm-2 132.24c0 5.44-4.44 9.92-9.91 9.92H16.87c-5.48 0-9.91-4.48-9.91-9.92V100.58c0-2.61 1.04-5.17 2.87-7l82.88-82.84c3.74-3.78 10.26-3.74 14 0l82.84 82.84c1.91 1.87 2.91 4.35 2.91 7v120.33Z';
 
 function LogoSquareTiles() {
   return (
     <>
-      <rect
-        width="50.4"
-        height="49.13"
-        x="44.58"
-        y="91.91"
-        className={styles.color3}
-        rx="12.18"
-        ry="12.18"
-      />
-      <rect
-        width="50.4"
-        height="49.13"
-        x="104.45"
-        y="91.91"
-        className={styles.color1}
-        rx="12.18"
-        ry="12.18"
-      />
-      <rect
-        width="50.4"
-        height="49.13"
-        x="44.58"
-        y="149.92"
-        className={styles.color2}
-        rx="12.18"
-        ry="12.18"
-      />
-      <rect
-        width="50.4"
-        height="49.13"
-        x="104.45"
-        y="149.92"
-        className={styles.color5}
-        rx="12.18"
-        ry="12.18"
-      />
+      {LOGO_SQUARES.map((square, index) => (
+        <rect
+          key={index}
+          width={square.width}
+          height={square.height}
+          x={square.x}
+          y={square.y}
+          className={SQUARE_CLASS_NAMES[index]}
+          rx={square.radius}
+          ry={square.radius}
+        />
+      ))}
     </>
   );
 }
 
-function LogoHouseShapes() {
+function LogoHouseShapes({ hoverSphere = false }: { hoverSphere?: boolean }) {
   return (
     <>
       <path d={HOUSE_PATH} className={styles.color5} />
-      <LogoSquareTiles />
+      {hoverSphere ? (
+        <LogoHouseSphere squareClassNames={SQUARE_CLASS_NAMES} />
+      ) : (
+        <LogoSquareTiles />
+      )}
     </>
   );
 }
@@ -128,7 +114,13 @@ function LogoMarkSvg({ className }: { className?: string }) {
   );
 }
 
-function LogoFullSvg({ className }: { className?: string }) {
+function LogoFullSvg({
+  className,
+  hoverSphere = false,
+}: {
+  className?: string;
+  hoverSphere?: boolean;
+}) {
   return (
     <svg
       className={[styles.logo, className].filter(Boolean).join(' ')}
@@ -138,7 +130,7 @@ function LogoFullSvg({ className }: { className?: string }) {
       preserveAspectRatio="xMidYMid meet"
       aria-hidden
     >
-      <LogoHouseShapes />
+      <LogoHouseShapes hoverSphere={hoverSphere} />
       <rect
         width="29.29"
         height="28.55"
@@ -184,8 +176,20 @@ function LogoFullSvg({ className }: { className?: string }) {
   );
 }
 
-function LogoSvg({ className, markOnly }: { className?: string; markOnly?: boolean }) {
-  return markOnly ? <LogoMarkSvg className={className} /> : <LogoFullSvg className={className} />;
+function LogoSvg({
+  className,
+  markOnly,
+  hoverSphere = false,
+}: {
+  className?: string;
+  markOnly: boolean;
+  hoverSphere?: boolean;
+}) {
+  return markOnly ? (
+    <LogoMarkSvg className={className} />
+  ) : (
+    <LogoFullSvg className={className} hoverSphere={hoverSphere} />
+  );
 }
 
 /** Буква «П» из логотипа старого сайта psk-pobeda.ru (ПСК «Победа») —
@@ -230,9 +234,10 @@ export const Logo: React.FC<LogoProps> = ({
   linkClassName,
   markOnly = false,
   unlinked = false,
+  hoverSphere = false,
   ariaLabel = 'На главную — Территория интерьерных решений',
 }) => {
-  const svg = <LogoSvg className={className} markOnly={markOnly} />;
+  const svg = <LogoSvg className={className} markOnly={markOnly} hoverSphere={hoverSphere} />;
 
   if (unlinked) {
     return (
