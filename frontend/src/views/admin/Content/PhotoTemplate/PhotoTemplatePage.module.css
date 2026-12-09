@@ -1,0 +1,112 @@
+/*
+ * Страница раздела «Фотошоп» собрана на общих классах новых разделов админки
+ * (styles/base и contracts-list-hub): контейнер страницы, шапка с заголовком, подсказкой и счётчиком.
+ * Здесь — только то, что отличает раздел: вкладки под заголовком, свои кнопки, высота редактора.
+ */
+
+.page {
+  color: var(--admin-text-secondary, #374151);
+}
+
+/* Вкладка «Обработка фото»: редактор занимает остаток высоты страницы под шапкой — страницу не прокручивает */
+.pageEditor {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: calc(100dvh - var(--admin-header-height, 4rem) - var(--admin-space-xl, 12px) * 2);
+  min-height: 480px;
+}
+
+/* Заголовок и вкладки под ним — столбиком; кнопки остаются справа на уровне заголовка */
+.headerStack {
+  display: flex;
+  flex: 1 1 24rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--admin-space-md, 8px);
+  min-width: 0;
+}
+
+/* Кнопок много: не влезая рядом с заголовком, ряд переносится своей строкей и остаётся справа */
+.headerActions {
+  margin-left: auto;
+}
+
+/* Редактор обработки фото растягивается на всё место под шапкой и вкладками */
+.editorTab {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* Кнопки шапки — по размеру и форме как в остальных новых разделах; основная остаётся зелёной */
+.importButton,
+.createButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  min-height: 2.125rem;
+  padding: var(--admin-space-sm, 6px) var(--admin-space-xl, 12px);
+  border-radius: var(--admin-radius-md, 8px);
+  font-size: var(--admin-font-size-sm, 0.875rem);
+  font-weight: 600;
+  line-height: var(--admin-line-height-sm, 1.25);
+  cursor: pointer;
+}
+
+.importButton {
+  border: 1px solid var(--admin-border, #e5e7eb);
+  background: var(--admin-surface-soft, #f3f4f6);
+  color: var(--admin-text-secondary, #374151);
+  font-weight: 500;
+}
+
+.importButton:hover {
+  background: var(--admin-border, #e5e7eb);
+}
+
+.createButton {
+  border: 1px solid transparent;
+  background: var(--admin-overlay-color-108, #22c55e);
+  color: #ffffff;
+}
+
+.createButton:hover {
+  background: var(--admin-overlay-color-052, #16a34a);
+}
+
+.hiddenInput {
+  display: none;
+}
+
+/* Тёмная тема: кнопка импорта становится светлой, зелёная берёт цвет успеха из темы */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .importButton {
+  background: var(--admin-text-secondary);
+  border-color: var(--admin-sidebar-text);
+  color: var(--admin-border);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .createButton {
+  background: var(--admin-success);
+  color: #ffffff;
+}
+
+@media (max-width: 900px) {
+  /* шапка здесь столбиком: заголовок со вкладками не растягивают её по высоте */
+  .headerStack {
+    flex: 0 0 auto;
+  }
+
+  /* кнопки — во всю ширину строки под заголовком */
+  .headerActions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .headerActions > * {
+    flex: 1 1 auto;
+  }
+}

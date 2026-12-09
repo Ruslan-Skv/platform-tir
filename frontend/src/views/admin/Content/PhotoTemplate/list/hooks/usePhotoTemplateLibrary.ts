@@ -50,6 +50,8 @@ export function usePhotoTemplateLibrary() {
 
   const [templates, setTemplates] = useState<AdminPhotoTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Список загружается заново по кнопке перезагрузки: кнопка в это время крутится */
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [message, setMessage] = useState<LibraryMessage | null>(null);
   /** Ключ действия, которое выполняется: кнопки с ним выключены и показывают ход работы */
@@ -88,6 +90,16 @@ export function usePhotoTemplateLibrary() {
 
   useEffect(() => {
     load();
+  }, [load]);
+
+  /** Заново загружает список шаблонов — кнопка перезагрузки в шапке раздела. */
+  const reload = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
   }, [load]);
 
   /** Выполняет действие с индикацией и сообщением об ошибке. */
@@ -215,8 +227,9 @@ export function usePhotoTemplateLibrary() {
   return {
     templates,
     loading,
+    refreshing,
     loadError,
-    reload: load,
+    reload,
     message,
     busyKey,
     createOpen,

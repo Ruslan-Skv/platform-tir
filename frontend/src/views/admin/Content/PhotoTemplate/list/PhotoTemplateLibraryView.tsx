@@ -5,7 +5,7 @@ import { isPskPresetDocument } from '@/features/photo-template/lib/photo-templat
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
 
-import { PhotoTemplateRulesInfoTip } from '../PhotoTemplateRulesInfoTip';
+import pageStyles from '../PhotoTemplatePage.module.css';
 import { BuiltinTemplates } from './BuiltinTemplates';
 import { CreateTemplateModal } from './CreateTemplateModal';
 import styles from './PhotoTemplateLibraryView.module.css';
@@ -14,10 +14,44 @@ import type { PhotoTemplateLibraryModel } from './hooks/usePhotoTemplateLibrary'
 
 const PSK_BUILTIN_ID = 'builtin-psk';
 
+/** Действия с библиотекой в шапке раздела: импорт файла и новый шаблон. */
+export function PhotoTemplateLibraryActions({ model }: { model: PhotoTemplateLibraryModel }) {
+  return (
+    <>
+      <label
+        className={pageStyles.importButton}
+        title="Импортировать шаблон из файла, скачанного на другом сервере: картинки и шрифты вложены в файл, создаётся отдельная копия"
+      >
+        <input
+          type="file"
+          accept=".json,application/json"
+          className={pageStyles.hiddenInput}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) model.importFile(file);
+          }}
+        />
+        Импорт файла
+      </label>
+      <button
+        data-admin-mutation
+        type="button"
+        className={pageStyles.createButton}
+        title="Создать пустой шаблон: задать название и размер холста, затем открыть в редакторе"
+        onClick={() => model.setCreateOpen(true)}
+      >
+        + Создать шаблон
+      </button>
+    </>
+  );
+}
+
 export interface PhotoTemplateLibraryViewProps {
   model: PhotoTemplateLibraryModel;
 }
 
+/** Содержимое вкладки «Шаблоны»: библиотека шаблонов и заготовки. Шапка раздела — над вкладками. */
 export function PhotoTemplateLibraryView({ model }: PhotoTemplateLibraryViewProps) {
   const {
     templates,
@@ -40,7 +74,6 @@ export function PhotoTemplateLibraryView({ model }: PhotoTemplateLibraryViewProp
     remove,
     downloadPng,
     downloadFile,
-    importFile,
   } = model;
 
   // фирменный макет ПСК предлагаем, только пока его нет в библиотеке
@@ -48,48 +81,7 @@ export function PhotoTemplateLibraryView({ model }: PhotoTemplateLibraryViewProp
   const builtins = BUILTIN_TEMPLATES.filter((item) => item.id !== PSK_BUILTIN_ID || !hasPsk);
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <div className={styles.heading}>
-          <div className={styles.titleRow}>
-            <h1 className={styles.title}>Фотошоп</h1>
-            <PhotoTemplateRulesInfoTip />
-          </div>
-          <p className={styles.subtitle}>
-            Рамки, в которые при загрузке вставляются фото раздела «Наши работы». Основной
-            подставляется по умолчанию, любой включённый можно выбрать при загрузке фото. Сами
-            снимки обрабатываются на вкладке «Обработка фото».
-          </p>
-        </div>
-        <div className={styles.headerActions}>
-          <label
-            className={styles.importButton}
-            title="Импортировать шаблон из файла, скачанного на другом сервере: картинки и шрифты вложены в файл, создаётся отдельная копия"
-          >
-            <input
-              type="file"
-              accept=".json,application/json"
-              className={styles.hiddenInput}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (file) importFile(file);
-              }}
-            />
-            Импорт файла
-          </label>
-          <button
-            data-admin-mutation
-            type="button"
-            className={styles.createButton}
-            title="Создать пустой шаблон: задать название и размер холста, затем открыть в редакторе"
-            onClick={() => setCreateOpen(true)}
-          >
-            + Создать шаблон
-          </button>
-        </div>
-      </header>
-
+    <>
       {message && (
         <AdminFormMessage type={message.type} className={styles.message}>
           {message.text}
@@ -112,6 +104,12 @@ export function PhotoTemplateLibraryView({ model }: PhotoTemplateLibraryViewProp
         </div>
       ) : (
         <>
+          <p className={styles.lead}>
+            Рамки, в которые при загрузке вставляются фото раздела «Наши работы». Основной
+            подставляется по умолчанию, любой включённый можно выбрать при загрузке фото. Сами
+            снимки обрабатываются на вкладке «Обработка фото».
+          </p>
+
           <section className={styles.section}>
             <h2 className={styles.sectionTitle}>Мои шаблоны</h2>
             {templates.length === 0 ? (
@@ -176,6 +174,6 @@ export function PhotoTemplateLibraryView({ model }: PhotoTemplateLibraryViewProp
           confirmLoading={deleting}
         />
       )}
-    </div>
+    </>
   );
 }

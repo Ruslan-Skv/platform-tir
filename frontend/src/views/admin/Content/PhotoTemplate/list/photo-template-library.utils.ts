@@ -11,6 +11,19 @@ export function uniqueName(base: string, taken: readonly string[]): string {
   return `${base} (${index})`;
 }
 
+/** «1 шаблон», «2 шаблона», «5 шаблонов» — счётчик в шапке раздела. */
+export function formatTemplatesCount(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  const word =
+    mod10 === 1 && mod100 !== 11
+      ? 'шаблон'
+      : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+        ? 'шаблона'
+        : 'шаблонов';
+  return `${count} ${word}`;
+}
+
 const KNOWN_ASPECTS: ReadonlyArray<readonly [number, string]> = [
   [3 / 4, '3:4'],
   [4 / 3, '4:3'],

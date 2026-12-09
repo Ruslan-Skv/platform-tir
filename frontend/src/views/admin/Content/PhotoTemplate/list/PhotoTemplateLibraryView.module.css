@@ -1,84 +1,31 @@
-.page {
-  padding: var(--admin-space-4xl, 24px);
+/* Содержимое вкладки «Шаблоны». Заголовок раздела и его кнопки — в общей шапке над вкладками */
+
+/* Коротко о разделе — плашкой, как подсказки в остальных новых разделах */
+.lead {
+  max-width: 78ch;
+  margin: 0 0 var(--admin-space-xl, 12px);
+  padding: var(--admin-space-sm, 6px) var(--admin-space-lg, 10px);
+  border: 1px solid var(--admin-border, #e5e7eb);
+  border-radius: var(--admin-radius-md, 8px);
+  background: var(--admin-surface-soft, #f3f4f6);
   color: var(--admin-text-secondary, #374151);
+  font-size: var(--admin-font-size-sm, 0.875rem);
+  line-height: 1.45;
 }
 
-.header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--admin-space-3xl, 20px);
-  margin-bottom: var(--admin-space-3xl, 20px);
-}
-
-.heading {
-  flex: 1 1 320px;
-  min-width: 0;
-}
-
-.titleRow {
-  display: flex;
-  align-items: center;
-  gap: var(--admin-space-md, 8px);
-}
-
-.title {
-  margin: 0;
+.button {
+  padding: var(--admin-space-sm, 6px) var(--admin-space-xl, 12px);
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-md, 8px);
+  background: var(--admin-surface, #ffffff);
   color: var(--admin-text-primary, #111827);
-  font-size: var(--admin-page-title-size, 1.75rem);
-  font-weight: 700;
-}
-
-.subtitle {
-  max-width: 720px;
-  margin: var(--admin-space-md, 8px) 0 0;
-  color: var(--admin-text-muted, #6b7280);
-  font-size: var(--admin-font-size-md, 0.875rem);
-}
-
-.headerActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--admin-space-xl, 12px);
-}
-
-.button,
-.createButton,
-.importButton {
-  display: inline-block;
-  padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
-  border-radius: var(--admin-radius-sm, 6px);
-  font-size: var(--admin-font-size-md, 0.875rem);
+  font-size: var(--admin-font-size-sm, 0.875rem);
+  font-weight: 500;
   cursor: pointer;
 }
 
-.button,
-.importButton {
-  border: 1px solid var(--admin-border-strong, #d1d5db);
-  background: var(--admin-surface, #ffffff);
-  color: var(--admin-text-primary, #111827);
-}
-
-.button:hover,
-.importButton:hover {
+.button:hover {
   background: var(--admin-surface-soft, #f3f4f6);
-}
-
-.createButton {
-  border: 1px solid transparent;
-  background: var(--admin-overlay-color-108, #22c55e);
-  color: #ffffff;
-  font-weight: 500;
-}
-
-.createButton:hover {
-  background: var(--admin-overlay-color-052, #16a34a);
-}
-
-.hiddenInput {
-  display: none;
 }
 
 .message {
@@ -97,7 +44,7 @@
 .sectionNote {
   margin: 0;
   color: var(--admin-text-muted, #6b7280);
-  font-size: var(--admin-font-size-md, 0.875rem);
+  font-size: var(--admin-font-size-sm, 0.875rem);
 }
 
 .section {
@@ -110,14 +57,14 @@
 }
 
 .sectionTitle {
-  margin: 0 0 var(--admin-space-2xl, 16px);
+  margin: 0 0 var(--admin-space-md, 8px);
   color: var(--admin-text-primary, #111827);
-  font-size: var(--admin-font-size-xl, 1.125rem);
+  font-size: var(--admin-font-size-lg, 1.0625rem);
   font-weight: 600;
 }
 
 .sectionNote {
-  margin-bottom: var(--admin-space-2xl, 16px);
+  margin-bottom: var(--admin-space-xl, 12px);
 }
 
 .grid {
@@ -126,15 +73,10 @@
   gap: var(--admin-space-3xl, 20px);
 }
 
-/* Тёмная тема: заголовки берут цвет текста из темы, кнопки становятся светлыми */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .button,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .importButton {
+/* Тёмная тема: кнопка становится светлой; плашка-подсказка берёт цвета из темы
+   (--admin-surface-soft и так тёмный — светлая подложка делает текст нечитаемым) */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .button {
   background: var(--admin-text-secondary);
   border-color: var(--admin-sidebar-text);
   color: var(--admin-border);
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .createButton {
-  background: var(--admin-success);
-  color: #ffffff;
 }

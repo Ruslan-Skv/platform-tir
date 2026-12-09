@@ -1,10 +1,23 @@
 import {
   aspectLabel,
   canvasSizeLabel,
+  formatTemplatesCount,
   templateSizeOf,
   toConfigRecord,
   uniqueName,
 } from './photo-template-library.utils';
+
+describe('formatTemplatesCount', () => {
+  it('согласует слово с числом: один шаблон, два шаблона, пять шаблонов', () => {
+    expect(formatTemplatesCount(0)).toBe('0 шаблонов');
+    expect(formatTemplatesCount(1)).toBe('1 шаблон');
+    expect(formatTemplatesCount(2)).toBe('2 шаблона');
+    expect(formatTemplatesCount(5)).toBe('5 шаблонов');
+    expect(formatTemplatesCount(11)).toBe('11 шаблонов');
+    expect(formatTemplatesCount(21)).toBe('21 шаблон');
+    expect(formatTemplatesCount(22)).toBe('22 шаблона');
+  });
+});
 
 describe('uniqueName', () => {
   it('свободное имя остаётся как есть', () => {

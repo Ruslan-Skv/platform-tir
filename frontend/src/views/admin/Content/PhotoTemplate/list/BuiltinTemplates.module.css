@@ -39,13 +39,21 @@
   font-size: var(--admin-font-size-sm, 0.8125rem);
 }
 
+/* Кнопка — по размеру и форме как кнопки карточек шаблонов */
 .createButton {
-  padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 2.125rem;
+  padding: var(--admin-space-sm, 6px) var(--admin-space-xl, 12px);
   border: 1px solid var(--admin-border-strong, #d1d5db);
-  border-radius: var(--admin-radius-sm, 6px);
+  border-radius: var(--admin-radius-md, 8px);
   background: var(--admin-surface, #ffffff);
   color: var(--admin-text-primary, #111827);
-  font-size: var(--admin-font-size-md, 0.875rem);
+  font-size: var(--admin-font-size-sm, 0.875rem);
+  font-weight: 500;
+  line-height: var(--admin-line-height-sm, 1.25);
   cursor: pointer;
 }
 

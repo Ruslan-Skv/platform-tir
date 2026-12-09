@@ -1,14 +1,27 @@
 'use client';
 
+import {
+  ArrowDownTrayIcon,
+  DocumentArrowDownIcon,
+  PowerIcon,
+  StarIcon,
+} from '@heroicons/react/24/outline';
+
 import { useEffect, useState } from 'react';
 
 import Link from 'next/link';
 
 import type { AdminPhotoTemplate } from '@/shared/api/admin-photo';
+import { AdminTableIconButton } from '@/shared/ui/admin/AdminTableIconButton';
+import { CopyIcon } from '@/shared/ui/icons/CopyIcon';
+import { DeleteIcon } from '@/shared/ui/icons/DeleteIcon';
 
 import styles from './TemplateCard.module.css';
 import { TemplatePreviewThumb } from './TemplatePreviewThumb';
 import { canvasSizeLabel, editorPath, templateSizeOf } from './photo-template-library.utils';
+
+/** Толщина линий — как у общих иконок админки («Копировать», «Удалить»), чтобы в ряду они выглядели одинаково */
+const ICON_STROKE = 2;
 
 export interface TemplateCardProps {
   template: AdminPhotoTemplate;
@@ -23,7 +36,11 @@ export interface TemplateCardProps {
   onDownloadFile: (template: AdminPhotoTemplate) => void;
 }
 
-/** Карточка шаблона в библиотеке: превью, название и все действия. */
+/**
+ * Карточка шаблона в библиотеке: превью, название и все действия.
+ * «Открыть редактор» — кнопкой с текстом, остальные действия — иконками с подсказками,
+ * как в списках договоров и расчётов.
+ */
 export function TemplateCard({
   template,
   busy,
@@ -57,10 +74,10 @@ export function TemplateCard({
   const toggleTitle = template.isDefault
     ? 'Основной шаблон нельзя выключить — сначала назначьте другим основной'
     : template.isEnabled
-      ? 'Выключить шаблон: он останется в библиотеке, но не будет предлагаться при загрузке фото'
-      : 'Включить шаблон: он снова появится в выборе при загрузке фото';
+      ? 'Выключить — шаблон останется в библиотеке, но не будет предлагаться при загрузке фото'
+      : 'Включить — шаблон снова появится в выборе при загрузке фото';
   const makeDefaultTitle = template.isEnabled
-    ? 'Назначить основным: он подставляется при загрузке фото по умолчанию'
+    ? 'Сделать основным — шаблон подставляется при загрузке фото по умолчанию'
     : 'Сначала включите шаблон: выключенный основным быть не может';
 
   return (
@@ -106,78 +123,79 @@ export function TemplateCard({
           Открыть редактор
         </Link>
 
+        {/* остальные действия — иконками: слева работа с шаблоном, справа выгрузка и удаление */}
         <div className={styles.actions}>
-          <button
-            data-admin-mutation
-            type="button"
-            className={styles.button}
-            disabled={busy}
-            title="Создать копию шаблона с тем же содержимым — удобно сделать вариант на основе готового"
-            onClick={() => onDuplicate(template)}
-          >
-            Дублировать
-          </button>
-          {/* выключенной кнопке браузер не показывает подсказку — объяснение держит обёртка */}
-          <span className={styles.hintWrap} title={template.isDefault ? toggleTitle : undefined}>
-            <button
+          <div className={styles.actionGroup}>
+            <AdminTableIconButton
               data-admin-mutation
-              type="button"
-              className={styles.button}
-              disabled={busy || template.isDefault}
-              title={toggleTitle}
-              onClick={() => onToggleEnabled(template)}
+              aria-label="Дублировать шаблон"
+              title="Дублировать — создать копию шаблона с тем же содержимым, чтобы сделать вариант на основе готового"
+              disabled={busy}
+              onClick={() => onDuplicate(template)}
             >
-              {template.isEnabled ? 'Выключить' : 'Включить'}
-            </button>
-          </span>
-          {!template.isDefault && (
-            <span
-              className={styles.hintWrap}
-              title={template.isEnabled ? undefined : makeDefaultTitle}
-            >
-              <button
-                data-admin-mutation
-                type="button"
-                className={styles.button}
-                disabled={busy || !template.isEnabled}
-                title={makeDefaultTitle}
-                onClick={() => onMakeDefault(template)}
-              >
-                Сделать основным
-              </button>
-            </span>
-          )}
-        </div>
+              <CopyIcon />
+            </AdminTableIconButton>
 
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.button}
-            disabled={busy || isBroken}
-            title="Скачать PNG-макет в полном размере: без снимка, окно под фото прозрачное"
-            onClick={() => onDownloadPng(template)}
-          >
-            Скачать PNG
-          </button>
-          <button
-            type="button"
-            className={styles.button}
-            disabled={busy || isBroken}
-            title="Скачать файл шаблона со вложенными картинками и шрифтами — чтобы перенести на другой сервер"
-            onClick={() => onDownloadFile(template)}
-          >
-            Скачать файл
-          </button>
-          <button
-            data-admin-mutation
-            type="button"
-            className={styles.dangerButton}
-            disabled={busy}
-            title="Удалить шаблон из библиотеки. Вставленные раньше фото не изменятся"
-            onClick={() => onDelete(template)}
-          >
-            Удалить
-          </button>
+            {/* выключенной кнопке браузер не показывает подсказку — объяснение держит обёртка */}
+            <span className={styles.hintWrap} title={template.isDefault ? toggleTitle : undefined}>
+              <AdminTableIconButton
+                data-admin-mutation
+                aria-label={template.isEnabled ? 'Выключить шаблон' : 'Включить шаблон'}
+                title={toggleTitle}
+                disabled={busy || template.isDefault}
+                onClick={() => onToggleEnabled(template)}
+              >
+                <PowerIcon strokeWidth={ICON_STROKE} />
+              </AdminTableIconButton>
+            </span>
+
+            {!template.isDefault && (
+              <span
+                className={styles.hintWrap}
+                title={template.isEnabled ? undefined : makeDefaultTitle}
+              >
+                <AdminTableIconButton
+                  data-admin-mutation
+                  aria-label="Сделать основным"
+                  title={makeDefaultTitle}
+                  disabled={busy || !template.isEnabled}
+                  onClick={() => onMakeDefault(template)}
+                >
+                  <StarIcon strokeWidth={ICON_STROKE} />
+                </AdminTableIconButton>
+              </span>
+            )}
+          </div>
+
+          <div className={styles.actionGroup}>
+            <AdminTableIconButton
+              aria-label="Скачать PNG"
+              title="Скачать PNG — макет в полном размере без снимка, окно под фото прозрачное"
+              disabled={busy || isBroken}
+              onClick={() => onDownloadPng(template)}
+            >
+              <ArrowDownTrayIcon strokeWidth={ICON_STROKE} />
+            </AdminTableIconButton>
+
+            <AdminTableIconButton
+              aria-label="Скачать файл шаблона"
+              title="Скачать файл шаблона — со вложенными картинками и шрифтами, чтобы перенести на другой сервер"
+              disabled={busy || isBroken}
+              onClick={() => onDownloadFile(template)}
+            >
+              <DocumentArrowDownIcon strokeWidth={ICON_STROKE} />
+            </AdminTableIconButton>
+
+            <AdminTableIconButton
+              data-admin-mutation
+              aria-label="Удалить шаблон"
+              title="Удалить — убрать шаблон из библиотеки. Вставленные раньше фото не изменятся"
+              disabled={busy}
+              onClick={() => onDelete(template)}
+            >
+              <DeleteIcon />
+            </AdminTableIconButton>
+          </div>
         </div>
       </div>
     </article>

@@ -101,29 +101,36 @@
   gap: var(--admin-space-md, 8px);
 }
 
+/* Кнопки окна — как в общих окнах админки (ConfirmModal); «Создать» остаётся зелёной */
 .button,
 .primaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
   padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
-  border-radius: var(--admin-radius-sm, 6px);
-  font-size: var(--admin-font-size-md, 0.875rem);
+  border-radius: var(--admin-radius-md, 8px);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  font-weight: 600;
   cursor: pointer;
 }
 
 .button {
   border: 1px solid var(--admin-border-strong, #d1d5db);
   background: var(--admin-surface, #ffffff);
-  color: var(--admin-text-primary, #111827);
+  color: var(--admin-text-secondary, #374151);
 }
 
 .button:hover:not(:disabled) {
   background: var(--admin-surface-soft, #f3f4f6);
+  border-color: var(--admin-border-strong, #d1d5db);
 }
 
 .primaryButton {
   border: 1px solid transparent;
   background: var(--admin-overlay-color-108, #22c55e);
   color: #ffffff;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .primaryButton:hover:not(:disabled) {

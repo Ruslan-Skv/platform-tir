@@ -1,23 +1,28 @@
-/* Ярлычки вкладок над содержимым: активный приоткрыт и сливается с областью под ним */
+/*
+ * Ярлычки вкладок — в шапке раздела, под заголовком. Шрифт на уровень ниже заголовка и кнопок,
+ * как ярлычки-вкладки в остальных новых разделах. Ярлычки висят на нижней линии шапки:
+ * активный «открыт» и сливается с содержимым под ним.
+ */
 .tabs {
   display: flex;
   flex-wrap: wrap;
   gap: var(--admin-space-xs, 4px);
-  padding: var(--admin-space-4xl, 24px) var(--admin-space-4xl, 24px) 0;
-  border-bottom: 1px solid var(--admin-border, #e5e7eb);
+  /* прижаты к нижней линии шапки (её нижний отступ — space-md) */
+  margin-bottom: calc(-1 * var(--admin-space-md, 8px));
 }
 
 .tab {
-  position: relative;
-  margin-bottom: -1px;
-  padding: var(--admin-space-sm, 6px) var(--admin-space-lg, 10px);
+  padding: var(--admin-space-xs, 4px) var(--admin-space-lg, 10px);
   border: 1px solid transparent;
   border-bottom: none;
   border-radius: var(--admin-radius-md, 8px) var(--admin-radius-md, 8px) 0 0;
   background: none;
   color: var(--admin-text-muted, #6b7280);
-  font-size: var(--admin-font-size-md, 0.875rem);
+  font-size: var(--admin-font-size-xs, 0.8125rem);
+  font-weight: 400;
+  line-height: var(--admin-line-height-sm, 1.25);
   font-family: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 

@@ -21,24 +21,27 @@
   gap: var(--admin-space-xs, 4px);
 }
 
+/* Подписи статуса — мягкими пилюлями, как статусы в остальных новых разделах */
 .badgeDefault,
 .badgeOff {
   padding: 2px var(--admin-space-md, 8px);
-  border-radius: var(--admin-radius-xs, 4px);
-  color: #ffffff;
-  font-size: var(--admin-font-size-2xs, 0.65rem);
+  border: 1px solid transparent;
+  border-radius: var(--admin-radius-3xl, 9999px);
+  font-size: var(--admin-font-size-xs, 0.8125rem);
   font-weight: 600;
   line-height: 18px;
-  text-transform: uppercase;
+  white-space: nowrap;
 }
 
-/* тёмно-зелёный: белая подпись читается и в светлой, и в тёмной теме */
 .badgeDefault {
-  background: #15803d;
+  border-color: var(--admin-success-border-soft, #a7f3d0);
+  background: var(--admin-success-bg-soft, #ecfdf5);
+  color: var(--admin-success-strong, #047857);
 }
 
 .badgeOff {
-  background: #6b7280;
+  background: var(--admin-border, #e5e7eb);
+  color: var(--admin-text-muted, #6b7280);
 }
 
 .body {
@@ -75,13 +78,20 @@
   font-size: var(--admin-font-size-sm, 0.8125rem);
 }
 
+/* «Открыть редактор» — единственная кнопка с текстом: по размеру и форме как кнопки шапки раздела */
 .editLink {
-  padding: var(--admin-space-md, 8px) var(--admin-space-2xl, 16px);
-  border-radius: var(--admin-radius-sm, 6px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 2.125rem;
+  padding: var(--admin-space-sm, 6px) var(--admin-space-xl, 12px);
+  border-radius: var(--admin-radius-md, 8px);
   background: var(--admin-overlay-color-108, #22c55e);
   color: #ffffff;
-  font-size: var(--admin-font-size-md, 0.875rem);
-  font-weight: 500;
+  font-size: var(--admin-font-size-sm, 0.875rem);
+  font-weight: 600;
+  line-height: var(--admin-line-height-sm, 1.25);
   text-align: center;
   text-decoration: none;
   cursor: pointer;
@@ -91,36 +101,20 @@
   background: var(--admin-overlay-color-052, #16a34a);
 }
 
+/* Остальные действия — иконками в один ряд: слева работа с шаблоном, справа выгрузка и удаление.
+   Сами кнопки — общие для списков админки (AdminTableIconButton) */
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--admin-space-md, 8px);
 }
 
-.button,
-.dangerButton {
-  padding: var(--admin-space-md, 8px) var(--admin-space-xl, 12px);
-  border: 1px solid var(--admin-border-strong, #d1d5db);
-  border-radius: var(--admin-radius-sm, 6px);
-  background: var(--admin-surface, #ffffff);
-  color: var(--admin-text-primary, #111827);
-  font-size: var(--admin-font-size-md, 0.875rem);
-  cursor: pointer;
-}
-
-.button:hover:not(:disabled),
-.dangerButton:hover:not(:disabled) {
-  background: var(--admin-surface-soft, #f3f4f6);
-}
-
-.button:disabled,
-.dangerButton:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.dangerButton {
-  color: #dc2626;
+.actionGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-xs, 4px);
 }
 
 /* Обёртка кнопки, которая бывает выключена: держит подсказку, пока кнопка недоступна */
@@ -133,13 +127,6 @@
   background: var(--admin-text-secondary);
   border-color: var(--admin-sidebar-text);
   color: var(--admin-surface-muted);
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .card .button,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .card .dangerButton {
-  background: var(--admin-text-secondary);
-  border-color: var(--admin-sidebar-text);
-  color: var(--admin-border);
 }
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .card .editLink {
