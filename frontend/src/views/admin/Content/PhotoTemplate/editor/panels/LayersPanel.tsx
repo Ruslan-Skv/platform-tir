@@ -42,6 +42,11 @@ export interface LayersPanelProps {
   onReorder: (id: string, targetIndex: number) => void;
   onDuplicate: (id: string) => void;
   onRemove: (id: string) => void;
+  /** Положить слой в буфер обмена — им переносят слои между шаблонами */
+  onCopy: (id: string) => void;
+  /** Название слоя в буфере обмена; пустая строка — буфер пуст */
+  clipboardName: string;
+  onPaste: () => void;
   onAdd: (type: AddableLayerType, patch?: { shape: ShapeKind }) => void;
   onAddPicture: (file: File) => void;
   onAddIcon: () => void;
@@ -59,6 +64,9 @@ export function LayersPanel({
   onReorder,
   onDuplicate,
   onRemove,
+  onCopy,
+  clipboardName,
+  onPaste,
   onAdd,
   onAddPicture,
   onAddIcon,
@@ -66,6 +74,10 @@ export function LayersPanel({
   const [dragId, setDragId] = useState<string | null>(null);
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect');
   const shapeKindId = useId();
+  const hasClipboard = clipboardName !== '';
+  const pasteTitle = hasClipboard
+    ? `Вставить «${clipboardName}» над выделенным слоем (без выделения — наверх). Слой мог быть скопирован и в другом шаблоне: буфер общий (Ctrl+V)`
+    : 'Сначала скопируйте слой кнопкой «Копировать» или Ctrl+C — здесь или в другом шаблоне';
 
   // сверху показываем верхние слои: в документе они стоят в конце
   const ordered = document.layers.slice().reverse();
@@ -133,6 +145,16 @@ export function LayersPanel({
               {uploadingPicture ? 'Загрузка…' : '+ Картинка'}
             </label>
           </div>
+
+          <button
+            type="button"
+            className={`${fieldStyles.button} ${styles.pasteButton}`}
+            disabled={!hasClipboard}
+            title={pasteTitle}
+            onClick={onPaste}
+          >
+            Вставить слой
+          </button>
 
           <div className={styles.shapeKind}>
             <label className={fieldStyles.fieldLabel} htmlFor={shapeKindId}>
@@ -265,6 +287,14 @@ export function LayersPanel({
                     </button>
                     {!isPhoto && (
                       <>
+                        <button
+                          type="button"
+                          className={fieldStyles.button}
+                          title="Копировать слой в буфер обмена: вставить можно здесь же или в любом другом шаблоне (Ctrl+C)"
+                          onClick={() => onCopy(layer.id)}
+                        >
+                          Копировать
+                        </button>
                         <button
                           type="button"
                           className={fieldStyles.button}

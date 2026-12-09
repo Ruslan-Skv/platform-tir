@@ -474,6 +474,36 @@ export function normalizeTemplateDocument(raw: unknown): TemplateDocument | null
   };
 }
 
+/**
+ * Слой из другого документа — из буфера обмена редактора: в рабочем виде и внутри холста.
+ * null — это не слой или место под фото: оно в шаблоне одно и не переносится.
+ */
+export function normalizePastedLayer(raw: unknown, size: CanvasSize): TemplateLayer | null {
+  if (!isRecord(raw) || raw.type === 'photo') return null;
+  return normalizeLayer(centerIfAsideCanvas(raw, size), size);
+}
+
+/** Вставленный слой должен быть виден: целиком за холстом — переносим в центр. */
+function centerIfAsideCanvas(
+  raw: Record<string, unknown>,
+  size: CanvasSize
+): Record<string, unknown> {
+  const width = toNumber(raw.width, 0);
+  const height = toNumber(raw.height, 0);
+  const x = toNumber(raw.x, 0);
+  const y = toNumber(raw.y, 0);
+  const aside =
+    width > 0 &&
+    height > 0 &&
+    (x >= size.width || y >= size.height || x + width <= 0 || y + height <= 0);
+  if (!aside) return raw;
+  return {
+    ...raw,
+    x: Math.round((size.width - width) / 2),
+    y: Math.round((size.height - height) / 2),
+  };
+}
+
 /** Меняет размер холста, масштабируя слои пропорционально и сохраняя их по центру. */
 export function scaleDocumentToCanvas(
   document: TemplateDocument,

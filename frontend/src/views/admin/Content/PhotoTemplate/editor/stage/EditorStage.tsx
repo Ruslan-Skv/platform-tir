@@ -28,6 +28,11 @@ import { StageToolbar, type StageToolbarProps } from './StageToolbar';
 
 const NO_GUIDES: StageGuides = { x: [], y: [] };
 const NO_CURSOR = '—';
+/** Рамка вырезания на холсте: название и вид — как у фигуры, чтобы растягивалась свободно */
+const FRAGMENT_OUTLINE = { type: 'shape', name: 'Фрагмент', rotation: 0 } as const;
+const FRAGMENT_STATUS = 'Фрагмент: растяните рамку на вырезаемом и нажмите «Вырезать» в свойствах';
+const FRAGMENT_HINT =
+  'Фрагмент: перетащите рамку или растяните за ручки — она задаёт, что вырезать из картинки слоя';
 
 export interface EditorStageProps {
   ready: ReadyTemplate;
@@ -46,6 +51,8 @@ export interface EditorStageProps {
   onCommit: () => void;
   /** Цвет в точке холста, px макета */
   onPickColor: (point: StagePoint) => void;
+  /** Идёт вырезание фрагмента: рамка выделения на холсте; слои под ней не выделяются */
+  fragment: { rect: TemplateRect; onChange: (rect: TemplateRect) => void } | null;
   toolbar: Omit<StageToolbarProps, 'handTool' | 'onToggleHand' | 'snapping' | 'picking'>;
 }
 
@@ -111,6 +118,7 @@ export function EditorStage({
   onChangeLayer,
   onCommit,
   onPickColor,
+  fragment,
   toolbar,
 }: EditorStageProps) {
   const coordsRef = useRef<HTMLSpanElement>(null);
@@ -148,6 +156,8 @@ export function EditorStage({
       onPickColor(point);
       return;
     }
+    // пока на холсте рамка вырезания, выделение слоя не меняется — клик мимо рамки ничего не делает
+    if (fragment) return;
     // клик по пустому месту (мимо рамок слоёв) снимает выделение
     if (event.target === event.currentTarget) onSelect(null);
   };
@@ -158,6 +168,7 @@ export function EditorStage({
   const statusFor = (panMode: boolean): string => {
     // подсказки короткие: в строке состояния рядом координаты, размер макета и масштаб
     if (picking) return 'Пипетка: кликните по холсту, чтобы взять цвет';
+    if (fragment) return FRAGMENT_STATUS;
     if (panMode) return 'Рука: перетаскивайте холст. Ctrl + колесо — масштаб.';
     if (!selected) return 'Кликните по слою, чтобы выделить его';
     return `${selected.name}: x ${Math.round(selected.x)} · y ${Math.round(selected.y)} · ${Math.round(selected.width)} × ${Math.round(selected.height)}${selected.rotation ? ` · ${Math.round(selected.rotation)}°` : ''}`;
@@ -224,16 +235,33 @@ export function EditorStage({
                   layer={layer}
                   canvas={document.canvas}
                   scale={scale}
-                  selected={layer.id === selectedLayerId}
+                  selected={layer.id === selectedLayerId && !fragment}
                   snapping={snapping}
                   snapTargets={snapTargets}
-                  interactive={!picking && !panMode}
+                  interactive={!picking && !panMode && !fragment}
                   onSelect={() => onSelect(layer.id)}
                   onChange={(rect, rotation) => onChangeLayer(layer.id, rect, rotation)}
                   onCommit={onCommit}
                   onGuides={setGuides}
                 />
               ))}
+            {fragment && (
+              <LayerOutline
+                layer={{ ...fragment.rect, ...FRAGMENT_OUTLINE }}
+                canvas={document.canvas}
+                scale={scale}
+                selected
+                snapping={snapping}
+                snapTargets={snapTargets}
+                interactive={!panMode}
+                onSelect={() => {}}
+                onChange={(rect) => fragment.onChange(rect)}
+                onCommit={() => {}}
+                onGuides={setGuides}
+                rotatable={false}
+                hint={FRAGMENT_HINT}
+              />
+            )}
             <SnapGuides guides={guides} canvas={document.canvas} />
           </div>
 

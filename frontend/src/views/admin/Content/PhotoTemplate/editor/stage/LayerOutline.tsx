@@ -55,8 +55,15 @@ interface Gesture {
 const sameGuides = (a: StageGuides, b: StageGuides): boolean =>
   a.x.length === b.x.length && a.y.length === b.y.length && a.x[0] === b.x[0] && a.y[0] === b.y[0];
 
+/** Часть слоя, по которой рамка показывает и ведёт жесты; для рамки выделения хватает прямоугольника. */
+export type OutlineLayer = TemplateRect & {
+  type: TemplateLayer['type'];
+  name: string;
+  rotation: number;
+};
+
 export interface LayerOutlineProps {
-  layer: TemplateLayer;
+  layer: OutlineLayer;
   canvas: { width: number; height: number };
   /** Экранных пикселей в одном пикселе макета */
   scale: number;
@@ -71,6 +78,10 @@ export interface LayerOutlineProps {
   /** Жест закончен — накопленные правки становятся одним шагом истории */
   onCommit: () => void;
   onGuides: (guides: StageGuides) => void;
+  /** false — без ручки поворота: рамку выделения фрагмента не поворачивают */
+  rotatable?: boolean;
+  /** Своя подсказка при наведении; по умолчанию — как двигать и растягивать слой */
+  hint?: string;
 }
 
 /**
@@ -89,6 +100,8 @@ export function LayerOutline({
   onChange,
   onCommit,
   onGuides,
+  rotatable = true,
+  hint,
 }: LayerOutlineProps) {
   const gestureRef = useRef<Gesture | null>(null);
   const lastGuidesRef = useRef<StageGuides>(NO_GUIDES);
@@ -208,7 +221,10 @@ export function LayerOutline({
   return (
     <div
       className={className}
-      title={`${layer.name}: перетащите, чтобы переместить. Стрелки клавиатуры сдвигают на 1 px (с Shift — на 10 px)`}
+      title={
+        hint ??
+        `${layer.name}: перетащите, чтобы переместить. Стрелки клавиатуры сдвигают на 1 px (с Shift — на 10 px)`
+      }
       style={{
         left: `${(layer.x / canvas.width) * 100}%`,
         top: `${(layer.y / canvas.height) * 100}%`,
@@ -232,11 +248,13 @@ export function LayerOutline({
               title={HANDLE_TITLES[handle]}
             />
           ))}
-          <span
-            data-handle="rotate"
-            className={styles.rotateHandle}
-            title="Повернуть слой вокруг центра (Shift — шаг по 15°)"
-          />
+          {rotatable && (
+            <span
+              data-handle="rotate"
+              className={styles.rotateHandle}
+              title="Повернуть слой вокруг центра (Shift — шаг по 15°)"
+            />
+          )}
         </>
       )}
     </div>

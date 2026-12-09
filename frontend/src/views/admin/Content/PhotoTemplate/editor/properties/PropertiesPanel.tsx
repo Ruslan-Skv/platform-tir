@@ -5,11 +5,16 @@ import { useState } from 'react';
 import { LAYER_TYPE_LABELS } from '@/features/photo-template/document/template-document';
 import type { TemplateDocument, TemplateLayer } from '@/features/photo-template/document/types';
 import type { Alignment } from '@/features/photo-template/engine/layer-geometry';
-import type { TemplateFont } from '@/features/photo-template/lib/photo-template.types';
+import type {
+  TemplateFont,
+  TemplateRect,
+} from '@/features/photo-template/lib/photo-template.types';
 
 import { Divider, Panel } from '../fields/EditorFields';
 import fieldStyles from '../fields/EditorFields.module.css';
+import type { FragmentSelection } from '../hooks/usePhotoTemplateEditor';
 import { CommonProperties, LayerNameField } from './CommonProperties';
+import { FragmentProperties } from './FragmentProperties';
 import { IconProperties } from './IconProperties';
 import { PhotoProperties } from './PhotoProperties';
 import { PictureProperties } from './PictureProperties';
@@ -30,6 +35,15 @@ export interface PropertiesPanelProps {
   onOpenIconPicker: () => void;
   onReplacePicture: (file: File) => void;
   uploading: boolean;
+  /** Идёт вырезание фрагмента: вместо свойств слоя — рамка выделения и её настройки */
+  fragment: FragmentSelection | null;
+  /** Фрагмент вырезается и загружается на сервер */
+  cutting: boolean;
+  onStartFragment: () => void;
+  onFragmentChange: (rect: TemplateRect) => void;
+  onFragmentBackground: (removeBackground: boolean) => void;
+  onFragmentConfirm: () => void;
+  onFragmentCancel: () => void;
 }
 
 /** Правая колонка редактора: свойства выделенного слоя или подсказка, если ничего не выделено. */
@@ -44,9 +58,41 @@ export function PropertiesPanel({
   onOpenIconPicker,
   onReplacePicture,
   uploading,
+  fragment,
+  cutting,
+  onStartFragment,
+  onFragmentChange,
+  onFragmentBackground,
+  onFragmentConfirm,
+  onFragmentCancel,
 }: PropertiesPanelProps) {
   // пипетка знает, для какого поля её включили: надпись «Кликните по холсту» — только у него
   const [pickKey, setPickKey] = useState<string | null>(null);
+
+  if (fragment) {
+    const source = document.layers.find((item) => item.id === fragment.layerId);
+    return (
+      <Panel
+        title={
+          <>
+            <span className={styles.typeBadge}>{LAYER_TYPE_LABELS.picture}</span> Вырезание
+            фрагмента
+          </>
+        }
+      >
+        <FragmentProperties
+          layerName={source?.name ?? ''}
+          rect={fragment.rect}
+          removeBackground={fragment.removeBackground}
+          busy={cutting}
+          onChange={onFragmentChange}
+          onToggleBackground={onFragmentBackground}
+          onConfirm={onFragmentConfirm}
+          onCancel={onFragmentCancel}
+        />
+      </Panel>
+    );
+  }
 
   if (!layer) {
     return (
@@ -91,6 +137,7 @@ export function PropertiesPanel({
           layer={layer}
           {...shared}
           onReplace={onReplacePicture}
+          onCut={onStartFragment}
           uploading={uploading}
         />
       )}

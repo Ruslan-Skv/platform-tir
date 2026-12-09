@@ -178,6 +178,9 @@ export function PhotoTemplateEditorView({ model }: PhotoTemplateEditorViewProps)
               onReorder={model.reorderLayer}
               onDuplicate={model.duplicateLayer}
               onRemove={model.removeLayer}
+              onCopy={model.copyLayer}
+              clipboardName={model.clipboardName}
+              onPaste={model.pasteLayer}
               onAdd={model.addLayer}
               onAddPicture={(file) => void model.uploadPicture(file)}
               onAddIcon={() => model.openIconPicker(model.addLayer('icon'))}
@@ -228,6 +231,11 @@ export function PhotoTemplateEditorView({ model }: PhotoTemplateEditorViewProps)
                 onSelectTestPhoto: (file) => void model.setTestPhotoFile(file),
                 onClearTestPhoto: () => void model.setTestPhotoFile(null),
               }}
+              fragment={
+                model.fragment
+                  ? { rect: model.fragment.rect, onChange: model.setFragmentRect }
+                  : null
+              }
             />
           </section>
 
@@ -247,6 +255,15 @@ export function PhotoTemplateEditorView({ model }: PhotoTemplateEditorViewProps)
                 if (model.selectedLayerId) void model.replacePicture(model.selectedLayerId, file);
               }}
               uploading={model.uploading === 'replace'}
+              fragment={model.fragment}
+              cutting={model.uploading === 'fragment'}
+              onStartFragment={() => {
+                if (model.selectedLayerId) model.startFragment(model.selectedLayerId);
+              }}
+              onFragmentChange={model.setFragmentRect}
+              onFragmentBackground={model.setFragmentBackground}
+              onFragmentConfirm={() => void model.confirmFragment()}
+              onFragmentCancel={model.cancelFragment}
             />
           </aside>
         </div>

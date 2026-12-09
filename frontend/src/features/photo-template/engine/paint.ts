@@ -17,6 +17,7 @@ import {
 } from '../lib/color-replacement';
 import type { PhotoSource } from '../lib/photo-source';
 import type { TemplateRect } from '../lib/photo-template.types';
+import type { PixelSize } from '../lib/pixel-material';
 import { drawIcon } from './draw-icon';
 import { type PictureBackdrop, applyRectFills, resolveBackdropFills } from './picture-pixels';
 import type { SceneOp } from './scene';
@@ -251,6 +252,34 @@ function paintPicture(
   g.restore();
 }
 
+/**
+ * Рисует картинку слоя в контекст размером size (px) так, как она видна в кадре:
+ * вписывание, подложки слоёв выше и замены цветов.
+ */
+export function paintPicturePixels(
+  g: CanvasRenderingContext2D,
+  layer: TemplateLayer & { type: 'picture' },
+  image: HTMLImageElement,
+  size: PixelSize,
+  backdrops: readonly PictureBackdrop[]
+): void {
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  drawImageFit(g, image, { x: 0, y: 0, width: size.width, height: size.height }, layer.fit);
+
+  const rules = layer.colorReplacements.filter(isEffectiveColorRule);
+  if (backdrops.length === 0 && rules.length === 0) return;
+  const imageData = g.getImageData(0, 0, size.width, size.height);
+  const imageSize = { width: imageData.width, height: imageData.height };
+  applyRectFills(
+    imageData.data,
+    imageSize,
+    resolveBackdropFills(imageData.data, imageSize, layer, imageData.width / layer.width, backdrops)
+  );
+  applyColorReplacements(imageData.data, compileColorReplacements(rules));
+  g.putImageData(imageData, 0, 0);
+}
+
 /** Слой-картинка с подложками и заменами цветов; собирается один раз и кэшируется. */
 function pictureCanvas(
   layer: TemplateLayer & { type: 'picture' },
@@ -262,6 +291,7 @@ function pictureCanvas(
   if (!image) return null;
   const width = Math.max(1, Math.round(box.width));
   const height = Math.max(1, Math.round(box.height));
+  const size = { width, height };
   const rules = layer.colorReplacements.filter(isEffectiveColorRule);
   const key = JSON.stringify({ src: layer.src, width, height, fit: layer.fit, backdrops, rules });
   const cached = deps.baseCache.get(key);
@@ -272,21 +302,7 @@ function pictureCanvas(
   canvas.height = height;
   const pg = canvas.getContext('2d', { willReadFrequently: true });
   if (!pg) return null;
-  pg.imageSmoothingEnabled = true;
-  pg.imageSmoothingQuality = 'high';
-  drawImageFit(pg, image, { x: 0, y: 0, width, height }, layer.fit);
-
-  if (backdrops.length > 0 || rules.length > 0) {
-    const size = { width, height };
-    const imageData = pg.getImageData(0, 0, width, height);
-    applyRectFills(
-      imageData.data,
-      size,
-      resolveBackdropFills(imageData.data, size, layer, width / layer.width, backdrops)
-    );
-    applyColorReplacements(imageData.data, compileColorReplacements(rules));
-    pg.putImageData(imageData, 0, 0);
-  }
+  paintPicturePixels(pg, layer, image, size, backdrops);
 
   // живое превью чередуется с полным размером — держим несколько готовых вариантов
   if (deps.baseCache.size >= 12) {

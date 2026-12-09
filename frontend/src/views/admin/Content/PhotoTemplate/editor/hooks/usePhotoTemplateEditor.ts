@@ -24,6 +24,8 @@ import {
 import type {
   CanvasBackground,
   LayerType,
+  PictureLayer,
+  ShapeLayer,
   TemplateDocument,
   TemplateLayer,
 } from '@/features/photo-template/document/types';
@@ -34,17 +36,33 @@ import {
   currentDocument,
   editorReducer,
 } from '@/features/photo-template/editor/editor-reducer';
+import {
+  LAYER_CLIPBOARD_KEY,
+  type LayerClipboardRecord,
+  layerClipboardName,
+  pasteLayerIndex,
+  pastedLayer,
+  readLayerClipboard,
+  writeLayerClipboard,
+} from '@/features/photo-template/editor/layer-clipboard';
 import { rasterizeSvgToPngFile } from '@/features/photo-template/editor/svg-rasterize';
 import {
   buildTemplateFile,
   buildTemplatePngBlob,
 } from '@/features/photo-template/editor/template-files';
+import { canvasToPngBlob } from '@/features/photo-template/engine/export-png';
 import {
   type Alignment,
   alignRect,
   clampLayerRect,
   moveRect,
 } from '@/features/photo-template/engine/layer-geometry';
+import {
+  constrainFragmentRect,
+  extractPictureFragment,
+  fragmentInsertIndex,
+} from '@/features/photo-template/engine/picture-fragment';
+import { collectPictureBackdrops } from '@/features/photo-template/engine/picture-pixels';
 import { renderTemplate } from '@/features/photo-template/engine/render-template';
 import { picturePixelAt, samplePictureColor } from '@/features/photo-template/engine/sample-color';
 import { toErrorMessage, useReadyTemplate } from '@/features/photo-template/hooks/useReadyTemplate';
@@ -82,8 +100,21 @@ export interface EditorTestPhoto {
   objectUrl: string;
 }
 
+/** Вырезание фрагмента из картинки слоя: рамка на холсте и что с фоном фрагмента. */
+export interface FragmentSelection {
+  /** Слой-картинка, из которой вырезают */
+  layerId: string;
+  /** Выделение в пикселях макета — внутри картинки слоя */
+  rect: TemplateRect;
+  /** Сделать фон фрагмента прозрачным — чтобы элемент остался без плашки */
+  removeBackground: boolean;
+}
+
 const EMPTY_DOCUMENT = createEmptyDocument({ width: 1024, height: 1024 });
 const TEMPLATE_FILE_SUFFIX = '.photo-template.json';
+const FRAGMENT_NAME = 'Фрагмент';
+/** Слой, которым вырезанное место закрывается в исходной картинке */
+const FRAGMENT_COVER_NAME = 'Фрагмент (подложка)';
 
 /**
  * Правки одного поля, идущие подряд чаще этого интервала, склеиваются в один шаг истории:
@@ -92,7 +123,7 @@ const TEMPLATE_FILE_SUFFIX = '.photo-template.json';
 const TYPING_MERGE_MS = 1000;
 
 /** Какую загрузку ждём: кнопки загрузки на это время выключены. */
-type UploadKind = 'picture' | 'background' | 'replace' | 'font';
+type UploadKind = 'picture' | 'background' | 'replace' | 'font' | 'fragment';
 
 function layerOf(document: TemplateDocument, id: string): TemplateLayer | undefined {
   return document.layers.find((layer) => layer.id === id);
@@ -190,6 +221,7 @@ export function usePhotoTemplateEditor(templateId: string) {
     setName(loaded.name);
     setSavedName(loaded.name);
     setSavedJson(documentFingerprint(loaded.initial));
+    setFragment(null);
   }, [loaded]);
 
   const document = currentDocument(editor);
@@ -230,6 +262,10 @@ export function usePhotoTemplateEditor(templateId: string) {
   const [pickSourceId, setPickSourceId] = useState<string | null>(null);
   /** Слой иконки, для которого открыт выбор иконки */
   const [iconPickerLayerId, setIconPickerLayerId] = useState<string | null>(null);
+  /** Идёт вырезание фрагмента: рамка выделения на холсте и её настройки */
+  const [fragment, setFragment] = useState<FragmentSelection | null>(null);
+  /** Слой из буфера обмена — скопирован в этом или в другом шаблоне */
+  const [clipboard, setClipboard] = useState<LayerClipboardRecord | null>(readLayerClipboard);
 
   const showError = (error: unknown, fallback: string) =>
     feedback.showSaveError(toErrorMessage(error, fallback));
@@ -403,6 +439,141 @@ export function usePhotoTemplateEditor(templateId: string) {
     } finally {
       setUploading(null);
     }
+  };
+
+  // ——— вырезание фрагмента картинки ———
+  const cancelFragment = useCallback(() => setFragment(null), []);
+
+  /** Вырезание начинают с рамки: по умолчанию — половина картинки по центру. */
+  const startFragment = (layerId: string) => {
+    const layer = layerOf(document, layerId);
+    if (!layer || layer.type !== 'picture') return;
+    selectLayer(layerId);
+    setFragment({
+      layerId,
+      rect: {
+        x: Math.round(layer.x + layer.width / 4),
+        y: Math.round(layer.y + layer.height / 4),
+        width: Math.round(layer.width / 2),
+        height: Math.round(layer.height / 2),
+      },
+      removeBackground: false,
+    });
+  };
+
+  /** Рамку двигают и растягивают на холсте или задают числами; за пределы картинки она не выходит. */
+  const setFragmentRect = (rect: TemplateRect) => {
+    const layer = fragment ? layerOf(document, fragment.layerId) : undefined;
+    if (!layer) return;
+    setFragment((current) =>
+      current ? { ...current, rect: constrainFragmentRect(rect, layer) } : current
+    );
+  };
+
+  const setFragmentBackground = (removeBackground: boolean) =>
+    setFragment((current) => (current ? { ...current, removeBackground } : current));
+
+  // картинки не стало — удалили слой или отменили действие, которым его добавили
+  useEffect(() => {
+    if (fragment && !layerOf(document, fragment.layerId)) setFragment(null);
+  }, [document, fragment]);
+
+  /**
+   * Вырезает выделенное в отдельный слой-картинку на том же месте, а в исходной картинке
+   * закрывает это место подложкой — как подложка старого текста у прежнего макета.
+   */
+  const confirmFragment = async () => {
+    const selection = fragment;
+    const layer = selection ? layerOf(document, selection.layerId) : undefined;
+    if (!selection) return;
+    if (!layer || layer.type !== 'picture') {
+      setFragment(null);
+      return;
+    }
+    setUploading('fragment');
+    try {
+      const image =
+        ready.status === 'ready' && isLayeredReady(ready.template)
+          ? ready.template.images.get(layer.src)
+          : undefined;
+      if (!image) throw new Error('Картинка слоя ещё не загрузилась — подождите и повторите');
+      const cut = extractPictureFragment(
+        layer,
+        image,
+        collectPictureBackdrops(document.layers, document.layers.indexOf(layer)),
+        selection.rect,
+        { removeBackground: selection.removeBackground }
+      );
+      if (!cut) throw new Error('Выделение не задевает картинку слоя');
+      const blob = await canvasToPngBlob(cut.canvas);
+      const { url } = await uploadPhotoTemplateAsset(
+        new File([blob], 'fragment.png', { type: 'image/png' })
+      );
+
+      // подложка — фигура без заливки: видна только тем, что закрашивает место в картинке ниже
+      const cover = {
+        ...createLayer('shape', document.canvas),
+        ...cut.rect,
+        name: FRAGMENT_COVER_NAME,
+        shape: 'rect',
+        fill: { type: 'none' },
+        backdrop: { type: 'match' },
+      } as ShapeLayer;
+      const piece = {
+        ...createLayer('picture', document.canvas),
+        ...cut.rect,
+        name: FRAGMENT_NAME,
+        src: url,
+        fit: 'contain',
+      } as PictureLayer;
+      edit((next) => {
+        const layers = [...next.layers];
+        layers.splice(fragmentInsertIndex(layers, layer.id), 0, cover, piece);
+        return { ...next, layers };
+      });
+      setFragment(null);
+      selectLayer(piece.id);
+    } catch (error) {
+      showError(error, 'Не удалось вырезать фрагмент');
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  // ——— буфер обмена слоем ———
+  // скопировали в другой вкладке — здесь кнопка «Вставить слой» должна ожить
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === null || event.key === LAYER_CLIPBOARD_KEY) {
+        setClipboard(readLayerClipboard());
+      }
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
+
+  /** Кладёт слой в буфер: оттуда его вставляют в этот или любой другой шаблон. */
+  const copyLayer = (id: string) => {
+    const layer = layerOf(document, id);
+    if (!layer || layer.type === 'photo') return;
+    try {
+      setClipboard(writeLayerClipboard(layer));
+    } catch (error) {
+      showError(error, 'Не удалось скопировать слой');
+    }
+  };
+
+  /** Вставляет слой из буфера над выделенным слоем (без выделения — наверх) и выделяет его. */
+  const pasteLayer = () => {
+    const layer = pastedLayer(clipboard, document.canvas);
+    if (!layer) return;
+    const selectedId = editor.selectedLayerId;
+    edit((next) => {
+      const layers = [...next.layers];
+      layers.splice(pasteLayerIndex(layers, selectedId), 0, layer);
+      return { ...next, layers };
+    });
+    selectLayer(layer.id);
   };
 
   // ——— тестовое фото ———
@@ -600,8 +771,17 @@ export function usePhotoTemplateEditor(templateId: string) {
     cancelPick,
     focusMode: workspace.focusMode,
     toggleFocusMode: workspace.toggleFocusMode,
-    canDelete: Boolean(selectedLayer) && selectedLayer?.type !== 'photo',
-    canDuplicate: Boolean(selectedLayer) && selectedLayer?.type !== 'photo',
+    // пока на холсте рамка вырезания, слой под ней не удаляют и не дублируют
+    canDelete: Boolean(selectedLayer) && selectedLayer?.type !== 'photo' && fragment === null,
+    canDuplicate: Boolean(selectedLayer) && selectedLayer?.type !== 'photo' && fragment === null,
+    cancelFragment,
+    fragmentActive: fragment !== null,
+    copySelected: () => {
+      if (selectedLayer) copyLayer(selectedLayer.id);
+    },
+    canCopy: Boolean(selectedLayer) && selectedLayer?.type !== 'photo',
+    pasteLayer,
+    canPaste: clipboard !== null,
     picking: pickHandler !== null,
   };
   const shortcutsRef = useRef(shortcuts);
@@ -637,6 +817,18 @@ export function usePhotoTemplateEditor(templateId: string) {
         current.redo();
         return;
       }
+      if (mod && isLetterKey(event, 'C')) {
+        if (isTypingTarget(event.target) || !current.canCopy) return;
+        event.preventDefault();
+        current.copySelected();
+        return;
+      }
+      if (mod && isLetterKey(event, 'V')) {
+        if (isTypingTarget(event.target) || !current.canPaste) return;
+        event.preventDefault();
+        current.pasteLayer();
+        return;
+      }
       if (mod && isLetterKey(event, 'D')) {
         if (isTypingTarget(event.target) || !current.canDuplicate) return;
         event.preventDefault();
@@ -646,7 +838,8 @@ export function usePhotoTemplateEditor(templateId: string) {
       if (isTypingTarget(event.target)) return;
 
       if (event.key === 'Escape') {
-        if (current.picking) current.cancelPick();
+        if (current.fragmentActive) current.cancelFragment();
+        else if (current.picking) current.cancelPick();
         else if (current.focusMode) current.toggleFocusMode();
         else current.deselect();
         return;
@@ -725,6 +918,17 @@ export function usePhotoTemplateEditor(templateId: string) {
     uploadPicture,
     replacePicture,
     uploadBackground,
+    // вырезание фрагмента картинки в отдельный слой
+    fragment,
+    startFragment,
+    setFragmentRect,
+    setFragmentBackground,
+    confirmFragment,
+    cancelFragment,
+    // буфер обмена слоем: название слоя в буфере — пустая строка, если буфер пуст
+    clipboardName: clipboard ? layerClipboardName(clipboard) : '',
+    copyLayer,
+    pasteLayer,
     // тестовое фото
     testPhoto,
     testFraming,

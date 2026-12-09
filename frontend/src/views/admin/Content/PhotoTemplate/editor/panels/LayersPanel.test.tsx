@@ -34,16 +34,23 @@ jest.mock(
 
 const SIZE = { width: 3024, height: 4032 };
 const empty = createEmptyDocument(SIZE);
-const template = { ...empty, layers: [...empty.layers, createLayer('text', SIZE)] };
+const textLayer = createLayer('text', SIZE);
+const template = { ...empty, layers: [...empty.layers, textLayer] };
 
-function renderPanel(uploadingPicture = false) {
+function renderPanel(
+  uploadingPicture = false,
+  clipboardName = '',
+  selectedLayerId: string | null = null
+) {
   const onAdd = jest.fn();
   const onAddPicture = jest.fn();
   const onAddIcon = jest.fn();
+  const onCopy = jest.fn();
+  const onPaste = jest.fn();
   render(
     <LayersPanel
       document={template}
-      selectedLayerId={null}
+      selectedLayerId={selectedLayerId}
       uploadingPicture={uploadingPicture}
       onSelect={jest.fn()}
       onToggleVisible={jest.fn()}
@@ -52,12 +59,15 @@ function renderPanel(uploadingPicture = false) {
       onReorder={jest.fn()}
       onDuplicate={jest.fn()}
       onRemove={jest.fn()}
+      onCopy={onCopy}
+      clipboardName={clipboardName}
+      onPaste={onPaste}
       onAdd={onAdd}
       onAddPicture={onAddPicture}
       onAddIcon={onAddIcon}
     />
   );
-  return { onAdd, onAddPicture, onAddIcon };
+  return { onAdd, onAddPicture, onAddIcon, onCopy, onPaste };
 }
 
 /** Кнопки добавления в том порядке, в каком они идут в блоке */
@@ -109,5 +119,34 @@ describe('LayersPanel: добавление слоёв', () => {
   it('пока картинка загружается, кнопка показывает ход работы', () => {
     renderPanel(true);
     expect(addButtons()).toEqual(['+ Текст', '+ Фигура', '+ Иконка', 'Загрузка…']);
+  });
+});
+
+describe('LayersPanel: буфер обмена слоем', () => {
+  it('«Копировать» — у выделенного слоя и передаёт его id', () => {
+    const { onCopy } = renderPanel(false, '', textLayer.id);
+    fireEvent.click(screen.getByRole('button', { name: 'Копировать' }));
+    expect(onCopy).toHaveBeenCalledWith(textLayer.id);
+  });
+
+  it('«Вставить слой» выключен при пустом буфере и вставляет, когда в буфере слой', () => {
+    const empty = renderPanel(false, '');
+    expect(screen.getByRole('button', { name: 'Вставить слой' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Вставить слой' }).title).toMatch(
+      /Сначала скопируйте/
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Вставить слой' }));
+    expect(empty.onPaste).not.toHaveBeenCalled();
+  });
+
+  it('со слоем в буфере кнопка называет его и вставляет', () => {
+    const { onPaste } = renderPanel(false, 'Логотип');
+    const paste = screen.getByRole('button', { name: 'Вставить слой' });
+    expect(paste).toBeEnabled();
+    expect(paste.title).toContain('«Логотип»');
+
+    fireEvent.click(paste);
+    expect(onPaste).toHaveBeenCalledTimes(1);
   });
 });
