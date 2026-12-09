@@ -30,6 +30,16 @@
 
 .heading {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-md, 8px);
+  min-width: 0;
+}
+
+/* заголовок и счётчик — по одной базовой линии; кнопка справки рядом — по центру строки */
+.headingText {
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--admin-space-md, 8px);
   min-width: 0;

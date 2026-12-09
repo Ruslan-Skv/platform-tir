@@ -39,9 +39,39 @@
   cursor: not-allowed;
 }
 
+/* шаги и точный процент — два способа задать один масштаб: между ними тонкая черта */
+.divider {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--admin-border, #e5e7eb);
+}
+
+/* Точный процент: компактное поле, по высоте — как кнопки. Влезает и дробное значение: 23,5 */
+.exactInput {
+  width: 3.25em;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 var(--admin-space-xs, 4px);
+  border: 1px solid var(--admin-border-strong, #d1d5db);
+  border-radius: var(--admin-radius-sm, 6px);
+  background: var(--admin-surface, #ffffff);
+  color: var(--admin-text-primary, #111827);
+  font-family: inherit;
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.exactUnit {
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-sm, 0.8125rem);
+}
+
 /* Тёмная тема: поле и кнопки становятся светлыми, текст в них тёмный */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .button,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .select {
+:where(html[data-theme='dark'], [data-app-theme='dark']) .select,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .exactInput {
   background: var(--admin-text-secondary);
   border-color: var(--admin-sidebar-text);
   color: var(--admin-border);

@@ -1,17 +1,53 @@
-.addRow {
+/* Добавление слоёв — четыре одинаковые кнопки в два ряда, под ними вид фигуры.
+   В свободной строке «+ Фигура» переносился в два этажа, а кнопки разъезжались
+   на три ряда разной ширины */
+.addBlock {
+  /* кнопки и список «Вид фигуры» — одной высоты: у списка своя высота, и он выходил ниже кнопок */
+  --add-control-height: 39px;
+
+  display: grid;
+  /* колонка — не шире панели: иначе ряд с подписью и списком растянул бы на себя и сетку кнопок */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--admin-space-sm, 6px);
+}
+
+.addGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--admin-space-xs, 4px);
+}
+
+.addGrid > button,
+.addGrid > label {
+  min-width: 0;
+  padding: var(--admin-space-md, 8px) var(--admin-space-xs, 4px);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.addGrid > button,
+.addGrid > label,
+.shapeKind > select {
+  box-sizing: border-box;
+  height: var(--add-control-height);
+}
+
+/* Вид фигуры для «+ Фигура»: подпись и список в одну строку */
+.shapeKind {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--admin-space-md, 8px);
 }
 
-.shapeAdd {
-  display: flex;
-  align-items: center;
-  gap: var(--admin-space-xs, 4px);
+.shapeKind > label {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
-.shapeAdd > select {
+.shapeKind > select {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* поля в свойствах шире: здесь рядом умещается и подпись */
   padding: var(--admin-space-xs, 4px) var(--admin-space-md, 8px);
 }
 

@@ -2,7 +2,7 @@
 
 import { EyeIcon, EyeSlashIcon, LockClosedIcon, LockOpenIcon } from '@heroicons/react/24/outline';
 
-import { type DragEvent, useState } from 'react';
+import { type DragEvent, useId, useState } from 'react';
 
 import type {
   ShapeKind,
@@ -65,6 +65,7 @@ export function LayersPanel({
 }: LayersPanelProps) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect');
+  const shapeKindId = useId();
 
   // сверху показываем верхние слои: в документе они стоят в конце
   const ordered = document.layers.slice().reverse();
@@ -89,20 +90,58 @@ export function LayersPanel({
         <h2 className={fieldStyles.panelTitle}>Слои</h2>
       </header>
       <div className={fieldStyles.panelBody}>
-        <div className={styles.addRow}>
-          <button
-            type="button"
-            className={fieldStyles.button}
-            title="Добавить текстовый слой в центр холста — текст, шрифт и цвет задаются в свойствах справа"
-            onClick={() => onAdd('text')}
-          >
-            + Текст
-          </button>
-          <div className={styles.shapeAdd}>
+        <div className={styles.addBlock}>
+          <div className={styles.addGrid}>
+            <button
+              type="button"
+              className={fieldStyles.button}
+              title="Добавить текстовый слой в центр холста — текст, шрифт и цвет задаются в свойствах справа"
+              onClick={() => onAdd('text')}
+            >
+              + Текст
+            </button>
+            <button
+              type="button"
+              className={fieldStyles.button}
+              title="Добавить фигуру выбранного ниже вида в центр холста — цвет или градиент задаются в свойствах"
+              onClick={() => onAdd('shape', { shape: shapeKind })}
+            >
+              + Фигура
+            </button>
+            <button
+              type="button"
+              className={fieldStyles.button}
+              title="Добавить иконку из встроенного набора в центр холста — откроется выбор иконки"
+              onClick={onAddIcon}
+            >
+              + Иконка
+            </button>
+            <label
+              className={fieldStyles.button}
+              title="Добавить слой с картинкой: PNG, JPG, WebP, GIF или SVG. Файл SVG (своя иконка, логотип) превращается в PNG прямо в браузере"
+            >
+              <input
+                type="file"
+                accept="image/*,.svg"
+                className={fieldStyles.hiddenInput}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) onAddPicture(file);
+                }}
+              />
+              {uploadingPicture ? 'Загрузка…' : '+ Картинка'}
+            </label>
+          </div>
+
+          <div className={styles.shapeKind}>
+            <label className={fieldStyles.fieldLabel} htmlFor={shapeKindId}>
+              Вид фигуры
+            </label>
             <select
+              id={shapeKindId}
               className={fieldStyles.select}
-              aria-label="Вид фигуры"
-              title="Какую фигуру добавить: прямоугольник, круг или линию"
+              title="Какую фигуру добавляет «+ Фигура»: прямоугольник, круг или линию"
               value={shapeKind}
               onChange={(event) => setShapeKind(event.target.value as ShapeKind)}
             >
@@ -112,39 +151,7 @@ export function LayersPanel({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              className={fieldStyles.button}
-              title="Добавить фигуру выбранного вида в центр холста — цвет или градиент задаются в свойствах"
-              onClick={() => onAdd('shape', { shape: shapeKind })}
-            >
-              + Фигура
-            </button>
           </div>
-          <button
-            type="button"
-            className={fieldStyles.button}
-            title="Добавить иконку из встроенного набора в центр холста — откроется выбор иконки"
-            onClick={onAddIcon}
-          >
-            + Иконка
-          </button>
-          <label
-            className={fieldStyles.button}
-            title="Добавить слой с картинкой: PNG, JPG, WebP, GIF или SVG. Файл SVG (своя иконка, логотип) превращается в PNG прямо в браузере"
-          >
-            <input
-              type="file"
-              accept="image/*,.svg"
-              className={fieldStyles.hiddenInput}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = '';
-                if (file) onAddPicture(file);
-              }}
-            />
-            {uploadingPicture ? 'Загрузка…' : '+ Картинка'}
-          </label>
         </div>
 
         <ol className={styles.list}>

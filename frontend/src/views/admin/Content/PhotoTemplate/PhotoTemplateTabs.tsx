@@ -26,7 +26,7 @@ export interface PhotoTemplateTabsProps {
 /** Ярлычки «Шаблоны» / «Обработка фото» вверху раздела. */
 export function PhotoTemplateTabs({ value, onChange }: PhotoTemplateTabsProps) {
   return (
-    <div className={styles.tabs} role="tablist" aria-label="Части раздела «Шаблоны фото»">
+    <div className={styles.tabs} role="tablist" aria-label="Части раздела «Фотошоп»">
       {TABS.map((tab) => (
         <button
           key={tab.id}

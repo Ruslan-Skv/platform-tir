@@ -43,7 +43,7 @@ export interface CreateBlankInput {
 
 const MESSAGE_DURATION_MS = 5000;
 
-/** Состояние страницы «Шаблоны фото»: список и действия над шаблонами. */
+/** Состояние страницы «Фотошоп»: список и действия над шаблонами. */
 export function usePhotoTemplateLibrary() {
   const router = useRouter();
   const fonts = useTemplateFonts();

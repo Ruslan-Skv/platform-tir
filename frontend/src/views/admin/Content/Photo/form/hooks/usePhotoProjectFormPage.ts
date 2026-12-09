@@ -48,6 +48,15 @@ import {
 import type { PhotoFraming } from '@/shared/api/photo';
 import { publicUploadUrl, uploadImageUrl } from '@/shared/lib/public-upload-url';
 
+import {
+  NO_FRAME_VALUE,
+  PSK_FALLBACK_VALUE,
+  getFrameStorage,
+  keepFrameChoice,
+  readRememberedFrame,
+  rememberFrame,
+  resolveFrameChoice,
+} from '../frame-choice';
 import type {
   PhotoProjectFormPageMessage,
   PhotoProjectFormPhoto,
@@ -79,14 +88,6 @@ export type PhotoFrameDialogState = {
 
 export type TemplateLibraryStatus = 'loading' | 'ready' | 'error';
 
-/** Значение селектора шаблона: рамка не применяется. */
-export const NO_FRAME_VALUE = '';
-/** Значение селектора для фирменного макета, когда в библиотеке нет ни одного шаблона. */
-export const PSK_FALLBACK_VALUE = '__psk__';
-
-/** Выбранный шаблон помним во вкладке: следующий объект грузится в ту же рамку. */
-const TEMPLATE_STORAGE_KEY = 'photo-project-form.template-id';
-
 /** Когда в библиотеке нет ни одного шаблона, работает фирменный макет — как до библиотеки. */
 const PSK_FALLBACK_NAME = 'Фирменный макет ПСК';
 
@@ -101,25 +102,6 @@ function toBatchItem(photo: PhotoProjectFormPhoto): CreatePhotoBatchItem {
     framing: photo.framing ?? undefined,
     templateId: photo.templateId ?? undefined,
   };
-}
-
-function readStoredTemplateId(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.sessionStorage.getItem(TEMPLATE_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function storeTemplateId(id: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    if (id === NO_FRAME_VALUE) window.sessionStorage.removeItem(TEMPLATE_STORAGE_KEY);
-    else window.sessionStorage.setItem(TEMPLATE_STORAGE_KEY, id);
-  } catch {
-    // хранилище недоступно (приватный режим) — просто не запомним выбор
-  }
 }
 
 export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOptions) {
@@ -148,6 +130,8 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
   const [templates, setTemplates] = useState<AdminPhotoTemplate[]>([]);
   const [templatesStatus, setTemplatesStatus] = useState<TemplateLibraryStatus>('loading');
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(NO_FRAME_VALUE);
+  // поле «Рамка» заполняется один раз — когда библиотека загрузилась; дальше его меняет только пользователь
+  const frameInitialized = useRef(false);
   const fonts = useTemplateFonts();
 
   const enabledTemplates = useMemo(
@@ -260,23 +244,24 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
     []
   );
 
-  // выбор шаблона: прошлый выбор → основной → первый доступный; «без рамки» не подменяем
+  // выбор шаблона при открытии формы: прошлый выбор вкладки → основной → первый доступный;
+  // при открытой форме выбор не подменяем — разве что выбранный шаблон исчез из библиотеки
   useEffect(() => {
     if (templatesStatus !== 'ready') return;
-    setSelectedTemplateId((prev) => {
-      if (libraryEmpty) return prev === NO_FRAME_VALUE ? prev : PSK_FALLBACK_VALUE;
-      const available = (id: string) => enabledTemplates.some((template) => template.id === id);
-      if (prev === NO_FRAME_VALUE || available(prev)) return prev;
-      const remembered = readStoredTemplateId();
-      if (remembered && available(remembered)) return remembered;
-      return enabledTemplates.find((template) => template.isDefault)?.id ?? NO_FRAME_VALUE;
-    });
-  }, [templatesStatus, enabledTemplates, libraryEmpty]);
+    if (!frameInitialized.current) {
+      frameInitialized.current = true;
+      setSelectedTemplateId(
+        resolveFrameChoice(readRememberedFrame(getFrameStorage()), templates, libraryEmpty)
+      );
+      return;
+    }
+    setSelectedTemplateId((prev) => keepFrameChoice(prev, templates, libraryEmpty));
+  }, [templatesStatus, templates, libraryEmpty]);
 
   const selectTemplate = (id: string) => {
     setSelectedTemplateId(id);
     // фирменный макет — не выбор из библиотеки, запоминать нечего
-    if (id !== PSK_FALLBACK_VALUE) storeTemplateId(id);
+    if (id !== PSK_FALLBACK_VALUE) rememberFrame(getFrameStorage(), id);
   };
 
   /** Шаблон, в который встанут новые фото. */

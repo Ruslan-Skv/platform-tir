@@ -212,7 +212,7 @@ export const ADMIN_RESOURCES: AdminResourceItem[] = [
   { id: 'admin.content.photo', label: 'Наши работы', path: '/admin/content/photo' },
   {
     id: 'admin.content.photoTemplate',
-    label: 'Шаблоны фото',
+    label: 'Фотошоп',
     path: '/admin/content/photo-template',
   },
   {

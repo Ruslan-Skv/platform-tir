@@ -58,7 +58,7 @@ export function PhotoTemplateEditorView({ model }: PhotoTemplateEditorViewProps)
           className={styles.backLink}
           title="Вернуться к списку шаблонов. Если есть несохранённые изменения, редактор предложит их сохранить"
         >
-          ← Шаблоны фото
+          ← Фотошоп
         </Link>
         <div className={styles.title}>
           <input

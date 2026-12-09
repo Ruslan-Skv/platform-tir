@@ -228,14 +228,14 @@ export function PhotoProjectFormPageView({ model }: PhotoProjectFormPageViewProp
 
             <label
               className={styles.templateField}
-              title="Рамка, в которую вставятся загружаемые фото: основной шаблон по умолчанию или любой включённый. «Без рамки» загружает фото как есть"
+              title="Рамка, в которую вставятся загружаемые фото: по умолчанию основной шаблон, можно выбрать любой включённый. «Без рамки» загружает фото как есть. Выбор запоминается на время вкладки"
             >
               Рамка
               <select
                 className={styles.templateSelect}
-                title="Рамка, в которую вставятся загружаемые фото: основной шаблон по умолчанию или любой включённый. «Без рамки» загружает фото как есть"
+                title="Рамка, в которую вставятся загружаемые фото: по умолчанию основной шаблон, можно выбрать любой включённый. «Без рамки» загружает фото как есть. Выбор запоминается на время вкладки"
                 value={selectedTemplateId}
-                disabled={uploading}
+                disabled={uploading || templatesLoading}
                 onChange={(e) => selectTemplate(e.target.value)}
               >
                 {templateOptions.map((option) => (

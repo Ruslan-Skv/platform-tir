@@ -5,7 +5,6 @@ import {
   ArrowUturnLeftIcon,
   ArrowUturnRightIcon,
   BuildingOfficeIcon,
-  InformationCircleIcon,
   PhotoIcon,
   PlusIcon,
   TrashIcon,
@@ -34,6 +33,7 @@ import { isLetterKey } from '@/shared/lib/keyboard';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
 import { AdminHelpTooltip } from '@/shared/ui/admin/AdminHelpTooltip';
+import { AdminHelpInfoButton } from '@/shared/ui/admin/AdminToolbarIconButton';
 
 import { isGeometryEdited, isPhotoEdited } from '../engine/edit-operations';
 import {
@@ -454,12 +454,22 @@ export function PhotoEditor({
     >
       <header className={styles.header}>
         <div className={styles.heading}>
-          <h2 className={styles.title}>Обработка фото</h2>
-          {!single && photos.length > 0 && (
-            <span className={styles.count}>
-              {photos.length} фото · обработано {editor.editedCount}
-            </span>
-          )}
+          <div className={styles.headingText}>
+            <h2 className={styles.title}>Обработка фото</h2>
+            {!single && photos.length > 0 && (
+              <span className={styles.count}>
+                {photos.length} фото · обработано {editor.editedCount}
+              </span>
+            )}
+          </div>
+          {/* кнопка справки — как в остальных разделах админки: рядом с заголовком */}
+          <AdminHelpTooltip
+            title="Как работать с обработкой фото"
+            steps={[...HELP_STEPS]}
+            note={HELP_NOTE}
+          >
+            <AdminHelpInfoButton title="Как работать с обработкой фото" />
+          </AdminHelpTooltip>
         </div>
         <div className={styles.actions}>
           <IconButton
@@ -553,22 +563,6 @@ export function PhotoEditor({
               </button>
             </>
           )}
-
-          <AdminHelpTooltip
-            title="Как работать с обработкой фото"
-            steps={[...HELP_STEPS]}
-            note={HELP_NOTE}
-            align="end"
-          >
-            <button
-              type="button"
-              className={ui.iconButton}
-              title="Как работать с обработкой фото"
-              aria-label="Как работать с обработкой фото"
-            >
-              <InformationCircleIcon className={ui.icon} aria-hidden />
-            </button>
-          </AdminHelpTooltip>
         </div>
       </header>
 

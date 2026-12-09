@@ -10,7 +10,16 @@ import {
 } from 'react';
 
 import { clamp } from '../../lib/color-utils';
-import { type StageZoom, ZOOM_KEY_STEP, stepZoom, wheelZoomFactor } from '../../lib/stage-zoom';
+import {
+  type StageZoom,
+  ZOOM_GLIDE_MS,
+  ZOOM_KEY_STEP,
+  glideZoom,
+  isGlideStep,
+  isWheelNotch,
+  stepZoom,
+  wheelZoomFactor,
+} from '../../lib/stage-zoom';
 import styles from './CanvasStage.module.css';
 
 /** Поля вокруг содержимого, которые оставляет «Вписать» */
@@ -31,6 +40,15 @@ interface ZoomAnchor {
   fy: number;
   clientX: number;
   clientY: number;
+}
+/** Плавный переход масштаба от одного значения к соседнему — кадр за кадром */
+interface ZoomGlide {
+  frame: number;
+  from: number;
+  target: number;
+  startedAt: number;
+  /** Масштаб, который переход передал наружу последним */
+  applied: number;
 }
 interface PanGesture {
   pointerId: number;
@@ -137,6 +155,15 @@ function isPressable(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && Boolean(target.closest('button, a, [role="button"]'));
 }
 
+/** В системе включено «уменьшить движение» — масштаб меняется сразу, без плавного перехода. */
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 /**
  * Рабочая область графического редактора: доска с содержимым в центре свободного поля.
  * Навигация как в графических редакторах: Ctrl + колесо меняет масштаб вокруг курсора,
@@ -221,8 +248,24 @@ export function CanvasStage({
     );
   }, [viewport, boardWidth, boardHeight, zoom]);
 
-  /** Меняет масштаб так, чтобы точка (по умолчанию — центр окна) осталась на месте. */
-  const zoomBy = (factor: number, point?: { x: number; y: number }) => {
+  // шаги масштаба читают актуальные значения через ссылки: их вызывают слушатели, подключённые один раз,
+  // и кадры плавного перехода между отрисовками
+  const displayScaleRef = useRef(displayScale);
+  displayScaleRef.current = displayScale;
+  const onZoomChangeRef = useRef(onZoomChange);
+  onZoomChangeRef.current = onZoomChange;
+  /** Идущий плавный переход масштаба либо null */
+  const glideRef = useRef<ZoomGlide | null>(null);
+
+  const stopGlide = () => {
+    const glide = glideRef.current;
+    if (!glide) return;
+    cancelAnimationFrame(glide.frame);
+    glideRef.current = null;
+  };
+
+  /** Ставит масштаб, удерживая точку (по умолчанию — центр окна) на месте. */
+  const applyZoom = (next: number, point?: StagePoint) => {
     const board = boardRef.current;
     const scroll = scrollRef.current;
     if (!board || !scroll) return;
@@ -230,15 +273,54 @@ export function CanvasStage({
     const area = scroll.getBoundingClientRect();
     const clientX = point?.x ?? area.left + scroll.clientLeft + scroll.clientWidth / 2;
     const clientY = point?.y ?? area.top + scroll.clientTop + scroll.clientHeight / 2;
-    const next = stepZoom(displayScale, factor);
-    if (next === displayScale) return;
     zoomAnchorRef.current = {
       fx: (clientX - box.left) / box.width,
       fy: (clientY - box.top) / box.height,
       clientX,
       clientY,
     };
-    onZoomChange(next);
+    onZoomChangeRef.current(next);
+  };
+
+  /** Ведёт масштаб от текущего значения к цели: кадр за кадром, с удержанием точки. */
+  const startGlide = (target: number, point?: StagePoint) => {
+    const glide: ZoomGlide = {
+      frame: 0,
+      from: displayScaleRef.current,
+      target,
+      startedAt: performance.now(),
+      applied: displayScaleRef.current,
+    };
+    glideRef.current = glide;
+    const tick = (now: number) => {
+      // переход остановлен или заменён новым шагом
+      if (glideRef.current !== glide) return;
+      const done = now - glide.startedAt >= ZOOM_GLIDE_MS;
+      const value = done
+        ? target
+        : glideZoom(glide.from, target, (now - glide.startedAt) / ZOOM_GLIDE_MS);
+      if (done) glideRef.current = null;
+      if (value !== glide.applied) {
+        glide.applied = value;
+        applyZoom(value, point);
+      }
+      if (!done) glide.frame = requestAnimationFrame(tick);
+    };
+    glide.frame = requestAnimationFrame(tick);
+  };
+
+  /**
+   * Меняет масштаб в несколько раз. Небольшой шаг — колесо, кнопки, клавиши — идёт плавно;
+   * новый шаг во время перехода сдвигает цель дальше, и движение не прерывается.
+   */
+  const zoomBy = (factor: number, point?: StagePoint, glide = true) => {
+    const running = glideRef.current;
+    const current = running ? running.applied : displayScaleRef.current;
+    const target = stepZoom(running ? running.target : current, factor);
+    if (target === (running ? running.target : current)) return;
+    stopGlide();
+    if (glide && isGlideStep(factor) && !prefersReducedMotion()) startGlide(target, point);
+    else applyZoom(target, point);
   };
 
   // после пересчёта размеров возвращаем точку-якорь под курсор.
@@ -265,11 +347,18 @@ export function CanvasStage({
   const zoomByRef = useRef(zoomBy);
   zoomByRef.current = zoomBy;
   const zoomToRef = useRef<(next: number) => void>(() => undefined);
-  zoomToRef.current = (next) => zoomBy(next / displayScale);
-  const onZoomChangeRef = useRef(onZoomChange);
-  onZoomChangeRef.current = onZoomChange;
+  zoomToRef.current = (next) => zoomBy(next / displayScaleRef.current);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+
+  // масштаб задан со стороны («Вписать» из списка, Ctrl + 0) — идущий плавный переход больше не нужен.
+  // Проверка в layout-эффекте: она выполняется в самом обновлении, до следующего кадра перехода
+  useLayoutEffect(() => {
+    const glide = glideRef.current;
+    if (glide && zoom !== glide.applied) stopGlide();
+  }, [zoom]);
+
+  useEffect(() => stopGlide, []);
 
   // Ctrl + колесо (и щипок на тачпаде) — масштаб вокруг курсора; под вписанной доской колесо её не сдвигает.
   // Слушатель нативный: React подключает колесо в пассивном режиме и не даст отменить прокрутку.
@@ -279,10 +368,13 @@ export function CanvasStage({
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault();
-        zoomByRef.current(wheelZoomFactor(event.deltaY), {
-          x: event.clientX,
-          y: event.clientY,
-        });
+        // щипок и тачпад — непрерывный жест: масштаб идёт за пальцем, без плавного перехода;
+        // деления колеса мыши, наоборот, ведутся плавно
+        zoomByRef.current(
+          wheelZoomFactor(event.deltaY, event.deltaMode),
+          { x: event.clientX, y: event.clientY },
+          isWheelNotch(event.deltaY, event.deltaMode)
+        );
         return;
       }
       if (zoomRef.current === 'fit') event.preventDefault();

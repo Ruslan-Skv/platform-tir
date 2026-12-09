@@ -387,11 +387,6 @@ const baseNavItems: NavItem[] = [
       },
       { label: 'Наши работы', href: '/admin/content/photo', resourceId: 'admin.content.photo' },
       {
-        label: 'Шаблоны фото',
-        href: '/admin/content/photo-template',
-        resourceId: 'admin.content.photoTemplate',
-      },
-      {
         label: 'Ремонт квартир',
         href: '/admin/content/service-catalog',
         resourceId: 'admin.content.service-catalog',
@@ -425,6 +420,13 @@ const baseNavItems: NavItem[] = [
         resourceId: 'admin.settings',
       },
     ],
+  },
+  // «Фотошоп» — самостоятельный раздел верхнего уровня, в «Контент» не вложен
+  {
+    label: 'Фотошоп',
+    href: '/admin/content/photo-template',
+    icon: '🎨',
+    resourceId: 'admin.content.photoTemplate',
   },
   {
     label: 'Квизы',

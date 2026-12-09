@@ -52,7 +52,7 @@ export function PhotoTemplateLibraryView({ model }: PhotoTemplateLibraryViewProp
       <header className={styles.header}>
         <div className={styles.heading}>
           <div className={styles.titleRow}>
-            <h1 className={styles.title}>Шаблоны фото</h1>
+            <h1 className={styles.title}>Фотошоп</h1>
             <PhotoTemplateRulesInfoTip />
           </div>
           <p className={styles.subtitle}>

@@ -148,7 +148,7 @@ function normalizeImageZone(
   };
 }
 
-/** Новый текст: зона по центру макета, шрифт сайта (фирменный подключается в разделе «Шаблоны фото»). */
+/** Новый текст: зона по центру макета, шрифт сайта (фирменный подключается в разделе «Фотошоп»). */
 export function createTextZone(
   bounds: { width: number; height: number },
   overrides: Partial<Omit<TextZone, 'type'>> = {}
