@@ -6,6 +6,7 @@ import styles from './Logo.module.css';
 import {
   HOUSE_SILHOUETTE_PATH,
   type HouseSphereSample,
+  type HouseSphereShow,
   LOGO_SQUARES,
   advanceHouseSphere,
   buildHouseSphereParticles,
@@ -13,13 +14,48 @@ import {
   houseSphereFrame,
   isHouseSphereAtRest,
   isHouseSquareSealed,
+  nextHouseSphereShow,
   sampleHouseSphere,
   setHouseSphereHover,
+  setHouseSphereShow,
 } from './houseSphereEngine';
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 /** Максимальный шаг анимации: после паузы (скрытая вкладка, долгий кадр) точки не прыгают. */
 const MAX_FRAME_SECONDS = 0.05;
+
+/**
+ * Момент (с), от которого отсчитывается расписание показов сферы. Домиков в шапке несколько,
+ * и шапка может смениться (обычная → липкая): расписание задаёт первый из них, остальные
+ * идут по нему же — показы не сдвигаются и не начинаются заново.
+ */
+let pageShowsStartAt: number | null = null;
+
+/**
+ * Показы сферы без наведения — по расписанию страницы (nextHouseSphereShow): `onShow`
+ * вызывается в начале каждого показа с моментом (с), когда этот показ заканчивается.
+ * Возвращает очистку таймера.
+ */
+function subscribeHouseSphereShows(onShow: (until: number) => void): () => void {
+  if (pageShowsStartAt === null) pageShowsStartAt = performance.now() / 1000;
+  const startedAt = pageShowsStartAt;
+  let timer: ReturnType<typeof setTimeout>;
+
+  /** Ждёт начала показа `show`; если его окно уже открылось — сработает сразу. */
+  const wait = (show: HouseSphereShow) => {
+    timer = setTimeout(
+      () => {
+        onShow(startedAt + show.until);
+        // Следующий показ — после того, как закончится этот
+        wait(nextHouseSphereShow(show.until));
+      },
+      (startedAt + show.from - performance.now() / 1000) * 1000
+    );
+  };
+
+  wait(nextHouseSphereShow(performance.now() / 1000 - startedAt));
+  return () => clearTimeout(timer);
+}
 
 type LogoHouseSphereProps = {
   /** Классы цвета квадратов (Logo.module.css): жёлтый, зелёный, синий, акцентный. */
@@ -30,6 +66,9 @@ type LogoHouseSphereProps = {
  * Цветные квадраты домика, которые оживают при наведении на домик: трескаются на плитки,
  * разлетаются точками и собираются во вращающуюся сферу, а когда курсор уходит — сфера
  * тормозит и точки складываются обратно в квадраты (математика — в houseSphereEngine).
+ * Та же сфера регулярно показывается без наведения — по расписанию страницы
+ * (HOUSE_SPHERE_TIMING: первый показ через несколько секунд после загрузки, дальше
+ * периодически), и так же складывается.
  *
  * Точки двигаются напрямую по requestAnimationFrame, без ре-рендера React. В покое
  * (и там, где наведения нет — тач, «уменьшить движение») остаются обычные квадраты.
@@ -46,7 +85,8 @@ export function LogoHouseSphere({ squareClassNames }: LogoHouseSphereProps) {
     if (!squares || !layer || !hitArea) return;
 
     // Анимация только для настоящего курсора: на тач-устройствах «наведение» залипает после тапа,
-    // а при системном «уменьшить движение» логотип остаётся статичным.
+    // а при системном «уменьшить движение» логотип остаётся статичным. Показы по расписанию —
+    // на тех же условиях.
     const pointer = window.matchMedia('(hover: hover) and (pointer: fine)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const isAllowed = () => pointer.matches && !reducedMotion.matches;
@@ -158,8 +198,17 @@ export function LogoHouseSphere({ squareClassNames }: LogoHouseSphereProps) {
     hitArea.addEventListener('pointerenter', onEnter);
     hitArea.addEventListener('pointerleave', onLeave);
 
+    // Показы сферы по расписанию страницы — без наведения. Скрытому домику (мобильная
+    // шапка на десктопе) и вкладке в фоне показ не нужен
+    const stopShows = subscribeHouseSphereShows((until) => {
+      if (document.hidden || hitArea.getBoundingClientRect().width === 0) return;
+      setHouseSphereShow(motion, until, performance.now() / 1000);
+      start();
+    });
+
     return () => {
       cancelAnimationFrame(frameId);
+      stopShows();
       hitArea.removeEventListener('pointerenter', onEnter);
       hitArea.removeEventListener('pointerleave', onLeave);
       layer.replaceChildren();

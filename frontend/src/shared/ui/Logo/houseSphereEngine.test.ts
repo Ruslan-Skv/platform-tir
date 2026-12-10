@@ -12,9 +12,11 @@ import {
   houseSphereFrame,
   isHouseSphereAtRest,
   isHouseSquareSealed,
+  nextHouseSphereShow,
   roundedRectPath,
   sampleHouseSphere,
   setHouseSphereHover,
+  setHouseSphereShow,
 } from './houseSphereEngine';
 
 const FRAME = 1 / 60;
@@ -27,6 +29,10 @@ function createSimulation() {
   return {
     particles,
     motion,
+    /** Текущее время прогона. */
+    get now() {
+      return now;
+    },
     tick(seconds: number) {
       for (let frame = 0; frame < Math.round(seconds / FRAME); frame += 1) {
         now += FRAME;
@@ -35,6 +41,10 @@ function createSimulation() {
     },
     hover(hovering: boolean) {
       setHouseSphereHover(motion, hovering, now);
+    },
+    /** Показ сферы без наведения, который заканчивается в момент `until`. */
+    show(until: number) {
+      setHouseSphereShow(motion, until, now);
     },
   };
 }
@@ -364,6 +374,111 @@ describe('анимация домика', () => {
     advanceHouseSphere(motion, 115, 5);
     expect(motion.speed).toBe(0);
     expect(isHouseSphereAtRest(motion)).toBe(true);
+  });
+});
+
+describe('nextHouseSphereShow', () => {
+  it('первый показ начинается через 5 секунд после загрузки и длится 5 секунд', () => {
+    expect(HOUSE_SPHERE_TIMING.showDelay).toBe(5);
+    expect(HOUSE_SPHERE_TIMING.showDuration).toBe(5);
+    expect(nextHouseSphereShow(0)).toEqual({ from: 5, until: 10 });
+  });
+
+  it('показы повторяются каждые 60 секунд', () => {
+    expect(HOUSE_SPHERE_TIMING.showEvery).toBe(60);
+    for (const from of [65, 125, 185]) {
+      expect(nextHouseSphereShow(from)).toEqual({ from, until: from + 5 });
+    }
+  });
+
+  it('пока показа нет — ближайший будущий: до первого показа и в паузе между показами', () => {
+    expect(nextHouseSphereShow(4.9)).toEqual({ from: 5, until: 10 });
+    expect(nextHouseSphereShow(10)).toEqual({ from: 65, until: 70 });
+    expect(nextHouseSphereShow(64.9)).toEqual({ from: 65, until: 70 });
+  });
+
+  it('во время показа — его окно, до последней секунды', () => {
+    expect(nextHouseSphereShow(5)).toEqual({ from: 5, until: 10 });
+    expect(nextHouseSphereShow(9.9)).toEqual({ from: 5, until: 10 });
+    expect(nextHouseSphereShow(69.9)).toEqual({ from: 65, until: 70 });
+  });
+});
+
+describe('показ сферы по расписанию', () => {
+  it('сфера собирается без наведения, держится 5 секунд и складывается', () => {
+    const { motion, tick, show, particles, now } = createSimulation();
+    show(now + HOUSE_SPHERE_TIMING.showDuration);
+    expect(motion.hovering).toBe(false);
+
+    tick(2);
+    expect(motion.particles.every((state) => state.travel === 1 && state.shape === 1)).toBe(true);
+    expect(motion.speed).toBeCloseTo(HOUSE_SPHERE_TIMING.spinSpeed, 1);
+
+    // За полсекунды до конца сфера ещё вращается
+    tick(HOUSE_SPHERE_TIMING.showDuration - 2 - 0.5);
+    expect(motion.particles.every((state) => state.travel === 1)).toBe(true);
+    expect(isHouseSphereAtRest(motion)).toBe(false);
+
+    // После — тормозит, и точки возвращаются в квадраты
+    tick(2);
+    expect(motion.particles.every((state) => state.travel === 0 && state.shape === 0)).toBe(true);
+    expect(motion.squares.every((square) => square.crack === 0)).toBe(true);
+    expect(isHouseSphereAtRest(motion)).toBe(true);
+    sampleAll(particles, motion).forEach((sample) => expect(sample.path).not.toMatch(/NaN/));
+  });
+
+  it('показы идут по расписанию: в каждом окне сфера собирается, между окнами логотип в покое', () => {
+    const simulation = createSimulation();
+    const pageLoadedAt = simulation.now;
+    const starts = [];
+    let upcoming = nextHouseSphereShow(0);
+
+    for (let repeat = 0; repeat < 3; repeat += 1) {
+      // До начала показа логотип в покое
+      simulation.tick(upcoming.from - (simulation.now - pageLoadedAt));
+      expect(isHouseSphereAtRest(simulation.motion)).toBe(true);
+      starts.push(upcoming.from);
+      simulation.show(pageLoadedAt + upcoming.until);
+
+      simulation.tick(1.5);
+      expect(simulation.motion.particles.every((state) => state.travel === 1)).toBe(true);
+      // За полсекунды до конца показа сфера ещё вращается
+      simulation.tick(HOUSE_SPHERE_TIMING.showDuration - 1.5 - 0.5);
+      expect(isHouseSphereAtRest(simulation.motion)).toBe(false);
+
+      // Показ закончился — точки вернулись, и логотип снова в покое
+      simulation.tick(2);
+      expect(isHouseSphereAtRest(simulation.motion)).toBe(true);
+
+      upcoming = nextHouseSphereShow(upcoming.until);
+    }
+    expect(starts).toEqual([5, 65, 125]);
+  });
+
+  it('наведение во время показа держит сферу и после его конца', () => {
+    const { motion, tick, hover, show, now } = createSimulation();
+    show(now + HOUSE_SPHERE_TIMING.showDuration);
+    tick(3);
+    hover(true);
+    // Показ закончился, но курсор ещё на домике
+    tick(5);
+    expect(motion.particles.every((state) => state.travel === 1)).toBe(true);
+    expect(isHouseSphereAtRest(motion)).toBe(false);
+
+    hover(false);
+    tick(2);
+    expect(isHouseSphereAtRest(motion)).toBe(true);
+  });
+
+  it('уход курсора во время показа не сворачивает сферу досрочно', () => {
+    const { motion, tick, hover, show, now } = createSimulation();
+    show(now + HOUSE_SPHERE_TIMING.showDuration);
+    tick(2);
+    hover(true);
+    hover(false);
+    tick(1);
+    expect(motion.particles.every((state) => state.travel === 1)).toBe(true);
+    expect(isHouseSphereAtRest(motion)).toBe(false);
   });
 });
 

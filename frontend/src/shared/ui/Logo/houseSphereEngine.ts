@@ -1,7 +1,8 @@
 /**
  * Движок анимации домика логотипа (компонент LogoHouseSphere): при наведении цветные
  * квадраты расщепляются на точки, которые собираются во вращающуюся сферу; когда курсор
- * уходит — сфера плавно тормозит, и точки возвращаются в квадраты.
+ * уходит — сфера плавно тормозит, и точки возвращаются в квадраты. Та же сфера регулярно
+ * показывается без наведения — по расписанию страницы (nextHouseSphereShow).
  *
  * Модуль без DOM: координаты — в единицах viewBox логотипа, время — в секундах.
  */
@@ -67,6 +68,11 @@ export const HOUSE_SPHERE_TIMING = {
   gatherStagger: 0.18,
   /** Самый короткий перелёт: точка, которой почти некуда лететь, не должна прыгать скачком. */
   minFlight: 0.16,
+  /** Показы сферы без наведения: первый начинается через showDelay секунд после загрузки
+      страницы, дальше — каждые showEvery, и каждый длится showDuration (с). */
+  showDelay: 5,
+  showEvery: 60,
+  showDuration: 5,
 } as const;
 
 /** В какой части перелёта плитка превращается в точку (и точка — обратно в плитку). */
@@ -331,7 +337,12 @@ export interface HouseSphereMotion {
   spin: number;
   /** Текущая угловая скорость (рад/с). */
   speed: number;
+  /** Курсор на домике. */
   hovering: boolean;
+  /** Момент (с), до которого сферу держит показ по расписанию — без наведения. */
+  showUntil: number;
+  /** Сфера включена — наведением или показом по расписанию: точки летят на неё, она вращается. */
+  active: boolean;
 }
 
 export function createHouseSphereMotion(
@@ -357,6 +368,8 @@ export function createHouseSphereMotion(
     spin: 0,
     speed: 0,
     hovering: false,
+    showUntil: 0,
+    active: false,
   };
 }
 
@@ -364,29 +377,69 @@ export function createHouseSphereMotion(
  * Смена цели: точки продолжают движение с текущих позиций (без скачка), каждая со своим
  * опозданием и длительностью — чем короче оставшийся путь, тем короче перелёт.
  */
-export function setHouseSphereHover(motion: HouseSphereMotion, hovering: boolean, now: number) {
-  if (motion.hovering === hovering) return;
-  motion.hovering = hovering;
+function setSphereActive(motion: HouseSphereMotion, active: boolean, now: number) {
+  if (motion.active === active) return;
+  motion.active = active;
   const { crackOpen, scatterDuration, scatterStagger, gatherDuration, gatherStagger, minFlight } =
     HOUSE_SPHERE_TIMING;
 
   for (const state of motion.particles) {
-    const distance = Math.abs(hovering ? 1 - state.travel : state.travel);
+    const distance = Math.abs(active ? 1 - state.travel : state.travel);
     state.fromTravel = state.travel;
     state.fromShape = state.shape;
-    state.target = hovering ? 1 : 0;
+    state.target = active ? 1 : 0;
     state.startAt = now;
     // На сфере квадрат сначала должен треснуть — отлёт ждёт этого
     state.delay =
       distance *
-      (hovering
+      (active
         ? crackOpen + state.scatterDelay * scatterStagger
         : state.gatherDelay * gatherStagger);
     state.duration = Math.max(
       minFlight,
-      (hovering ? scatterDuration : gatherDuration) * (0.35 + 0.65 * distance)
+      (active ? scatterDuration : gatherDuration) * (0.35 + 0.65 * distance)
     );
   }
+}
+
+/** Сфера включена, пока курсор на домике или не закончился показ по расписанию. */
+function syncSphereActive(motion: HouseSphereMotion, now: number) {
+  setSphereActive(motion, motion.hovering || now < motion.showUntil, now);
+}
+
+/** Курсор появился на домике или ушёл с него. */
+export function setHouseSphereHover(motion: HouseSphereMotion, hovering: boolean, now: number) {
+  motion.hovering = hovering;
+  syncSphereActive(motion, now);
+}
+
+/** Показ сферы без наведения: [from, until) — секунды от начала отсчёта расписания. */
+export interface HouseSphereShow {
+  from: number;
+  until: number;
+}
+
+/**
+ * Расписание показов сферы без наведения: окно, в которое попадает `elapsed` (секунды от
+ * начала отсчёта), — иначе ближайшее будущее. Первый показ начинается через showDelay,
+ * дальше показы идут каждые showEvery и длятся showDuration.
+ */
+export function nextHouseSphereShow(elapsed: number): HouseSphereShow {
+  const { showDelay, showEvery, showDuration } = HOUSE_SPHERE_TIMING;
+  let index = Math.floor((elapsed - showDelay) / showEvery);
+  // Этот показ уже закончился (или ещё не начинался) — берём следующий
+  if (index < 0 || elapsed >= showDelay + index * showEvery + showDuration) index += 1;
+  const from = showDelay + index * showEvery;
+  return { from, until: from + showDuration };
+}
+
+/**
+ * Показ сферы по расписанию: сфера держится без наведения до момента `until` (с), затем
+ * складывается. Наведение во время показа работает как обычно.
+ */
+export function setHouseSphereShow(motion: HouseSphereMotion, until: number, now: number) {
+  motion.showUntil = until;
+  syncSphereActive(motion, now);
 }
 
 /** Все точки квадрата встали на свои места в плитках. */
@@ -404,18 +457,21 @@ const areSquaresSealed = (motion: HouseSphereMotion) =>
 
 /** Квадрат снова целый и закрыт своей заливкой — его плитки можно не рисовать. */
 export const isHouseSquareSealed = (motion: HouseSphereMotion, squareIndex: number) =>
-  !motion.hovering && motion.squares[squareIndex].crack === 0;
+  !motion.active && motion.squares[squareIndex].crack === 0;
 
 export function advanceHouseSphere(motion: HouseSphereMotion, now: number, dt: number) {
+  // Показ по расписанию закончился, а курсора на домике нет — точки возвращаются
+  syncSphereActive(motion, now);
+
   const { spinSpeed, spinUp, spinDown, crackOpen, crackClose } = HOUSE_SPHERE_TIMING;
-  const targetSpeed = motion.hovering ? spinSpeed : 0;
+  const targetSpeed = motion.active ? spinSpeed : 0;
   motion.speed +=
-    (targetSpeed - motion.speed) * (1 - Math.exp(-dt / (motion.hovering ? spinUp : spinDown)));
+    (targetSpeed - motion.speed) * (1 - Math.exp(-dt / (motion.active ? spinUp : spinDown)));
   motion.spin += motion.speed * dt;
 
   for (const state of motion.particles) {
     const time = clamp01((now - state.startAt - state.delay) / state.duration);
-    const [from, to] = motion.hovering ? SHAPE_WINDOW.scatter : SHAPE_WINDOW.gather;
+    const [from, to] = motion.active ? SHAPE_WINDOW.scatter : SHAPE_WINDOW.gather;
     state.travel = state.fromTravel + (state.target - state.fromTravel) * easeInOutCubic(time);
     state.shape =
       state.fromShape + (state.target - state.fromShape) * smoothstep((time - from) / (to - from));
@@ -423,7 +479,7 @@ export function advanceHouseSphere(motion: HouseSphereMotion, now: number, dt: n
 
   // Квадрат держится треснувшим, пока не вернутся все его точки, — тогда закрывается
   motion.squares.forEach((square, index) => {
-    const closing = !motion.hovering && isSquareHome(motion, index);
+    const closing = !motion.active && isSquareHome(motion, index);
     square.crack = moveToward(
       square.crack,
       closing ? 0 : 1,
@@ -432,12 +488,12 @@ export function advanceHouseSphere(motion: HouseSphereMotion, now: number, dt: n
   });
 
   // Экспонента не доходит до нуля: обнуляем, когда вращение уже не заметно или все квадраты целые
-  if (!motion.hovering && (motion.speed < 0.02 || areSquaresSealed(motion))) motion.speed = 0;
+  if (!motion.active && (motion.speed < 0.02 || areSquaresSealed(motion))) motion.speed = 0;
 }
 
 /** Логотип в исходном виде: квадраты целые и сфера остановилась. */
 export function isHouseSphereAtRest(motion: HouseSphereMotion): boolean {
-  return !motion.hovering && motion.speed === 0 && areSquaresSealed(motion);
+  return !motion.active && motion.speed === 0 && areSquaresSealed(motion);
 }
 
 export interface HouseSphereSample {
