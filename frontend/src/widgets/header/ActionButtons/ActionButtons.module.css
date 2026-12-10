@@ -50,6 +50,41 @@
   gap: 0.5rem;
 }
 
+/* Кнопки шапки поочерёдно пульсируют яркостью: плавно светлеют, возвращаются и так же
+   плавно темнеют — на 20%, после чего восстанавливаются. Размер кнопок не меняется.
+   Спокойнее сердцебиения знака «Победа» рядом с логотипом (Logo.module.css). Цикл —
+   три цикла знака «Победа», а сильные фазы пульса приходятся на его паузы. */
+.desktopButtons > button {
+  animation: actionButtonGlow 10.2s ease-in-out infinite;
+}
+
+/* Сначала «Заказать звонок», через цикл знака «Победа» — «Записаться на замер» */
+.desktopButtons > button:nth-of-type(1) {
+  animation-delay: 0.7s;
+}
+
+.desktopButtons > button:nth-of-type(2) {
+  animation-delay: 4.1s;
+}
+
+/* Светлеет и темнеет за 0.7 с, возвращается за 0.9 с; дальше до конца цикла — покой */
+@keyframes actionButtonGlow {
+  0%,
+  16%,
+  32%,
+  100% {
+    filter: brightness(1);
+  }
+
+  7% {
+    filter: brightness(1.12);
+  }
+
+  23% {
+    filter: brightness(0.8);
+  }
+}
+
 /* Мобильные кнопки */
 .mobileButtons {
   display: flex;
@@ -143,5 +178,12 @@
 
   .mobileMenuButton {
     display: none;
+  }
+}
+
+/* Меньше движения: подсветку выключаем — кнопки остаются статичными */
+@media (prefers-reduced-motion: reduce) {
+  .desktopButtons > button {
+    animation: none;
   }
 }
