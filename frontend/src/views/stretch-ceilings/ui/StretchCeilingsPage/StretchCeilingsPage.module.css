@@ -115,57 +115,9 @@
 }
 
 /* ===== Преимущества, конструкции, световые решения ===== */
+/* Сами блоки — аккордеоны из shared/ui/HorizontalAccordion */
 .infoSection {
   margin-bottom: 2.75rem;
-}
-
-.infoGrid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1.25rem;
-}
-
-.infoCard {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  border: 1px solid #e5e7eb;
-  border-radius: 1rem;
-  padding: 1.25rem;
-  background: #ffffff;
-}
-
-.infoIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  border-radius: 0.75rem;
-  background: rgba(122, 178, 226, 0.14);
-  color: #2a6db5;
-}
-
-.infoIcon svg {
-  width: 1.375rem;
-  height: 1.375rem;
-}
-
-.infoTitle {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-  color: #111827;
-}
-
-.infoText {
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.55;
-  color: #6b7280;
 }
 
 /* ===== Виды полотен ===== */
@@ -814,7 +766,6 @@
 :where(html[data-theme='dark'], [data-app-theme='dark']) .tableScroll,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .specsList,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .calcSection,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .infoCard,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .stepItem,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .faqItem {
   background: #111827;
@@ -835,7 +786,6 @@
 :where(html[data-theme='dark'], [data-app-theme='dark']) .calcTotal,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .calcFabricPrice,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .stepTitle,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .infoTitle,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .faqQuestion {
   color: #f9fafb;
 }
@@ -846,15 +796,6 @@
 :where(html[data-theme='dark'], [data-app-theme='dark']) .faqAnswer,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .calcBreakdown dt {
   color: #d1d5db;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .infoIcon {
-  background: rgba(59, 130, 246, 0.16);
-  color: #93c5fd;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .infoText {
-  color: #9ca3af;
 }
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .fabricCard {

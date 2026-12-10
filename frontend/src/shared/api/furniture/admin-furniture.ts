@@ -2,6 +2,8 @@ import { apiFetch } from '@/shared/lib/api-fetch';
 
 import type {
   FurnitureFaqItem,
+  FurnitureInfoCard,
+  FurnitureMaterialGroup,
   FurnitureMaterialItem,
   FurnitureStep,
   ProductCharacteristicItem,
@@ -19,7 +21,14 @@ function getAuthHeaders(): HeadersInit {
   return headers;
 }
 
-export type { FurnitureFaqItem, FurnitureStep, FurnitureMaterialItem, ProductCharacteristicItem };
+export type {
+  FurnitureFaqItem,
+  FurnitureInfoCard,
+  FurnitureMaterialGroup,
+  FurnitureMaterialItem,
+  FurnitureStep,
+  ProductCharacteristicItem,
+};
 
 export interface AdminFurnitureCategory {
   id: string;
@@ -46,16 +55,8 @@ export interface AdminFurnitureProduct {
   videoUrl: string | null;
   /** Конфигурация: «Прямая», «Угловая», «П-образная», «Встроенная», «Корпусная» */
   configuration: string | null;
-  /** Материал фасадов: «ЛДСП Egger», «МДФ в плёнке ПВХ», «МДФ эмаль», «Шпон» */
-  facadeMaterial: string | null;
-  /** Фурнитура: «Blum», «Hettich», «Boyard», «GTV» */
-  hardware: string | null;
   characteristics: ProductCharacteristicItem[] | null;
   advantages: string[];
-  /** Цена «от», ₽ */
-  priceFrom: number | null;
-  /** Единица цены: «пог. м» (кухни), «м²», null — за изделие целиком */
-  priceUnit: string | null;
   badge: string | null;
   sortOrder: number;
   isActive: boolean;
@@ -72,23 +73,14 @@ export interface AdminFurnitureSettings {
   heroImageUrl: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
-  comparisonShow: boolean;
-  comparisonTitle: string | null;
-  comparisonNote: string | null;
-  comparisonShowConfiguration: boolean;
-  comparisonShowFacade: boolean;
-  comparisonShowHardware: boolean;
-  comparisonShowPrice: boolean;
+  advantagesShow: boolean;
+  advantagesTitle: string | null;
+  advantages: FurnitureInfoCard[] | null;
   materialsShow: boolean;
   materialsTitle: string | null;
-  materials: FurnitureMaterialItem[] | null;
-  calcShow: boolean;
-  calcTitle: string | null;
-  calcNote: string | null;
-  calcAssemblyPrice: number;
-  calcDeliveryPrice: number;
-  calcPremiumHardwarePrice: number;
-  calcMinOrder: number;
+  materials: FurnitureMaterialGroup[] | null;
+  comparisonShow: boolean;
+  comparisonNote: string | null;
   steps: FurnitureStep[] | null;
   faq: FurnitureFaqItem[] | null;
   ctaBackgroundColor: string | null;
@@ -121,12 +113,8 @@ export interface CreateFurnitureProductDto {
   /** Видео об изделии (Rutube/YouTube/VK или прямой файл) */
   videoUrl?: string;
   configuration?: string;
-  facadeMaterial?: string;
-  hardware?: string;
   characteristics?: ProductCharacteristicItem[];
   advantages?: string[];
-  priceFrom?: number;
-  priceUnit?: string;
   badge?: string;
   sortOrder?: number;
   isActive?: boolean;
@@ -141,23 +129,14 @@ export interface UpdateFurnitureSettingsDto {
   heroImageUrl?: string;
   seoTitle?: string;
   seoDescription?: string;
-  comparisonShow?: boolean;
-  comparisonTitle?: string;
-  comparisonNote?: string;
-  comparisonShowConfiguration?: boolean;
-  comparisonShowFacade?: boolean;
-  comparisonShowHardware?: boolean;
-  comparisonShowPrice?: boolean;
+  advantagesShow?: boolean;
+  advantagesTitle?: string;
+  advantages?: FurnitureInfoCard[];
   materialsShow?: boolean;
   materialsTitle?: string;
-  materials?: FurnitureMaterialItem[];
-  calcShow?: boolean;
-  calcTitle?: string;
-  calcNote?: string;
-  calcAssemblyPrice?: number;
-  calcDeliveryPrice?: number;
-  calcPremiumHardwarePrice?: number;
-  calcMinOrder?: number;
+  materials?: FurnitureMaterialGroup[];
+  comparisonShow?: boolean;
+  comparisonNote?: string;
   steps?: FurnitureStep[];
   faq?: FurnitureFaqItem[];
   ctaBackgroundColor?: string;

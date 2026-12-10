@@ -1,19 +1,21 @@
 /**
- * Наполнение раздела «Мебель»: настройки страницы (hero, калькулятор, материалы,
- * этапы, FAQ), категории изделий (кухни, шкафы-купе, гардеробные, прихожие,
- * детская, мебель для ванной) и их изделия. Контент — в prisma/data/furniture-section.json
- * (источники лучших практик: shkaf-kupe.ru, kuhni-smart.ru, deshevaya-mebel.ru).
+ * Наполнение раздела «Мебель»: настройки страницы (hero, преимущества, материалы
+ * и фурнитура со сравнением, этапы, FAQ), категории изделий (кухни, шкафы-купе,
+ * гардеробные, прихожие, детская, мебель для ванной) и их изделия.
+ * Контент — в prisma/data/furniture-section.json. Цен и калькулятора в разделе нет.
  *
  * Запуск из каталога backend:
  *   npm run prisma:seed-furniture-section
+ * На проде (в контейнере нет ts-node) — прод-версия без типов:
+ *   docker compose exec backend node prisma/seed-furniture.cjs
  *
  * Режимы:
  *   по умолчанию — только создаёт недостающее (категории/изделия/настройки),
  *                  существующие записи НЕ трогает (защита правок, сделанных в админке);
  *                  пункт меню при этом обновляет на /furniture;
- *   FURNITURE_FORCE=1 — дополнительно обновляет контент существующих категорий
- *                  и изделий данными из JSON (настройки страницы
- *                  всё равно не перезаписывает).
+ *   FURNITURE_FORCE=1 — дополнительно обновляет контент существующих категорий,
+ *                  изделий и настройки страницы данными из JSON (загруженные в админке
+ *                  изображения и переключатели блоков сохраняются).
  *
  * Идемпотентно: повторный запуск безопасен.
  */
@@ -45,10 +47,6 @@ type SeedProduct = {
   videoUrl?: string | null;
   description: string;
   configuration: string | null;
-  facadeMaterial: string | null;
-  hardware: string | null;
-  priceFrom: number | null;
-  priceUnit: string | null;
   advantages: string[];
   characteristics: { label: string; value: string }[];
   badge: string | null;
@@ -63,6 +61,19 @@ type SeedCategory = {
   products: SeedProduct[];
 };
 
+type SeedMaterialGroup = {
+  name: string;
+  description: string;
+  params: string[];
+  items: {
+    name: string;
+    tagline: string;
+    description: string;
+    advantages: string[];
+    values: string[];
+  }[];
+};
+
 const { settings: seedSettings, categories } = data as {
   settings: {
     title: string;
@@ -70,41 +81,90 @@ const { settings: seedSettings, categories } = data as {
     description: string;
     seoTitle: string;
     seoDescription: string;
-    calcTitle: string;
-    calcNote: string;
+    advantagesTitle: string;
+    advantages: { title: string; text: string }[];
     materialsTitle: string;
-    materials: { name: string; description: string }[];
+    comparisonNote: string;
+    materials: SeedMaterialGroup[];
     steps: { title: string; description: string }[];
     faq: { question: string; answer: string }[];
   };
   categories: SeedCategory[];
 };
 
+/** Ключ картинки карточки материала в сохранённом JSON: «группа → материал». */
+function materialImageKey(groupName: string, itemName: string): string {
+  return `${groupName}\u0000${itemName}`;
+}
+
+/** Картинки карточек материалов, загруженные в админке (по сохранённому в БД JSON). */
+function collectMaterialImages(materials: unknown): Map<string, string> {
+  const images = new Map<string, string>();
+  if (!Array.isArray(materials)) return images;
+  for (const group of materials as { name?: unknown; items?: unknown }[]) {
+    if (typeof group?.name !== 'string' || !Array.isArray(group.items)) continue;
+    for (const item of group.items as { name?: unknown; imageUrl?: unknown }[]) {
+      if (typeof item?.name === 'string' && typeof item.imageUrl === 'string' && item.imageUrl) {
+        images.set(materialImageKey(group.name, item.name), item.imageUrl);
+      }
+    }
+  }
+  return images;
+}
+
+/** Возвращает карточки материалов из JSON, подставляя картинки, загруженные в админке. */
+function withSavedMaterialImages(groups: SeedMaterialGroup[], saved: unknown) {
+  const images = collectMaterialImages(saved);
+  return groups.map((group) => ({
+    name: group.name,
+    description: group.description,
+    params: group.params,
+    items: group.items.map((item) => ({
+      ...item,
+      imageUrl: images.get(materialImageKey(group.name, item.name)) ?? null,
+    })),
+  }));
+}
+
 async function seedPageSettings() {
   const existing = await prisma.furniturePageBlock.findUnique({
     where: { id: 'main' },
   });
-  if (existing) {
+  if (existing && !FORCE) {
     console.log('ℹ️ Мебель: настройки страницы уже существуют — не трогаем (правки админки)');
     return;
   }
+
+  const content = {
+    title: seedSettings.title,
+    subtitle: seedSettings.subtitle,
+    description: seedSettings.description,
+    seoTitle: seedSettings.seoTitle,
+    seoDescription: seedSettings.seoDescription,
+    advantagesTitle: seedSettings.advantagesTitle,
+    materialsTitle: seedSettings.materialsTitle,
+    comparisonNote: seedSettings.comparisonNote,
+    advantages: seedSettings.advantages,
+    materials: withSavedMaterialImages(seedSettings.materials, existing?.materials),
+    steps: seedSettings.steps,
+    faq: seedSettings.faq,
+  };
+
+  if (existing) {
+    // FORCE: обновляем тексты и JSON-контент, но сохраняем изображения и переключатели,
+    // выставленные в админке (hero, CTA-фон, показ блоков и т.д.)
+    await prisma.furniturePageBlock.update({ where: { id: 'main' }, data: content });
+    console.log('✅ Мебель: настройки страницы обновлены контентом из JSON (FORCE)');
+    return;
+  }
+
   await prisma.furniturePageBlock.create({
     data: {
       id: 'main',
-      title: seedSettings.title,
-      subtitle: seedSettings.subtitle,
-      description: seedSettings.description,
-      seoTitle: seedSettings.seoTitle,
-      seoDescription: seedSettings.seoDescription,
-      calcTitle: seedSettings.calcTitle,
-      calcNote: seedSettings.calcNote,
-      materialsTitle: seedSettings.materialsTitle,
-      materials: seedSettings.materials,
-      steps: seedSettings.steps,
-      faq: seedSettings.faq,
+      ...content,
     },
   });
-  console.log('✅ Мебель: созданы настройки страницы (hero, калькулятор, материалы, этапы, FAQ)');
+  console.log('✅ Мебель: созданы настройки страницы (hero, преимущества, материалы, этапы, FAQ)');
 }
 
 async function seedCategoriesWithProducts() {
@@ -152,10 +212,6 @@ async function seedCategoriesWithProducts() {
         videoUrl: product.videoUrl ?? null,
         description: product.description,
         configuration: product.configuration,
-        facadeMaterial: product.facadeMaterial,
-        hardware: product.hardware,
-        priceFrom: product.priceFrom,
-        priceUnit: product.priceUnit,
         characteristics: product.characteristics,
         advantages: product.advantages,
         badge: product.badge,
@@ -259,6 +315,7 @@ async function main() {
     prisma.furnitureProduct.count(),
   ]);
   console.log(`✅ Мебель: итого в БД категорий ${categoryCount}, изделий ${productCount}`);
+  console.log('ℹ️ На проде: docker compose exec backend node prisma/seed-furniture.cjs');
 }
 
 main()

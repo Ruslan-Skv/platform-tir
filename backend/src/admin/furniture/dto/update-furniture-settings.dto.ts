@@ -33,15 +33,68 @@ export class StepItemDto {
   description: string;
 }
 
-/** Карточка блока «Материалы и фурнитура». */
+/** Карточка «заголовок + текст» (преимущества мебели на заказ). */
+export class InfoCardItemDto {
+  @IsString()
+  @MinLength(1, { message: 'Заголовок обязателен' })
+  title: string;
+
+  @IsString()
+  @MinLength(1, { message: 'Описание обязательно' })
+  text: string;
+}
+
+/** Карточка материала или бренда внутри группы (Blum, МДФ в эмали и т.д.). */
 export class MaterialItemDto {
   @IsString()
   @MinLength(1, { message: 'Название материала обязательно' })
   name: string;
 
   @IsString()
+  @IsOptional()
+  tagline?: string;
+
+  @IsString()
   @MinLength(1, { message: 'Описание материала обязательно' })
   description: string;
+
+  @IsString()
+  @IsOptional()
+  imageUrl?: string;
+
+  /** Преимущества — список в карточке */
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  advantages?: string[];
+
+  /** Значения параметров группы (строки таблицы сравнения) — по порядку params */
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  values?: string[];
+}
+
+/** Группа материалов (фурнитура, фасады, столешницы...) с параметрами для таблицы сравнения. */
+export class MaterialGroupDto {
+  @IsString()
+  @MinLength(1, { message: 'Название группы обязательно' })
+  name: string;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  /** Названия параметров — строки таблицы сравнения группы */
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  params?: string[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MaterialItemDto)
+  items: MaterialItemDto[];
 }
 
 export class UpdateFurnitureSettingsDto {
@@ -69,36 +122,22 @@ export class UpdateFurnitureSettingsDto {
   @IsOptional()
   seoDescription?: string;
 
-  // Таблица сравнения изделий
+  // Преимущества мебели на заказ
   @IsBoolean()
   @IsOptional()
-  comparisonShow?: boolean;
+  advantagesShow?: boolean;
 
   @IsString()
   @IsOptional()
-  comparisonTitle?: string;
+  advantagesTitle?: string;
 
-  @IsString()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => InfoCardItemDto)
   @IsOptional()
-  comparisonNote?: string;
+  advantages?: InfoCardItemDto[];
 
-  @IsBoolean()
-  @IsOptional()
-  comparisonShowConfiguration?: boolean;
-
-  @IsBoolean()
-  @IsOptional()
-  comparisonShowFacade?: boolean;
-
-  @IsBoolean()
-  @IsOptional()
-  comparisonShowHardware?: boolean;
-
-  @IsBoolean()
-  @IsOptional()
-  comparisonShowPrice?: boolean;
-
-  // Блок «Материалы и фурнитура»
+  // Материалы и фурнитура + таблицы сравнения по группам
   @IsBoolean()
   @IsOptional()
   materialsShow?: boolean;
@@ -109,46 +148,17 @@ export class UpdateFurnitureSettingsDto {
 
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => MaterialItemDto)
+  @Type(() => MaterialGroupDto)
   @IsOptional()
-  materials?: MaterialItemDto[];
+  materials?: MaterialGroupDto[];
 
-  // Калькулятор стоимости
   @IsBoolean()
   @IsOptional()
-  calcShow?: boolean;
+  comparisonShow?: boolean;
 
   @IsString()
   @IsOptional()
-  calcTitle?: string;
-
-  @IsString()
-  @IsOptional()
-  calcNote?: string;
-
-  /** Сборка и установка изделия, ₽ */
-  @IsInt()
-  @Min(0)
-  @IsOptional()
-  calcAssemblyPrice?: number;
-
-  /** Опция «Доставка», ₽ */
-  @IsInt()
-  @Min(0)
-  @IsOptional()
-  calcDeliveryPrice?: number;
-
-  /** Опция «Премиум-фурнитура (Blum/Hettich)», ₽ за изделие */
-  @IsInt()
-  @Min(0)
-  @IsOptional()
-  calcPremiumHardwarePrice?: number;
-
-  /** Минимальная сумма заказа калькулятора, ₽ */
-  @IsInt()
-  @Min(0)
-  @IsOptional()
-  calcMinOrder?: number;
+  comparisonNote?: string;
 
   // Этапы работы
   @IsArray()

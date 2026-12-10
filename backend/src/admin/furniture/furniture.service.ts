@@ -11,7 +11,12 @@ import { UpdateFurnitureProductDto } from './dto/update-furniture-product.dto';
 import { UpdateFurnitureSettingsDto } from './dto/update-furniture-settings.dto';
 import { uploadsBaseUrl } from '../../common/utils/uploads-url';
 import { ProductCharacteristicItemDto } from './dto/create-furniture-product.dto';
-import { FaqItemDto, StepItemDto, MaterialItemDto } from './dto/update-furniture-settings.dto';
+import {
+  FaqItemDto,
+  InfoCardItemDto,
+  MaterialGroupDto,
+  StepItemDto,
+} from './dto/update-furniture-settings.dto';
 
 /** Приводит DTO-классы к plain-объектам для Json-поля Prisma. */
 function toCharacteristicJson(
@@ -31,9 +36,9 @@ function toStepsJson(items?: StepItemDto[]): Prisma.InputJsonValue | undefined {
   return items.map((item) => ({ title: item.title, description: item.description }));
 }
 
-function toMaterialsJson(items?: MaterialItemDto[]): Prisma.InputJsonValue | undefined {
+function toInfoCardsJson(items?: InfoCardItemDto[]): Prisma.InputJsonValue | undefined {
   if (!items) return undefined;
-  return items.map((item) => ({ name: item.name, description: item.description }));
+  return items.map((item) => ({ title: item.title, text: item.text }));
 }
 
 /**
@@ -44,6 +49,23 @@ function emptyToNull(value?: string): string | null | undefined {
   if (value === undefined) return undefined;
   const trimmed = value.trim();
   return trimmed === '' ? null : trimmed;
+}
+
+function toMaterialsJson(items?: MaterialGroupDto[]): Prisma.InputJsonValue | undefined {
+  if (!items) return undefined;
+  return items.map((group) => ({
+    name: group.name,
+    description: emptyToNull(group.description) ?? null,
+    params: group.params ?? [],
+    items: group.items.map((item) => ({
+      name: item.name,
+      tagline: emptyToNull(item.tagline) ?? null,
+      description: item.description,
+      imageUrl: emptyToNull(item.imageUrl) ?? null,
+      advantages: item.advantages ?? [],
+      values: item.values ?? [],
+    })),
+  }));
 }
 
 @Injectable()
@@ -178,12 +200,8 @@ export class FurnitureService {
         imageUrl: emptyToNull(dto.imageUrl) ?? null,
         videoUrl: emptyToNull(dto.videoUrl) ?? null,
         configuration: emptyToNull(dto.configuration) ?? null,
-        facadeMaterial: emptyToNull(dto.facadeMaterial) ?? null,
-        hardware: emptyToNull(dto.hardware) ?? null,
         characteristics: toCharacteristicJson(dto.characteristics),
         advantages: dto.advantages ?? [],
-        priceFrom: dto.priceFrom ?? null,
-        priceUnit: emptyToNull(dto.priceUnit) ?? null,
         badge: emptyToNull(dto.badge) ?? null,
         sortOrder: dto.sortOrder ?? 0,
         isActive: dto.isActive ?? true,
@@ -221,16 +239,10 @@ export class FurnitureService {
         ...(dto.imageUrl !== undefined && { imageUrl: emptyToNull(dto.imageUrl) }),
         ...(dto.videoUrl !== undefined && { videoUrl: emptyToNull(dto.videoUrl) }),
         ...(dto.configuration !== undefined && { configuration: emptyToNull(dto.configuration) }),
-        ...(dto.facadeMaterial !== undefined && {
-          facadeMaterial: emptyToNull(dto.facadeMaterial),
-        }),
-        ...(dto.hardware !== undefined && { hardware: emptyToNull(dto.hardware) }),
         ...(dto.characteristics !== undefined && {
           characteristics: toCharacteristicJson(dto.characteristics),
         }),
         ...(dto.advantages !== undefined && { advantages: dto.advantages }),
-        ...(dto.priceFrom !== undefined && { priceFrom: dto.priceFrom }),
-        ...(dto.priceUnit !== undefined && { priceUnit: emptyToNull(dto.priceUnit) }),
         ...(dto.badge !== undefined && { badge: emptyToNull(dto.badge) }),
         ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
@@ -260,23 +272,14 @@ export class FurnitureService {
         heroImageUrl: null,
         seoTitle: null,
         seoDescription: null,
-        comparisonShow: true,
-        comparisonTitle: null,
-        comparisonNote: null,
-        comparisonShowConfiguration: true,
-        comparisonShowFacade: true,
-        comparisonShowHardware: true,
-        comparisonShowPrice: true,
+        advantagesShow: true,
+        advantagesTitle: null,
+        advantages: null,
         materialsShow: true,
         materialsTitle: null,
         materials: null,
-        calcShow: true,
-        calcTitle: null,
-        calcNote: null,
-        calcAssemblyPrice: 3000,
-        calcDeliveryPrice: 1500,
-        calcPremiumHardwarePrice: 5900,
-        calcMinOrder: 15000,
+        comparisonShow: true,
+        comparisonNote: null,
         steps: null,
         faq: null,
         ctaBackgroundColor: null,
@@ -301,23 +304,14 @@ export class FurnitureService {
         heroImageUrl: emptyToNull(dto.heroImageUrl) ?? null,
         seoTitle: emptyToNull(dto.seoTitle) ?? null,
         seoDescription: emptyToNull(dto.seoDescription) ?? null,
-        comparisonShow: dto.comparisonShow ?? true,
-        comparisonTitle: emptyToNull(dto.comparisonTitle) ?? null,
-        comparisonNote: emptyToNull(dto.comparisonNote) ?? null,
-        comparisonShowConfiguration: dto.comparisonShowConfiguration ?? true,
-        comparisonShowFacade: dto.comparisonShowFacade ?? true,
-        comparisonShowHardware: dto.comparisonShowHardware ?? true,
-        comparisonShowPrice: dto.comparisonShowPrice ?? true,
+        advantagesShow: dto.advantagesShow ?? true,
+        advantagesTitle: emptyToNull(dto.advantagesTitle) ?? null,
+        advantages: toInfoCardsJson(dto.advantages),
         materialsShow: dto.materialsShow ?? true,
         materialsTitle: emptyToNull(dto.materialsTitle) ?? null,
         materials: toMaterialsJson(dto.materials),
-        calcShow: dto.calcShow ?? true,
-        calcTitle: emptyToNull(dto.calcTitle) ?? null,
-        calcNote: emptyToNull(dto.calcNote) ?? null,
-        calcAssemblyPrice: dto.calcAssemblyPrice ?? 3000,
-        calcDeliveryPrice: dto.calcDeliveryPrice ?? 1500,
-        calcPremiumHardwarePrice: dto.calcPremiumHardwarePrice ?? 5900,
-        calcMinOrder: dto.calcMinOrder ?? 15000,
+        comparisonShow: dto.comparisonShow ?? true,
+        comparisonNote: emptyToNull(dto.comparisonNote) ?? null,
         steps: toStepsJson(dto.steps),
         faq: toFaqJson(dto.faq),
         ctaBackgroundColor: emptyToNull(dto.ctaBackgroundColor) ?? null,
@@ -336,43 +330,20 @@ export class FurnitureService {
         ...(dto.seoDescription !== undefined && {
           seoDescription: emptyToNull(dto.seoDescription),
         }),
-        ...(dto.comparisonShow !== undefined && { comparisonShow: dto.comparisonShow }),
-        ...(dto.comparisonTitle !== undefined && {
-          comparisonTitle: emptyToNull(dto.comparisonTitle),
+        ...(dto.advantagesShow !== undefined && { advantagesShow: dto.advantagesShow }),
+        ...(dto.advantagesTitle !== undefined && {
+          advantagesTitle: emptyToNull(dto.advantagesTitle),
         }),
-        ...(dto.comparisonNote !== undefined && {
-          comparisonNote: emptyToNull(dto.comparisonNote),
-        }),
-        ...(dto.comparisonShowConfiguration !== undefined && {
-          comparisonShowConfiguration: dto.comparisonShowConfiguration,
-        }),
-        ...(dto.comparisonShowFacade !== undefined && {
-          comparisonShowFacade: dto.comparisonShowFacade,
-        }),
-        ...(dto.comparisonShowHardware !== undefined && {
-          comparisonShowHardware: dto.comparisonShowHardware,
-        }),
-        ...(dto.comparisonShowPrice !== undefined && {
-          comparisonShowPrice: dto.comparisonShowPrice,
-        }),
+        ...(dto.advantages !== undefined && { advantages: toInfoCardsJson(dto.advantages) }),
         ...(dto.materialsShow !== undefined && { materialsShow: dto.materialsShow }),
         ...(dto.materialsTitle !== undefined && {
           materialsTitle: emptyToNull(dto.materialsTitle),
         }),
         ...(dto.materials !== undefined && { materials: toMaterialsJson(dto.materials) }),
-        ...(dto.calcShow !== undefined && { calcShow: dto.calcShow }),
-        ...(dto.calcTitle !== undefined && { calcTitle: emptyToNull(dto.calcTitle) }),
-        ...(dto.calcNote !== undefined && { calcNote: emptyToNull(dto.calcNote) }),
-        ...(dto.calcAssemblyPrice !== undefined && {
-          calcAssemblyPrice: dto.calcAssemblyPrice,
+        ...(dto.comparisonShow !== undefined && { comparisonShow: dto.comparisonShow }),
+        ...(dto.comparisonNote !== undefined && {
+          comparisonNote: emptyToNull(dto.comparisonNote),
         }),
-        ...(dto.calcDeliveryPrice !== undefined && {
-          calcDeliveryPrice: dto.calcDeliveryPrice,
-        }),
-        ...(dto.calcPremiumHardwarePrice !== undefined && {
-          calcPremiumHardwarePrice: dto.calcPremiumHardwarePrice,
-        }),
-        ...(dto.calcMinOrder !== undefined && { calcMinOrder: dto.calcMinOrder }),
         ...(dto.steps !== undefined && { steps: toStepsJson(dto.steps) }),
         ...(dto.faq !== undefined && { faq: toFaqJson(dto.faq) }),
         ...(dto.ctaBackgroundColor !== undefined && {

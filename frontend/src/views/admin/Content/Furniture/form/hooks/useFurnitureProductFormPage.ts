@@ -42,10 +42,6 @@ export function useFurnitureProductFormPage(productId?: string) {
   const [imageUrl, setImageUrl] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
   const [configuration, setConfiguration] = useState('');
-  const [facadeMaterial, setFacadeMaterial] = useState('');
-  const [hardware, setHardware] = useState('');
-  const [priceFrom, setPriceFrom] = useState('');
-  const [priceUnit, setPriceUnit] = useState('');
   const [badge, setBadge] = useState('');
   const [advantages, setAdvantages] = useState<string[]>([]);
   const [characteristics, setCharacteristics] = useState<CharacteristicRow[]>([]);
@@ -99,10 +95,6 @@ export function useFurnitureProductFormPage(productId?: string) {
       setImageUrl(data.imageUrl ?? '');
       setVideoUrl(data.videoUrl ?? '');
       setConfiguration(data.configuration ?? '');
-      setFacadeMaterial(data.facadeMaterial ?? '');
-      setHardware(data.hardware ?? '');
-      setPriceFrom(data.priceFrom != null ? String(data.priceFrom) : '');
-      setPriceUnit(data.priceUnit ?? '');
       setBadge(data.badge ?? '');
       setAdvantages(data.advantages ?? []);
       setCharacteristics(toRows(data.characteristics));
@@ -165,10 +157,6 @@ export function useFurnitureProductFormPage(productId?: string) {
         imageUrl: imageUrl.trim(),
         videoUrl: videoUrl.trim(),
         configuration: configuration.trim(),
-        facadeMaterial: facadeMaterial.trim(),
-        hardware: hardware.trim(),
-        priceFrom: priceFrom.trim() ? Number(priceFrom) : undefined,
-        priceUnit: priceUnit.trim(),
         badge: badge.trim(),
         advantages: advantages.map((a) => a.trim()).filter(Boolean),
         characteristics: characteristics
@@ -233,14 +221,6 @@ export function useFurnitureProductFormPage(productId?: string) {
     setVideoUrl,
     configuration,
     setConfiguration,
-    facadeMaterial,
-    setFacadeMaterial,
-    hardware,
-    setHardware,
-    priceFrom,
-    setPriceFrom,
-    priceUnit,
-    setPriceUnit,
     badge,
     setBadge,
     advantages,

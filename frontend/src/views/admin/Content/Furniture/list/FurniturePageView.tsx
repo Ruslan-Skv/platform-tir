@@ -6,6 +6,7 @@ import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 
 import { getFurnitureImageUrl } from '../form/furniture-form.utils';
 import styles from './FurniturePage.module.css';
+import { MaterialGroupsEditor } from './MaterialGroupsEditor';
 import type { FurnitureAdminPageModel } from './hooks/useFurniturePage';
 
 type FurnitureAdminPageViewProps = {
@@ -24,9 +25,9 @@ export function FurnitureAdminPageView({ model }: FurnitureAdminPageViewProps) {
     handleSettingsFileSelect,
     uploadingCtaImage,
     handleCtaFileSelect,
-    addMaterial,
-    updateMaterial,
-    removeMaterial,
+    addAdvantage,
+    updateAdvantage,
+    removeAdvantage,
     addStep,
     updateStep,
     removeStep,
@@ -44,6 +45,49 @@ export function FurnitureAdminPageView({ model }: FurnitureAdminPageViewProps) {
   } = model;
 
   const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
+
+  /** Редактор карточек преимуществ («заголовок + текст»). */
+  const renderAdvantages = () =>
+    settingsForm ? (
+      <>
+        {settingsForm.advantages.map((item, index) => (
+          <div key={index} className={styles.itemBlock}>
+            <div className={styles.itemBlockHeader}>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок карточки {index + 1}</label>
+                <input
+                  type="text"
+                  value={item.title}
+                  onChange={(e) => updateAdvantage(index, 'title', e.target.value)}
+                  placeholder="Например: Бесплатный замер и 3D-проект"
+                  className={styles.input}
+                />
+              </div>
+              <button
+                type="button"
+                className={styles.removeRowBtn}
+                onClick={() => removeAdvantage(index)}
+              >
+                Удалить
+              </button>
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label}>Текст карточки</label>
+              <textarea
+                value={item.text}
+                onChange={(e) => updateAdvantage(index, 'text', e.target.value)}
+                placeholder="Короткое описание (2–3 предложения)"
+                className={styles.textarea}
+                rows={3}
+              />
+            </div>
+          </div>
+        ))}
+        <button type="button" className={styles.addRowBtn} onClick={addAdvantage}>
+          + Добавить преимущество
+        </button>
+      </>
+    ) : null;
 
   return (
     <div className={styles.page}>
@@ -179,87 +223,29 @@ export function FurnitureAdminPageView({ model }: FurnitureAdminPageViewProps) {
             <div className={styles.subformDivider} />
 
             <div className={styles.form}>
-              <h3 className={styles.subformTitle}>Таблица сравнения изделий</h3>
+              <h3 className={styles.subformTitle}>Преимущества мебели на заказ</h3>
               <div className={styles.field}>
                 <label className={styles.checkboxLabel}>
                   <input
                     type="checkbox"
-                    checked={settingsForm.comparisonShow}
-                    onChange={(e) => updateSettingsField('comparisonShow', e.target.checked)}
+                    checked={settingsForm.advantagesShow}
+                    onChange={(e) => updateSettingsField('advantagesShow', e.target.checked)}
                     className={styles.checkbox}
                   />
-                  Показывать таблицу сравнения на странице
+                  Показывать блок преимуществ на странице
                 </label>
               </div>
-              <div className={styles.fieldRow}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Заголовок таблицы</label>
-                  <input
-                    type="text"
-                    value={settingsForm.comparisonTitle}
-                    onChange={(e) => updateSettingsField('comparisonTitle', e.target.value)}
-                    placeholder="Сравнение видов мебели"
-                    className={styles.input}
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label className={styles.label}>Примечание под таблицей</label>
-                  <input
-                    type="text"
-                    value={settingsForm.comparisonNote}
-                    onChange={(e) => updateSettingsField('comparisonNote', e.target.value)}
-                    placeholder="Цены кухонь указаны за погонный метр…"
-                    className={styles.input}
-                  />
-                </div>
-              </div>
               <div className={styles.field}>
-                <span className={styles.label}>Колонки таблицы</span>
-                <div className={styles.checkboxGrid}>
-                  <label className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.comparisonShowConfiguration}
-                      onChange={(e) =>
-                        updateSettingsField('comparisonShowConfiguration', e.target.checked)
-                      }
-                      className={styles.checkbox}
-                    />
-                    Конфигурация
-                  </label>
-                  <label className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.comparisonShowFacade}
-                      onChange={(e) =>
-                        updateSettingsField('comparisonShowFacade', e.target.checked)
-                      }
-                      className={styles.checkbox}
-                    />
-                    Фасады
-                  </label>
-                  <label className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.comparisonShowHardware}
-                      onChange={(e) =>
-                        updateSettingsField('comparisonShowHardware', e.target.checked)
-                      }
-                      className={styles.checkbox}
-                    />
-                    Фурнитура
-                  </label>
-                  <label className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.comparisonShowPrice}
-                      onChange={(e) => updateSettingsField('comparisonShowPrice', e.target.checked)}
-                      className={styles.checkbox}
-                    />
-                    Цена
-                  </label>
-                </div>
+                <label className={styles.label}>Заголовок блока</label>
+                <input
+                  type="text"
+                  value={settingsForm.advantagesTitle}
+                  onChange={(e) => updateSettingsField('advantagesTitle', e.target.value)}
+                  placeholder="Преимущества мебели на заказ"
+                  className={styles.input}
+                />
               </div>
+              {renderAdvantages()}
             </div>
 
             <div className={styles.subformDivider} />
@@ -274,7 +260,7 @@ export function FurnitureAdminPageView({ model }: FurnitureAdminPageViewProps) {
                     onChange={(e) => updateSettingsField('materialsShow', e.target.checked)}
                     className={styles.checkbox}
                   />
-                  Показывать блок «Материалы и фурнитура» на странице
+                  Показывать блок материалов на странице
                 </label>
               </div>
               <div className={styles.field}>
@@ -283,141 +269,35 @@ export function FurnitureAdminPageView({ model }: FurnitureAdminPageViewProps) {
                   type="text"
                   value={settingsForm.materialsTitle}
                   onChange={(e) => updateSettingsField('materialsTitle', e.target.value)}
-                  placeholder="Материалы и фурнитура"
+                  placeholder="Материалы и фурнитура, с которыми мы работаем"
                   className={styles.input}
                 />
               </div>
-              {settingsForm.materials.map((material, index) => (
-                <div key={index} className={styles.fieldRow}>
-                  <div className={styles.field}>
-                    <label className={styles.label}>Материал {index + 1} — название</label>
-                    <input
-                      type="text"
-                      value={material.name}
-                      onChange={(e) => updateMaterial(index, 'name', e.target.value)}
-                      placeholder="МДФ в эмали"
-                      className={styles.input}
-                    />
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label}>Описание</label>
-                    <div className={styles.dynamicRow}>
-                      <input
-                        type="text"
-                        value={material.description}
-                        onChange={(e) => updateMaterial(index, 'description', e.target.value)}
-                        placeholder="Премиальные фасады в любой цвет по RAL…"
-                        className={styles.input}
-                      />
-                      <button
-                        type="button"
-                        className={styles.removeRowBtn}
-                        onClick={() => removeMaterial(index)}
-                      >
-                        Удалить
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              <button type="button" className={styles.addRowBtn} onClick={addMaterial}>
-                + Добавить материал
-              </button>
-            </div>
-
-            <div className={styles.subformDivider} />
-
-            <div className={styles.form}>
-              <h3 className={styles.subformTitle}>Калькулятор стоимости</h3>
               <div className={styles.field}>
                 <label className={styles.checkboxLabel}>
                   <input
                     type="checkbox"
-                    checked={settingsForm.calcShow}
-                    onChange={(e) => updateSettingsField('calcShow', e.target.checked)}
+                    checked={settingsForm.comparisonShow}
+                    onChange={(e) => updateSettingsField('comparisonShow', e.target.checked)}
                     className={styles.checkbox}
                   />
-                  Показывать калькулятор на странице
+                  Показывать таблицу сравнения под карточками каждой группы
                 </label>
               </div>
-              <div className={styles.fieldRow}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Заголовок калькулятора</label>
-                  <input
-                    type="text"
-                    value={settingsForm.calcTitle}
-                    onChange={(e) => updateSettingsField('calcTitle', e.target.value)}
-                    placeholder="Калькулятор стоимости мебели"
-                    className={styles.input}
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label className={styles.label}>Примечание под калькулятором</label>
-                  <input
-                    type="text"
-                    value={settingsForm.calcNote}
-                    onChange={(e) => updateSettingsField('calcNote', e.target.value)}
-                    placeholder="Расчёт предварительный: точную смету составит дизайнер…"
-                    className={styles.input}
-                  />
-                </div>
-              </div>
-              <div className={styles.fieldRow}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Сборка и установка, ₽</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={settingsForm.calcAssemblyPrice}
-                    onChange={(e) =>
-                      updateSettingsField('calcAssemblyPrice', Number(e.target.value))
-                    }
-                    className={styles.input}
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label className={styles.label}>Опция «Доставка», ₽</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={settingsForm.calcDeliveryPrice}
-                    onChange={(e) =>
-                      updateSettingsField('calcDeliveryPrice', Number(e.target.value))
-                    }
-                    className={styles.input}
-                  />
-                </div>
-              </div>
-              <div className={styles.fieldRow}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Опция «Премиум-фурнитура», ₽</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={settingsForm.calcPremiumHardwarePrice}
-                    onChange={(e) =>
-                      updateSettingsField('calcPremiumHardwarePrice', Number(e.target.value))
-                    }
-                    className={styles.input}
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label className={styles.label}>Минимальная сумма заказа, ₽</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={settingsForm.calcMinOrder}
-                    onChange={(e) => updateSettingsField('calcMinOrder', Number(e.target.value))}
-                    className={styles.input}
-                  />
-                </div>
-              </div>
               <div className={styles.field}>
+                <label className={styles.label}>Примечание под таблицами сравнения</label>
+                <input
+                  type="text"
+                  value={settingsForm.comparisonNote}
+                  onChange={(e) => updateSettingsField('comparisonNote', e.target.value)}
+                  placeholder="Стоимость показана относительно — «бюджетно», «средне», «дорого»…"
+                  className={styles.input}
+                />
                 <span className={styles.hint}>
-                  Цена изделий для калькулятора берётся из поля «Цена от» активных изделий: кухни —
-                  за погонный метр, остальная мебель — за изделие.
+                  Абсолютные цены в разделе не указываем — только относительные уровни стоимости.
                 </span>
               </div>
+              <MaterialGroupsEditor model={model} />
             </div>
 
             <div className={styles.subformDivider} />
@@ -723,8 +603,6 @@ export function FurnitureAdminPageView({ model }: FurnitureAdminPageViewProps) {
                       <th>Изделие</th>
                       <th>Категория</th>
                       <th>Конфигурация</th>
-                      <th>Фасады</th>
-                      <th>Цена от</th>
                       <th>Порядок</th>
                       <th>Статус</th>
                       <th>Действия</th>
@@ -745,12 +623,6 @@ export function FurnitureAdminPageView({ model }: FurnitureAdminPageViewProps) {
                             '—'}
                         </td>
                         <td>{product.configuration ?? '—'}</td>
-                        <td>{product.facadeMaterial ?? '—'}</td>
-                        <td>
-                          {product.priceFrom != null
-                            ? `${product.priceFrom} ₽${product.priceUnit ? `/${product.priceUnit}` : ''}`
-                            : '—'}
-                        </td>
                         <td>{product.sortOrder}</td>
                         <td>
                           <button

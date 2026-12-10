@@ -1,0 +1,673 @@
+/* ===== Горизонтальный аккордеон ===== */
+/* На широких экранах карточки стоят в ряд: раскрытая занимает всю оставшуюся ширину,
+   остальные свёрнуты в узкие «корешки» с вертикальным названием */
+.accordion {
+  --gap: 0.5rem;
+  --collapsed: 4rem;
+  --duration: 0.65s;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Свёрнутая карточка — узкий «корешок», раскрытая — занимает всё свободное место */
+  --flex-item: 0 1 var(--collapsed);
+  --flex-open: 1 1 0;
+  /* Ширина раскрытой карточки не зависит от её текущей ширины: текст не переверстывается,
+     пока идёт анимация */
+  --open-width: calc(100cqw - (var(--count) - 1) * (var(--collapsed) + var(--gap)) - 2px);
+
+  container-type: inline-size;
+
+  display: flex;
+  gap: var(--gap);
+  min-height: 22rem;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+/* Все карточки свёрнуты — «корешки» делят ширину поровну */
+.accordion[data-closed] {
+  --flex-item: 1 1 0;
+}
+
+/* Мало карточек — «корешки» делаем шире, чтобы блок выглядел сбалансированно */
+.accordion[data-count='3'] {
+  --collapsed: 5.5rem;
+}
+
+.accordion[data-count='2'] {
+  --collapsed: 8rem;
+}
+
+/* Много карточек — «корешки» уже, чтобы раскрытой оставалось больше места */
+.accordion:has(.accItem:nth-child(6)) {
+  --collapsed: 3.25rem;
+}
+
+.accItem {
+  position: relative;
+  display: flex;
+  flex: var(--flex-item);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  transition:
+    flex-basis var(--duration) var(--ease),
+    flex-grow var(--duration) var(--ease),
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    opacity 0.6s ease calc(var(--index) * 80ms),
+    transform 0.7s var(--ease) calc(var(--index) * 80ms);
+}
+
+.accItem:first-child {
+  border-top-left-radius: 1rem;
+  border-bottom-left-radius: 1rem;
+}
+
+.accItem:last-child {
+  border-top-right-radius: 1rem;
+  border-bottom-right-radius: 1rem;
+}
+
+.accItem:not(:first-child, :last-child) {
+  border-radius: 0.5rem;
+}
+
+.accItem:not([data-active]) {
+  cursor: pointer;
+}
+
+.accItem[data-active] {
+  flex: var(--flex-open);
+  background: #ffffff;
+}
+
+.accItem:not([data-active]):hover {
+  border-color: #d1d5db;
+  background: #ffffff;
+}
+
+/* Акцентная линия: у раскрытой карточки — сверху, у «корешка» появляется при наведении */
+.accItem::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--gradient-accent);
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition:
+    transform 0.45s var(--ease),
+    opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.accItem[data-active]::after {
+  top: 0;
+  bottom: auto;
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.accItem:not([data-active]):hover::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+/* «Корешок» — свернутая карточка: номер, вертикальное название и «плюс» */
+.accSpine {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--collapsed);
+  padding: 1.25rem 0 1rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  appearance: none;
+  transition:
+    opacity 0.2s ease,
+    visibility 0s linear 0.2s;
+}
+
+.accordion[data-closed] .accSpine {
+  right: 0;
+  width: auto;
+}
+
+.accSpine:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+
+.accItem[data-active] .accSpine {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.accIndex {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  color: #9ca3af;
+  transition: color 0.3s ease;
+}
+
+.accSpineName {
+  max-height: 100%;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  color: #374151;
+  transition: color 0.3s ease;
+}
+
+.accItem:not([data-active]):hover .accIndex {
+  color: var(--color-accent);
+}
+
+.accItem:not([data-active]):hover .accSpineName {
+  color: #111827;
+}
+
+.accPlus {
+  box-sizing: content-box;
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0.3125rem;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  color: #6b7280;
+  transition:
+    color 0.3s ease,
+    border-color 0.3s ease,
+    transform 0.45s var(--ease);
+}
+
+.accItem:not([data-active]):hover .accPlus {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  transform: rotate(90deg);
+}
+
+/* Раскрытая панель не сжимается вместе с карточкой: пока карточка свёрнута,
+   контент просто обрезается */
+.accPanel {
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  min-width: 0;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    visibility 0s linear 0.15s;
+}
+
+@supports (width: 1cqw) {
+  .accPanel {
+    flex-basis: var(--open-width);
+  }
+}
+
+.accPanelInner {
+  width: 100%;
+}
+
+.accItem[data-active] .accPanel {
+  visibility: visible;
+  opacity: 1;
+  transition:
+    opacity 0.5s ease calc(var(--duration) * 0.3),
+    visibility 0s;
+}
+
+/* ===== Цветной вариант ===== */
+/* Карточки по очереди красятся в два тона. Базовая пара — голубой и салатовый,
+   цвета вкладок видов мебели и изделий */
+.accordionTone .accItem {
+  --tone-rgb: 42 109 181;
+  --tone: #2a6db5;
+
+  border-color: rgb(var(--tone-rgb) / 30%);
+  background:
+    linear-gradient(180deg, rgb(var(--tone-rgb) / 18%), rgb(var(--tone-rgb) / 10%)), #ffffff;
+}
+
+.accordionTone .accItem:nth-child(even) {
+  --tone-rgb: 42 122 69;
+  --tone: #2a7a45;
+}
+
+/* Вторая пара — фиолетовый и фуксия: чтобы соседний цветной блок отличался по цвету */
+.accordionToneViolet .accItem {
+  --tone-rgb: 109 40 217;
+  --tone: #6d28d9;
+}
+
+.accordionToneViolet .accItem:nth-child(even) {
+  --tone-rgb: 162 28 175;
+  --tone: #a21caf;
+}
+
+.accordionTone .accItem[data-active] {
+  border-color: rgb(var(--tone-rgb) / 45%);
+  background: linear-gradient(135deg, rgb(var(--tone-rgb) / 12%), #ffffff 55%);
+}
+
+.accordionTone .accItem:not([data-active]):hover {
+  border-color: rgb(var(--tone-rgb) / 65%);
+  background:
+    linear-gradient(180deg, rgb(var(--tone-rgb) / 28%), rgb(var(--tone-rgb) / 16%)), #ffffff;
+}
+
+.accordionTone .accItem::after {
+  background: linear-gradient(90deg, rgb(var(--tone-rgb)), rgb(var(--tone-rgb) / 50%));
+}
+
+/* Названия карточек остаются чёрными, тон получают номер, «плюс» и заливка */
+.accordionTone .accIndex,
+.accordionTone .accItem:not([data-active]):hover .accIndex {
+  color: var(--tone);
+}
+
+.accordionTone .accPlus {
+  border-color: rgb(var(--tone-rgb) / 50%);
+  color: var(--tone);
+}
+
+.accordionTone .accItem:not([data-active]):hover .accPlus {
+  border-color: var(--tone);
+  color: var(--tone);
+}
+
+/* ===== Подсветка за курсором ===== */
+/* «Фонарик» следует за курсором по карточкам в тоне каждой карточки */
+.accordionSpotlight .accItem::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(
+    16rem circle at var(--mx, 50%) var(--my, 50%),
+    rgb(var(--tone-rgb, var(--color-accent-rgb)) / 22%),
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .accordionSpotlight .accItem:hover::before {
+    opacity: 1;
+  }
+}
+
+.accordionSpotlight .accSpine,
+.accordionSpotlight .accPanel {
+  z-index: 1;
+}
+
+/* ===== Карточка «значок + название + текст» ===== */
+.accCard {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+  width: 100%;
+  padding: 2rem 2.25rem;
+}
+
+.accCardIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 1.25rem;
+  /* В нейтральном оформлении значок — в мягком акцентном тоне, как линия карточки */
+  background: rgb(var(--color-accent-rgb) / 10%);
+  color: var(--color-accent);
+}
+
+/* В цветном оформлении значок залит тоном карточки */
+.accordionTone .accCardIcon {
+  background: linear-gradient(135deg, rgb(var(--tone-rgb) / 100%), rgb(var(--tone-rgb) / 76%));
+  box-shadow: 0 0.75rem 1.5rem -0.75rem rgb(var(--tone-rgb) / 80%);
+  color: #ffffff;
+}
+
+.accCardIcon svg {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+/* Значок «въезжает» в раскрытую карточку */
+@media (prefers-reduced-motion: no-preference) {
+  .accItem[data-active] .accCardIcon {
+    animation: accIconIn 0.7s var(--ease) 0.15s both;
+  }
+}
+
+@keyframes accIconIn {
+  from {
+    opacity: 0;
+    scale: 0.6;
+    rotate: -12deg;
+  }
+
+  to {
+    opacity: 1;
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+
+.accCardTitle {
+  margin: 0 0 0.5rem;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #111827;
+}
+
+.accCardText {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+/* Появление блока при прокрутке: карточки заходят по очереди */
+.accordion[data-reveal='pending'] .accItem {
+  opacity: 0;
+  transform: translateY(1.25rem);
+}
+
+/* ===== Вертикальный аккордеон на узких экранах ===== */
+@media (max-width: 899px) {
+  .accordion {
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .accordion .accItem {
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+    border-radius: 1rem;
+    background: #ffffff;
+  }
+
+  /* В цветном оформлении свёрнутые карточки оставляем белыми, как в нейтральном */
+  .accordionTone .accordion .accItem {
+    border-color: #e5e7eb;
+    background: #ffffff;
+  }
+
+  .accordionTone .accItem[data-active] {
+    border-color: rgb(var(--tone-rgb) / 45%);
+    background: #ffffff;
+  }
+
+  /* Акцентная линия переезжает на левый край карточки */
+  .accItem::after,
+  .accItem[data-active]::after {
+    top: 0;
+    right: auto;
+    bottom: 0;
+    width: 3px;
+    height: auto;
+    transform-origin: center top;
+  }
+
+  .accSpine,
+  .accordion[data-closed] .accSpine,
+  .accItem[data-active] .accSpine {
+    position: static;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 0.875rem;
+    width: auto;
+    padding: 0.9375rem 1.125rem;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  /* «Фонарик» рисуется под контентом карточки */
+  .accordionSpotlight .accordion .accSpine,
+  .accordionSpotlight .accordion .accPanel {
+    position: relative;
+  }
+
+  .accSpineName {
+    writing-mode: horizontal-tb;
+    transform: none;
+    font-size: 1.0625rem;
+    text-align: left;
+    color: #111827;
+  }
+
+  .accIndex {
+    margin-top: 0.125rem;
+  }
+
+  .accPlus {
+    flex-shrink: 0;
+    margin-left: auto;
+    transition:
+      color 0.3s ease,
+      border-color 0.3s ease,
+      transform 0.45s var(--ease);
+  }
+
+  .accItem[data-active] .accPlus {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+    transform: rotate(45deg);
+  }
+
+  .accordionTone .accItem[data-active] .accPlus {
+    border-color: var(--tone);
+    color: var(--tone);
+  }
+
+  /* Высота раскрытия анимируется через 0fr → 1fr */
+  .accPanel,
+  .accItem[data-active] .accPanel {
+    display: grid;
+    flex: none;
+    width: auto;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      grid-template-rows 0.45s var(--ease),
+      opacity 0.25s ease,
+      visibility 0s linear 0.45s;
+  }
+
+  .accItem[data-active] .accPanel {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+    transition:
+      grid-template-rows 0.5s var(--ease),
+      opacity 0.4s ease 0.1s,
+      visibility 0s;
+  }
+
+  /* Отступы раскрытого контента — на обёртке, поэтому они одинаковы для любого наполнения */
+  .accPanelInner {
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 1.125rem;
+    transition: padding 0.45s var(--ease);
+  }
+
+  .accItem[data-active] .accPanelInner {
+    padding-bottom: 1.25rem;
+  }
+
+  .accCard {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 0;
+  }
+
+  .accCardIcon {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+
+  .accCardIcon svg {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .accCardTitle {
+    font-size: 1.25rem;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 899px) {
+  .accCard {
+    flex-direction: row;
+    align-items: center;
+    gap: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .accItem,
+  .accItem::after,
+  .accItem::before,
+  .accPanel,
+  .accPanelInner,
+  .accPlus {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+/* ===== Тёмная тема ===== */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accItem {
+  border-color: #374151;
+  background: #111827;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accItem[data-active] {
+  background: #0f172a;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accItem:not([data-active]):hover {
+  border-color: #4b5563;
+  background: #1f2937;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accSpineName {
+  color: #d1d5db;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark'])
+  .accItem:not([data-active]):hover
+  .accSpineName {
+  color: #f9fafb;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accPlus {
+  border-color: #4b5563;
+  color: #9ca3af;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accCardTitle {
+  color: #f9fafb;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accCardText {
+  color: #d1d5db;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accCardIcon {
+  background: rgb(var(--color-accent-rgb) / 24%);
+  color: #f3a9c4;
+}
+
+/* Цветное оформление: на тёмном фоне тона светлее и насыщеннее */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accordionTone .accItem {
+  --tone: #93c5fd;
+
+  border-color: rgb(var(--tone-rgb) / 55%);
+  background:
+    linear-gradient(180deg, rgb(var(--tone-rgb) / 30%), rgb(var(--tone-rgb) / 14%)), #111827;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accordionTone .accItem:nth-child(even) {
+  --tone: #8ce0a9;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accordionToneViolet .accItem {
+  --tone: #c4b5fd;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark'])
+  .accordionToneViolet
+  .accItem:nth-child(even) {
+  --tone: #f0abfc;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accordionTone .accItem[data-active] {
+  border-color: rgb(var(--tone-rgb) / 70%);
+  background: linear-gradient(135deg, rgb(var(--tone-rgb) / 24%), #0f172a 55%);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark'])
+  .accordionTone
+  .accItem:not([data-active]):hover {
+  border-color: rgb(var(--tone-rgb) / 85%);
+  background:
+    linear-gradient(180deg, rgb(var(--tone-rgb) / 42%), rgb(var(--tone-rgb) / 22%)), #111827;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .accordionTone .accPlus {
+  border-color: rgb(var(--tone-rgb) / 70%);
+}
+
+@media (max-width: 899px) {
+  :where(html[data-theme='dark'], [data-app-theme='dark']) .accordion .accItem {
+    background: #0f172a;
+  }
+
+  :where(html[data-theme='dark'], [data-app-theme='dark']) .accSpineName {
+    color: #f9fafb;
+  }
+
+  :where(html[data-theme='dark'], [data-app-theme='dark']) .accordionTone .accordion .accItem {
+    border-color: #374151;
+    background: #0f172a;
+  }
+
+  :where(html[data-theme='dark'], [data-app-theme='dark']) .accordionTone .accItem[data-active] {
+    border-color: rgb(var(--tone-rgb) / 70%);
+    background: #0f172a;
+  }
+}

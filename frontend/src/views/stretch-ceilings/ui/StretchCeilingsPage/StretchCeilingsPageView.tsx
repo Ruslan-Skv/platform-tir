@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  CheckCircleIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -15,14 +14,15 @@ import {
 
 import Link from 'next/link';
 
-import type {
-  StretchCeilingsComparisonItem,
-  StretchCeilingsInfoCard,
-} from '@/shared/api/stretch-ceilings';
+import type { StretchCeilingsComparisonItem } from '@/shared/api/stretch-ceilings';
 import type { CeilingFabric } from '@/shared/api/stretch-ceilings';
 import { VideoPlayer } from '@/shared/ui/VideoPlayer';
 
 import { CeilingCalculator } from './CeilingCalculator';
+import {
+  StretchCeilingsAdvantagesAccordion,
+  StretchCeilingsInfoAccordion,
+} from './StretchCeilingsAccordions';
 import { StretchCeilingsCtaBlock } from './StretchCeilingsCtaBlock';
 import styles from './StretchCeilingsPage.module.css';
 import type { StretchCeilingsPageModel } from './hooks/useStretchCeilingsPage';
@@ -115,57 +115,6 @@ function FabricCard({
         )}
       </div>
     </article>
-  );
-}
-
-/** Преимущества натяжных потолков. */
-function AdvantagesBlock({ items, title }: { items: StretchCeilingsInfoCard[]; title: string }) {
-  return (
-    <section className={styles.infoSection} aria-label="Преимущества натяжных потолков">
-      <h2 className={styles.sectionTitle}>{title}</h2>
-      <ul className={styles.infoGrid}>
-        {items.map((item) => (
-          <li key={item.title} className={styles.infoCard}>
-            <span className={styles.infoIcon}>
-              <CheckCircleIcon aria-hidden="true" />
-            </span>
-            <h3 className={styles.infoTitle}>{item.title}</h3>
-            <p className={styles.infoText}>{item.text}</p>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** Универсальный блок карточек «заголовок + текст» (конструкции, световые решения). */
-function InfoCardsBlock({
-  items,
-  title,
-  label,
-  icon,
-}: {
-  items: StretchCeilingsInfoCard[];
-  title: string;
-  label: string;
-  icon: 'construction' | 'lighting';
-}) {
-  const Icon = icon === 'lighting' ? LightBulbIcon : CubeIcon;
-  return (
-    <section className={styles.infoSection} aria-label={label}>
-      <h2 className={styles.sectionTitle}>{title}</h2>
-      <ul className={styles.infoGrid}>
-        {items.map((item) => (
-          <li key={item.title} className={styles.infoCard}>
-            <span className={styles.infoIcon}>
-              <Icon aria-hidden="true" />
-            </span>
-            <h3 className={styles.infoTitle}>{item.title}</h3>
-            <p className={styles.infoText}>{item.text}</p>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -312,7 +261,7 @@ export function StretchCeilingsPageView({ model }: { model: StretchCeilingsPageM
         </section>
 
         {settings.advantagesShow !== false && advantages.length > 0 && (
-          <AdvantagesBlock
+          <StretchCeilingsAdvantagesAccordion
             items={advantages}
             title={settings.advantagesTitle?.trim() || DEFAULT_ADVANTAGES_TITLE}
           />
@@ -342,20 +291,20 @@ export function StretchCeilingsPageView({ model }: { model: StretchCeilingsPageM
         )}
 
         {settings.constructionsShow !== false && constructions.length > 0 && (
-          <InfoCardsBlock
+          <StretchCeilingsInfoAccordion
             items={constructions}
             title={settings.constructionsTitle?.trim() || DEFAULT_CONSTRUCTIONS_TITLE}
             label="Конструкции и профильные системы"
-            icon="construction"
+            icon={CubeIcon}
           />
         )}
 
         {settings.lightingShow !== false && lighting.length > 0 && (
-          <InfoCardsBlock
+          <StretchCeilingsInfoAccordion
             items={lighting}
             title={settings.lightingTitle?.trim() || DEFAULT_LIGHTING_TITLE}
             label="Световые решения"
-            icon="lighting"
+            icon={LightBulbIcon}
           />
         )}
 

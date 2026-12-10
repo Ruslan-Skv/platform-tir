@@ -2059,6 +2059,8 @@ model FurnitureCategory {
 }
 
 /// Изделие в категории (прямая кухня, угловой шкаф-купе, модульная гардеробная и т.д.).
+/// Описывает вид мебели (конфигурация, размеры, сценарий использования).
+/// Материалы и фурнитура — в общем блоке «Материалы» страницы, чтобы их не дублировать в каждом изделии.
 model FurnitureProduct {
   id              String            @id @default(cuid())
   categoryId      String
@@ -2071,16 +2073,9 @@ model FurnitureProduct {
   videoUrl        String?
   /// Конфигурация («Прямая», «Угловая», «П-образная», «Встроенная», «Корпусная»)
   configuration   String?
-  /// Материал фасадов («ЛДСП Egger», «МДФ в плёнке ПВХ», «МДФ эмаль», «Шпон»)
-  facadeMaterial  String?
-  /// Фурнитура («Blum», «Hettich», «Boyard», «GTV»)
-  hardware        String?
   /// Дополнительные характеристики пары «название — значение» ([{ label, value }])
   characteristics Json?
   advantages      String[] // Список преимуществ карточки
-  priceFrom       Int? // Цена «от», ₽
-  /// Единица цены: «пог. м» (кухни), «м²», null — за изделие целиком
-  priceUnit       String?
   badge           String? // Метка карточки («Хит», «Премиум»)
   sortOrder       Int               @default(0)
   isActive        Boolean           @default(true)
@@ -2092,7 +2087,8 @@ model FurnitureProduct {
   @@map("furniture_products")
 }
 
-/// Настройки публичной страницы «Мебель» (герой-блок + SEO + калькулятор + материалы + FAQ + этапы), единственная запись с id="main".
+/// Настройки публичной страницы «Мебель» (герой-блок + SEO + преимущества + материалы + FAQ + этапы),
+/// единственная запись с id="main". Цен и калькулятора нет: раздел не привязан к конкретным ценам.
 model FurniturePageBlock {
   id             String  @id @default("main")
   title          String  @default("Мебель")
@@ -2102,33 +2098,21 @@ model FurniturePageBlock {
   seoTitle       String?
   seoDescription String? @db.Text
 
-  // Таблица сравнения изделий
-  comparisonShow              Boolean @default(true)
-  comparisonTitle             String?
-  comparisonNote              String? @db.Text
-  comparisonShowConfiguration Boolean @default(true)
-  comparisonShowFacade        Boolean @default(true)
-  comparisonShowHardware      Boolean @default(true)
-  comparisonShowPrice         Boolean @default(true)
+  // Преимущества мебели на заказ
+  advantagesShow  Boolean @default(true)
+  advantagesTitle String?
+  /// Преимущества ([{ title, text }])
+  advantages      Json?
 
-  // Блок «Материалы и фурнитура»
+  // Материалы и фурнитура: группы (фурнитура, фасады, столешницы...) с карточками и сравнением
   materialsShow  Boolean @default(true)
   materialsTitle String?
-  /// Карточки материалов и фурнитуры ([{ name, description }])
+  /// Группы материалов ([{ name, description, params: string[], items: [{ name, tagline, description, imageUrl, advantages, values: string[] }] }])
+  /// params — названия параметров (строки таблицы сравнения), values у карточки — значения по порядку params
   materials      Json?
-
-  // Калькулятор стоимости
-  calcShow                 Boolean @default(true)
-  calcTitle                String?
-  calcNote                 String? @db.Text
-  /// Сборка и установка изделия, ₽
-  calcAssemblyPrice        Int     @default(3000)
-  /// Опция «Доставка», ₽
-  calcDeliveryPrice        Int     @default(1500)
-  /// Опция «Премиум-фурнитура (Blum/Hettich)», ₽ за изделие
-  calcPremiumHardwarePrice Int     @default(5900)
-  /// Минимальная сумма заказа калькулятора, ₽
-  calcMinOrder             Int     @default(15000)
+  /// Показывать таблицу сравнения под карточками каждой группы
+  comparisonShow Boolean @default(true)
+  comparisonNote String? @db.Text
 
   // Этапы работы ([{ title, description }])
   steps Json?

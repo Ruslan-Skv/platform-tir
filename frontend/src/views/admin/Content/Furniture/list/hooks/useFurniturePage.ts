@@ -6,7 +6,8 @@ import type {
   AdminFurnitureCategory,
   AdminFurnitureProduct,
   FurnitureFaqItem,
-  FurnitureMaterialItem,
+  FurnitureInfoCard,
+  FurnitureMaterialGroup,
   FurnitureStep,
 } from '@/shared/api/furniture';
 import {
@@ -28,23 +29,14 @@ export interface FurnitureSettingsForm {
   seoTitle: string;
   seoDescription: string;
   heroImageUrl: string;
-  comparisonShow: boolean;
-  comparisonTitle: string;
-  comparisonNote: string;
-  comparisonShowConfiguration: boolean;
-  comparisonShowFacade: boolean;
-  comparisonShowHardware: boolean;
-  comparisonShowPrice: boolean;
+  advantagesShow: boolean;
+  advantagesTitle: string;
+  advantages: FurnitureInfoCard[];
   materialsShow: boolean;
   materialsTitle: string;
-  materials: FurnitureMaterialItem[];
-  calcShow: boolean;
-  calcTitle: string;
-  calcNote: string;
-  calcAssemblyPrice: number;
-  calcDeliveryPrice: number;
-  calcPremiumHardwarePrice: number;
-  calcMinOrder: number;
+  materials: FurnitureMaterialGroup[];
+  comparisonShow: boolean;
+  comparisonNote: string;
   steps: FurnitureStep[];
   faq: FurnitureFaqItem[];
   ctaBackgroundColor: string;
@@ -55,6 +47,72 @@ export interface FurnitureSettingsForm {
   ctaShowButtons: boolean;
 }
 
+type MaterialItemTextField = 'name' | 'tagline' | 'description' | 'imageUrl';
+type MaterialGroupTextField = 'name' | 'description';
+
+/** Меняет местами элемент списка с соседним (direction: -1 — выше, 1 — ниже). */
+function moveListItem<T>(list: T[], index: number, direction: -1 | 1): T[] {
+  const target = index + direction;
+  if (target < 0 || target >= list.length) return list;
+  const next = [...list];
+  const [item] = next.splice(index, 1);
+  next.splice(target, 0, item as T);
+  return next;
+}
+
+/**
+ * Приводит группы материалов к виду формы: у каждой карточки — значения
+ * под все параметры группы (на сайте значения хранятся по порядку params).
+ */
+function toMaterialGroups(groups: FurnitureMaterialGroup[] | null | undefined) {
+  return (groups ?? []).map((group) => {
+    const params = group.params ?? [];
+    return {
+      ...group,
+      description: group.description ?? '',
+      params,
+      items: (group.items ?? []).map((item) => ({
+        ...item,
+        tagline: item.tagline ?? '',
+        imageUrl: item.imageUrl ?? '',
+        advantages: item.advantages ?? [],
+        values: params.map((_, index) => item.values?.[index] ?? ''),
+      })),
+    };
+  });
+}
+
+/**
+ * Убирает из групп пустые параметры, а также карточки без названия или описания;
+ * значения карточек пересобираются под оставшиеся параметры.
+ */
+function compactMaterials(groups: FurnitureMaterialGroup[]): FurnitureMaterialGroup[] {
+  return groups
+    .map((group) => {
+      const params = group.params ?? [];
+      const keptIndexes = params
+        .map((label, index) => (label.trim() ? index : -1))
+        .filter((index) => index >= 0);
+      const items = (group.items ?? [])
+        .map((item) => ({
+          name: item.name.trim(),
+          tagline: (item.tagline ?? '').trim(),
+          description: item.description.trim(),
+          imageUrl: (item.imageUrl ?? '').trim(),
+          advantages: (item.advantages ?? []).map((advantage) => advantage.trim()).filter(Boolean),
+          values: keptIndexes.map((index) => (item.values?.[index] ?? '').trim()),
+        }))
+        .filter((item) => item.name && item.description);
+      return {
+        name: group.name.trim(),
+        description: (group.description ?? '').trim(),
+        params: keptIndexes.map((index) => params[index]!.trim()),
+        items,
+      };
+    })
+    .filter((group) => group.name && group.items.length > 0);
+}
+
 export function useFurnitureAdminPage() {
   const [categories, setCategories] = useState<AdminFurnitureCategory[]>([]);
   const [products, setProducts] = useState<AdminFurnitureProduct[]>([]);
@@ -63,6 +121,8 @@ export function useFurnitureAdminPage() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [uploadingSettingsImage, setUploadingSettingsImage] = useState(false);
   const [uploadingCtaImage, setUploadingCtaImage] = useState(false);
+  /** Ключ карточки материала («группа:карточка»), для которой загружается изображение */
+  const [uploadingMaterialImage, setUploadingMaterialImage] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<
     | { kind: 'category'; id: string; name: string; note?: string }
@@ -93,23 +153,14 @@ export function useFurnitureAdminPage() {
         seoTitle: settings.seoTitle ?? '',
         seoDescription: settings.seoDescription ?? '',
         heroImageUrl: settings.heroImageUrl ?? '',
-        comparisonShow: settings.comparisonShow ?? true,
-        comparisonTitle: settings.comparisonTitle ?? '',
-        comparisonNote: settings.comparisonNote ?? '',
-        comparisonShowConfiguration: settings.comparisonShowConfiguration ?? true,
-        comparisonShowFacade: settings.comparisonShowFacade ?? true,
-        comparisonShowHardware: settings.comparisonShowHardware ?? true,
-        comparisonShowPrice: settings.comparisonShowPrice ?? true,
+        advantagesShow: settings.advantagesShow ?? true,
+        advantagesTitle: settings.advantagesTitle ?? '',
+        advantages: settings.advantages ?? [],
         materialsShow: settings.materialsShow ?? true,
         materialsTitle: settings.materialsTitle ?? '',
-        materials: settings.materials ?? [],
-        calcShow: settings.calcShow ?? true,
-        calcTitle: settings.calcTitle ?? '',
-        calcNote: settings.calcNote ?? '',
-        calcAssemblyPrice: settings.calcAssemblyPrice ?? 3000,
-        calcDeliveryPrice: settings.calcDeliveryPrice ?? 1500,
-        calcPremiumHardwarePrice: settings.calcPremiumHardwarePrice ?? 5900,
-        calcMinOrder: settings.calcMinOrder ?? 15000,
+        materials: toMaterialGroups(settings.materials),
+        comparisonShow: settings.comparisonShow ?? true,
+        comparisonNote: settings.comparisonNote ?? '',
         steps: settings.steps ?? [],
         faq: settings.faq ?? [],
         ctaBackgroundColor: settings.ctaBackgroundColor ?? '',
@@ -149,25 +200,16 @@ export function useFurnitureAdminPage() {
         heroImageUrl: settingsForm.heroImageUrl.trim(),
         seoTitle: settingsForm.seoTitle.trim(),
         seoDescription: settingsForm.seoDescription.trim(),
-        comparisonShow: settingsForm.comparisonShow,
-        comparisonTitle: settingsForm.comparisonTitle.trim(),
-        comparisonNote: settingsForm.comparisonNote.trim(),
-        comparisonShowConfiguration: settingsForm.comparisonShowConfiguration,
-        comparisonShowFacade: settingsForm.comparisonShowFacade,
-        comparisonShowHardware: settingsForm.comparisonShowHardware,
-        comparisonShowPrice: settingsForm.comparisonShowPrice,
+        advantagesShow: settingsForm.advantagesShow,
+        advantagesTitle: settingsForm.advantagesTitle.trim(),
+        advantages: settingsForm.advantages
+          .map((item) => ({ title: item.title.trim(), text: item.text.trim() }))
+          .filter((item) => item.title && item.text),
         materialsShow: settingsForm.materialsShow,
         materialsTitle: settingsForm.materialsTitle.trim(),
-        materials: settingsForm.materials
-          .map((item) => ({ name: item.name.trim(), description: item.description.trim() }))
-          .filter((item) => item.name && item.description),
-        calcShow: settingsForm.calcShow,
-        calcTitle: settingsForm.calcTitle.trim(),
-        calcNote: settingsForm.calcNote.trim(),
-        calcAssemblyPrice: settingsForm.calcAssemblyPrice,
-        calcDeliveryPrice: settingsForm.calcDeliveryPrice,
-        calcPremiumHardwarePrice: settingsForm.calcPremiumHardwarePrice,
-        calcMinOrder: settingsForm.calcMinOrder,
+        materials: compactMaterials(settingsForm.materials),
+        comparisonShow: settingsForm.comparisonShow,
+        comparisonNote: settingsForm.comparisonNote.trim(),
         steps: settingsForm.steps
           .map((step) => ({ title: step.title.trim(), description: step.description.trim() }))
           .filter((step) => step.title && step.description),
@@ -224,26 +266,221 @@ export function useFurnitureAdminPage() {
     }
   };
 
-  // ===== Материалы и фурнитура =====
-  const addMaterial = () =>
+  // ===== Преимущества =====
+  const addAdvantage = () =>
     setSettingsForm((prev) =>
-      prev ? { ...prev, materials: [...prev.materials, { name: '', description: '' }] } : prev
+      prev ? { ...prev, advantages: [...prev.advantages, { title: '', text: '' }] } : prev
     );
-  const updateMaterial = (index: number, field: 'name' | 'description', value: string) =>
+  const updateAdvantage = (index: number, field: 'title' | 'text', value: string) =>
     setSettingsForm((prev) =>
       prev
         ? {
             ...prev,
-            materials: prev.materials.map((item, i) =>
+            advantages: prev.advantages.map((item, i) =>
               i === index ? { ...item, [field]: value } : item
             ),
           }
         : prev
     );
-  const removeMaterial = (index: number) =>
+  const removeAdvantage = (index: number) =>
+    setSettingsForm((prev) =>
+      prev ? { ...prev, advantages: prev.advantages.filter((_, i) => i !== index) } : prev
+    );
+
+  // ===== Материалы: общий помощник по изменению одной группы =====
+  const patchMaterialGroup = useCallback(
+    (groupIndex: number, patch: (group: FurnitureMaterialGroup) => FurnitureMaterialGroup) => {
+      setSettingsForm((prev) =>
+        prev
+          ? {
+              ...prev,
+              materials: prev.materials.map((group, i) =>
+                i === groupIndex ? patch(group) : group
+              ),
+            }
+          : prev
+      );
+    },
+    []
+  );
+
+  // ===== Материалы: группы =====
+  const addMaterialGroup = () =>
+    setSettingsForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            materials: [...prev.materials, { name: '', description: '', params: [], items: [] }],
+          }
+        : prev
+    );
+  const updateMaterialGroup = (index: number, field: MaterialGroupTextField, value: string) =>
+    setSettingsForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            materials: prev.materials.map((group, i) =>
+              i === index ? { ...group, [field]: value } : group
+            ),
+          }
+        : prev
+    );
+  const removeMaterialGroup = (index: number) =>
     setSettingsForm((prev) =>
       prev ? { ...prev, materials: prev.materials.filter((_, i) => i !== index) } : prev
     );
+  const moveMaterialGroup = (index: number, direction: -1 | 1) =>
+    setSettingsForm((prev) =>
+      prev ? { ...prev, materials: moveListItem(prev.materials, index, direction) } : prev
+    );
+
+  // ===== Материалы: параметры (строки таблицы сравнения) =====
+  const addMaterialParam = (groupIndex: number) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      params: [...group.params, ''],
+      items: group.items.map((item) => ({ ...item, values: [...item.values, ''] })),
+    }));
+  const updateMaterialParam = (groupIndex: number, paramIndex: number, value: string) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      params: group.params.map((param, i) => (i === paramIndex ? value : param)),
+    }));
+  const removeMaterialParam = (groupIndex: number, paramIndex: number) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      params: group.params.filter((_, i) => i !== paramIndex),
+      items: group.items.map((item) => ({
+        ...item,
+        values: item.values.filter((_, i) => i !== paramIndex),
+      })),
+    }));
+  const moveMaterialParam = (groupIndex: number, paramIndex: number, direction: -1 | 1) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      params: moveListItem(group.params, paramIndex, direction),
+      items: group.items.map((item) => ({
+        ...item,
+        values: moveListItem(item.values, paramIndex, direction),
+      })),
+    }));
+
+  // ===== Материалы: карточки =====
+  const addMaterialItem = (groupIndex: number) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      items: [
+        ...group.items,
+        {
+          name: '',
+          tagline: '',
+          description: '',
+          imageUrl: '',
+          advantages: [],
+          values: group.params.map(() => ''),
+        },
+      ],
+    }));
+  const updateMaterialItem = (
+    groupIndex: number,
+    itemIndex: number,
+    field: MaterialItemTextField,
+    value: string
+  ) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      items: group.items.map((item, i) => (i === itemIndex ? { ...item, [field]: value } : item)),
+    }));
+  const removeMaterialItem = (groupIndex: number, itemIndex: number) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      items: group.items.filter((_, i) => i !== itemIndex),
+    }));
+  const moveMaterialItem = (groupIndex: number, itemIndex: number, direction: -1 | 1) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      items: moveListItem(group.items, itemIndex, direction),
+    }));
+  /** Значение параметра группы в карточке (колонка таблицы сравнения). */
+  const updateMaterialItemValue = (
+    groupIndex: number,
+    itemIndex: number,
+    paramIndex: number,
+    value: string
+  ) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      items: group.items.map((item, i) =>
+        i === itemIndex
+          ? {
+              ...item,
+              values: item.values.map((itemValue, valueIndex) =>
+                valueIndex === paramIndex ? value : itemValue
+              ),
+            }
+          : item
+      ),
+    }));
+  const addMaterialItemAdvantage = (groupIndex: number, itemIndex: number) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      items: group.items.map((item, i) =>
+        i === itemIndex ? { ...item, advantages: [...item.advantages, ''] } : item
+      ),
+    }));
+  const updateMaterialItemAdvantage = (
+    groupIndex: number,
+    itemIndex: number,
+    advantageIndex: number,
+    value: string
+  ) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      items: group.items.map((item, i) =>
+        i === itemIndex
+          ? {
+              ...item,
+              advantages: item.advantages.map((advantage, advantageI) =>
+                advantageI === advantageIndex ? value : advantage
+              ),
+            }
+          : item
+      ),
+    }));
+  const removeMaterialItemAdvantage = (
+    groupIndex: number,
+    itemIndex: number,
+    advantageIndex: number
+  ) =>
+    patchMaterialGroup(groupIndex, (group) => ({
+      ...group,
+      items: group.items.map((item, i) =>
+        i === itemIndex
+          ? { ...item, advantages: item.advantages.filter((_, ai) => ai !== advantageIndex) }
+          : item
+      ),
+    }));
+
+  const handleMaterialItemImageSelect = async (
+    groupIndex: number,
+    itemIndex: number,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const key = `${groupIndex}:${itemIndex}`;
+    setUploadingMaterialImage(key);
+    try {
+      const { imageUrl } = await uploadFurnitureImage(file);
+      updateMaterialItem(groupIndex, itemIndex, 'imageUrl', imageUrl);
+      showMessage('success', 'Изображение материала загружено — не забудьте сохранить');
+    } catch (err) {
+      showMessage('error', err instanceof Error ? err.message : 'Ошибка загрузки');
+    } finally {
+      setUploadingMaterialImage(null);
+      e.target.value = '';
+    }
+  };
 
   // ===== Этапы работы =====
   const addStep = () =>
@@ -335,9 +572,27 @@ export function useFurnitureAdminPage() {
     handleSettingsFileSelect,
     uploadingCtaImage,
     handleCtaFileSelect,
-    addMaterial,
-    updateMaterial,
-    removeMaterial,
+    addAdvantage,
+    updateAdvantage,
+    removeAdvantage,
+    addMaterialGroup,
+    updateMaterialGroup,
+    removeMaterialGroup,
+    moveMaterialGroup,
+    addMaterialParam,
+    updateMaterialParam,
+    removeMaterialParam,
+    moveMaterialParam,
+    addMaterialItem,
+    updateMaterialItem,
+    removeMaterialItem,
+    moveMaterialItem,
+    updateMaterialItemValue,
+    addMaterialItemAdvantage,
+    updateMaterialItemAdvantage,
+    removeMaterialItemAdvantage,
+    uploadingMaterialImage,
+    handleMaterialItemImageSelect,
     addStep,
     updateStep,
     removeStep,

@@ -39,16 +39,6 @@ export class UpdateFurnitureProductDto {
   @IsOptional()
   configuration?: string;
 
-  /** Материал фасадов: «ЛДСП Egger», «МДФ в плёнке ПВХ», «МДФ эмаль», «Шпон» */
-  @IsString()
-  @IsOptional()
-  facadeMaterial?: string;
-
-  /** Фурнитура: «Blum», «Hettich», «Boyard», «GTV» */
-  @IsString()
-  @IsOptional()
-  hardware?: string;
-
   @IsArray()
   @IsOptional()
   characteristics?: ProductCharacteristicItemDto[];
@@ -56,16 +46,6 @@ export class UpdateFurnitureProductDto {
   @IsArray()
   @IsOptional()
   advantages?: string[];
-
-  /** Цена «от», ₽ */
-  @IsInt()
-  @IsOptional()
-  priceFrom?: number;
-
-  /** Единица цены: «пог. м» (кухни), «м²», пусто — за изделие целиком */
-  @IsString()
-  @IsOptional()
-  priceUnit?: string;
 
   @IsString()
   @IsOptional()

@@ -21,10 +21,30 @@ export interface FurnitureFaqItem {
   answer: string;
 }
 
-/** Карточка блока «Материалы и фурнитура». */
+/** Карточка «заголовок + текст» (преимущества мебели на заказ). */
+export interface FurnitureInfoCard {
+  title: string;
+  text: string;
+}
+
+/** Карточка материала или бренда внутри группы (Blum, МДФ в эмали и т.д.). */
 export interface FurnitureMaterialItem {
   name: string;
+  tagline: string | null;
   description: string;
+  imageUrl: string | null;
+  advantages: string[];
+  /** Значения параметров группы — по порядку params (строки таблицы сравнения) */
+  values: string[];
+}
+
+/** Группа материалов (фурнитура, фасады, столешницы...) с параметрами для таблицы сравнения. */
+export interface FurnitureMaterialGroup {
+  name: string;
+  description: string | null;
+  /** Названия параметров — строки таблицы сравнения группы */
+  params: string[];
+  items: FurnitureMaterialItem[];
 }
 
 /** Изделие в категории (прямая кухня, угловой шкаф-купе, модульная гардеробная и т.д.). */
@@ -40,16 +60,8 @@ export interface FurnitureProduct {
   videoUrl: string | null;
   /** Конфигурация: «Прямая», «Угловая», «П-образная», «Встроенная», «Корпусная» */
   configuration: string | null;
-  /** Материал фасадов: «ЛДСП Egger», «МДФ в плёнке ПВХ», «МДФ эмаль», «Шпон» */
-  facadeMaterial: string | null;
-  /** Фурнитура: «Blum», «Hettich», «Boyard», «GTV» */
-  hardware: string | null;
   characteristics: ProductCharacteristicItem[] | null;
   advantages: string[];
-  /** Цена «от», ₽ */
-  priceFrom: number | null;
-  /** Единица цены: «пог. м» (кухни), «м²», null — за изделие целиком */
-  priceUnit: string | null;
   badge: string | null;
   sortOrder: number;
   isActive: boolean;
@@ -67,7 +79,7 @@ export interface FurnitureCategory {
   products: FurnitureProduct[];
 }
 
-/** Настройки публичной страницы «Мебель». */
+/** Настройки публичной страницы «Мебель». Цен и калькулятора нет: раздел не привязан к ценам. */
 export interface FurniturePageSettings {
   id: string;
   title: string;
@@ -76,23 +88,15 @@ export interface FurniturePageSettings {
   heroImageUrl: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
-  comparisonShow: boolean;
-  comparisonTitle: string | null;
-  comparisonNote: string | null;
-  comparisonShowConfiguration: boolean;
-  comparisonShowFacade: boolean;
-  comparisonShowHardware: boolean;
-  comparisonShowPrice: boolean;
+  advantagesShow: boolean;
+  advantagesTitle: string | null;
+  advantages: FurnitureInfoCard[] | null;
   materialsShow: boolean;
   materialsTitle: string | null;
-  materials: FurnitureMaterialItem[] | null;
-  calcShow: boolean;
-  calcTitle: string | null;
-  calcNote: string | null;
-  calcAssemblyPrice: number;
-  calcDeliveryPrice: number;
-  calcPremiumHardwarePrice: number;
-  calcMinOrder: number;
+  materials: FurnitureMaterialGroup[] | null;
+  /** Показывать таблицу сравнения под карточками каждой группы материалов */
+  comparisonShow: boolean;
+  comparisonNote: string | null;
   steps: FurnitureStep[] | null;
   faq: FurnitureFaqItem[] | null;
   ctaBackgroundColor: string | null;

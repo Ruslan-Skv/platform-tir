@@ -13,29 +13,20 @@ import {
 
 import Link from 'next/link';
 
-import type { FurnitureProduct } from '@/shared/api/furniture';
+import type { FurnitureMaterialGroup, FurnitureProduct } from '@/shared/api/furniture';
 import { VideoPlayer } from '@/shared/ui/VideoPlayer';
 
-import { FurnitureCalculator } from './FurnitureCalculator';
+import { FurnitureAdvantagesAccordion } from './FurnitureAdvantagesAccordion';
 import { FurnitureCtaBlock } from './FurnitureCtaBlock';
+import { FurnitureMaterialAccordion } from './FurnitureMaterialAccordion';
 import styles from './FurniturePage.module.css';
 import type { FurniturePageModel } from './hooks/useFurniturePage';
 
-const RUBLE_FORMAT = new Intl.NumberFormat('ru-RU');
-
-const DEFAULT_COMPARISON_TITLE = 'Сравнение видов мебели';
-const DEFAULT_COMPARISON_NOTE =
-  'Цены кухонь указаны за погонный метр «под ключ», остальной мебели — за изделие. ' +
-  'Точную стоимость дизайнер назовёт после бесплатного замера и 3D-проекта: она зависит от материалов, фурнитуры и наполнения.';
-
+const DEFAULT_ADVANTAGES_TITLE = 'Преимущества мебели на заказ';
 const DEFAULT_MATERIALS_TITLE = 'Материалы и фурнитура';
-
-function formatPriceFrom(product: FurnitureProduct): string | null {
-  if (product.priceFrom == null) return null;
-  return product.priceUnit === 'пог. м'
-    ? `от ${RUBLE_FORMAT.format(product.priceFrom)} ₽/пог. м`
-    : `от ${RUBLE_FORMAT.format(product.priceFrom)} ₽`;
-}
+const DEFAULT_COMPARISON_NOTE =
+  'Свойства указаны ориентировочно. Стоимость показана относительно — «бюджетно», «средне», ' +
+  '«дорого»: точную смету дизайнер составит после бесплатного замера и 3D-проекта.';
 
 function pluralProducts(count: number): string {
   if (count === 1) return 'изделие';
@@ -54,11 +45,8 @@ function ProductCard({
   const imageUrl = getImageUrl(product.imageUrl);
   const specs: { label: string; value: string }[] = [
     ...(product.configuration ? [{ label: 'Конфигурация', value: product.configuration }] : []),
-    ...(product.facadeMaterial ? [{ label: 'Фасады', value: product.facadeMaterial }] : []),
-    ...(product.hardware ? [{ label: 'Фурнитура', value: product.hardware }] : []),
     ...(product.characteristics ?? []),
   ];
-  const priceLabel = formatPriceFrom(product);
 
   return (
     <article className={styles.productCard}>
@@ -68,10 +56,11 @@ function ProductCard({
         ) : (
           <div className={styles.productMediaPlaceholder} aria-hidden="true">
             <span className={styles.productMediaName}>{product.name}</span>
-            <span className={styles.productMediaSpecs}>
-              {product.configuration && <span>{product.configuration}</span>}
-              {product.facadeMaterial && <span>{product.facadeMaterial}</span>}
-            </span>
+            {product.configuration && (
+              <span className={styles.productMediaSpecs}>
+                <span>{product.configuration}</span>
+              </span>
+            )}
           </div>
         )}
         {product.badge && <span className={styles.badge}>{product.badge}</span>}
@@ -110,14 +99,66 @@ function ProductCard({
             <VideoPlayer lazy url={product.videoUrl} title={`${product.name} — видео`} />
           </div>
         )}
-
-        {priceLabel && (
-          <div className={styles.productFooter}>
-            <span className={styles.priceFrom}>{priceLabel}</span>
-          </div>
-        )}
       </div>
     </article>
+  );
+}
+
+/** Группа материалов: аккордеон карточек (материал или бренд) и таблица сравнения по параметрам группы. */
+function MaterialGroupBlock({
+  group,
+  showComparison,
+  getImageUrl,
+}: {
+  group: FurnitureMaterialGroup;
+  showComparison: boolean;
+  getImageUrl: (url: string | null | undefined) => string;
+}) {
+  const params = group.params ?? [];
+  const items = group.items ?? [];
+  if (items.length === 0) return null;
+
+  return (
+    <div className={styles.materialGroup}>
+      <div className={styles.materialGroupHeader}>
+        <h3 className={styles.materialGroupTitle}>{group.name}</h3>
+        {group.description && (
+          <p className={styles.materialGroupDescription}>{group.description}</p>
+        )}
+      </div>
+
+      <FurnitureMaterialAccordion group={group} getImageUrl={getImageUrl} />
+
+      {showComparison && params.length > 0 && (
+        <div className={styles.materialComparison}>
+          <h4 className={styles.materialComparisonTitle}>Сравнение по параметрам</h4>
+          <div className={styles.tableScroll}>
+            <table className={styles.comparisonTable} aria-label={`Сравнение: ${group.name}`}>
+              <thead>
+                <tr>
+                  <th scope="col">Параметр</th>
+                  {items.map((item) => (
+                    <th key={item.name} scope="col">
+                      {item.name}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {params.map((param, paramIndex) => (
+                  <tr key={`${param}-${paramIndex}`}>
+                    <th scope="row">{param}</th>
+                    {items.map((item) => (
+                      <td key={item.name}>{item.values?.[paramIndex] || '—'}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -172,38 +213,10 @@ export function FurniturePageView({ model }: { model: FurniturePageModel }) {
     getImageUrl,
   } = model;
 
-  const comparisonRows = categories.flatMap((category) =>
-    category.products.map((product) => ({ category, product }))
-  );
-
-  const comparisonColumns = [
-    settings.comparisonShowConfiguration !== false && {
-      key: 'configuration',
-      title: 'Конфигурация',
-    },
-    settings.comparisonShowFacade !== false && { key: 'facade', title: 'Фасады' },
-    settings.comparisonShowHardware !== false && { key: 'hardware', title: 'Фурнитура' },
-    settings.comparisonShowPrice !== false && { key: 'price', title: 'Цена' },
-  ].filter(Boolean) as { key: string; title: string }[];
-
-  const comparisonCellValue = (product: FurnitureProduct, key: string): string => {
-    switch (key) {
-      case 'configuration':
-        return product.configuration ?? '—';
-      case 'facade':
-        return product.facadeMaterial ?? '—';
-      case 'hardware':
-        return product.hardware ?? '—';
-      case 'price':
-        return formatPriceFrom(product) ?? '—';
-      default:
-        return '—';
-    }
-  };
-
+  const advantages = settings.advantages ?? [];
+  const materials = settings.materials ?? [];
   const steps = settings.steps ?? [];
   const faq = settings.faq ?? [];
-  const materials = settings.materials ?? [];
 
   return (
     <div className={styles.page}>
@@ -241,7 +254,7 @@ export function FurniturePageView({ model }: { model: FurniturePageModel }) {
               </li>
               <li>
                 <CurrencyDollarIcon aria-hidden="true" />
-                Рассрочка 0%
+                Рассрочка
               </li>
             </ul>
           </div>
@@ -252,9 +265,18 @@ export function FurniturePageView({ model }: { model: FurniturePageModel }) {
           )}
         </section>
 
+        {settings.advantagesShow !== false && advantages.length > 0 && (
+          <FurnitureAdvantagesAccordion
+            items={advantages}
+            title={settings.advantagesTitle?.trim() || DEFAULT_ADVANTAGES_TITLE}
+          />
+        )}
+
         {categories.length > 0 && (
           <section className={styles.categoriesSection} aria-label="Виды мебели">
-            <h2 className={styles.sectionTitle}>Выберите вид мебели</h2>
+            <h2 className={styles.sectionTitle}>
+              Виды мебели, которую мы производим по вашим индивидуальным размерам
+            </h2>
             <div className={styles.categoryTabs} role="tablist" aria-label="Виды мебели">
               {categories.map((category) => {
                 const isActive = activeCategory?.slug === category.slug;
@@ -312,10 +334,7 @@ export function FurniturePageView({ model }: { model: FurniturePageModel }) {
                             className={styles.productTab}
                             onClick={() => selectProduct(product.slug)}
                           >
-                            {product.configuration && (
-                              <span className={styles.productTabType}>{product.configuration}</span>
-                            )}
-                            <span>{product.name}</span>
+                            {product.name}
                           </button>
                         );
                       })}
@@ -337,64 +356,25 @@ export function FurniturePageView({ model }: { model: FurniturePageModel }) {
           </section>
         )}
 
-        {settings.comparisonShow !== false && comparisonRows.length > 0 && (
-          <section className={styles.comparisonSection} aria-label="Сравнение видов мебели">
-            <h2 className={styles.sectionTitle}>
-              {settings.comparisonTitle?.trim() || DEFAULT_COMPARISON_TITLE}
-            </h2>
-            <div className={styles.tableScroll}>
-              <table className={styles.comparisonTable}>
-                <thead>
-                  <tr>
-                    <th scope="col">Изделие</th>
-                    {comparisonColumns.map((column) => (
-                      <th key={column.key} scope="col">
-                        {column.title}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {comparisonRows.map(({ category, product }) => (
-                    <tr key={product.slug}>
-                      <th scope="row">
-                        <span className={styles.comparisonCategory}>{category.name}</span>
-                        {product.name}
-                      </th>
-                      {comparisonColumns.map((column) => (
-                        <td key={column.key}>{comparisonCellValue(product, column.key)}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {settings.comparisonNote?.trim() ? (
-              <p className={styles.comparisonNote}>{settings.comparisonNote.trim()}</p>
-            ) : settings.comparisonNote === null ? (
-              <p className={styles.comparisonNote}>{DEFAULT_COMPARISON_NOTE}</p>
-            ) : null}
-          </section>
-        )}
-
         {settings.materialsShow !== false && materials.length > 0 && (
           <section className={styles.materialsSection} aria-label="Материалы и фурнитура">
             <h2 className={styles.sectionTitle}>
               {settings.materialsTitle?.trim() || DEFAULT_MATERIALS_TITLE}
             </h2>
-            <div className={styles.materialsGrid}>
-              {materials.map((material) => (
-                <article key={material.name} className={styles.materialCard}>
-                  <h3 className={styles.materialName}>{material.name}</h3>
-                  <p className={styles.materialDescription}>{material.description}</p>
-                </article>
-              ))}
-            </div>
+            {materials.map((group, groupIndex) => (
+              <MaterialGroupBlock
+                key={`${groupIndex}-${group.name}`}
+                group={group}
+                showComparison={settings.comparisonShow !== false}
+                getImageUrl={getImageUrl}
+              />
+            ))}
+            {settings.comparisonShow !== false && (
+              <p className={styles.comparisonNote}>
+                {settings.comparisonNote?.trim() || DEFAULT_COMPARISON_NOTE}
+              </p>
+            )}
           </section>
-        )}
-
-        {settings.calcShow !== false && categories.length > 0 && (
-          <FurnitureCalculator settings={settings} categories={categories} />
         )}
 
         {steps.length > 0 && <StepsBlock steps={steps} />}

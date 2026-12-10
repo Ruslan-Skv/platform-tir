@@ -22,41 +22,6 @@ const CONFIGURATIONS = [
   'Двухъярусная конструкция',
 ];
 
-/** Подсказки для поля «Материал фасадов» — можно ввести и своё значение. */
-const FACADE_MATERIALS = [
-  'ЛДСП',
-  'ЛДСП Egger / Lamarty',
-  'ЛДСП / МДФ в плёнке ПВХ',
-  'МДФ в плёнке ПВХ',
-  'МДФ в пластике HPL и акриле',
-  'МДФ в эмали',
-  'Шпон и массив',
-  'ЛДСП влагостойкая',
-  'ЛДСП / зеркало / стекло',
-  'Зеркало с плёнкой',
-  'Фотопечать',
-  'Гнутое стекло',
-];
-
-/** Подсказки для поля «Фурнитура» — можно ввести и своё значение. */
-const HARDWARE = [
-  'Boyard / GTV',
-  'Boyard / GTV с доводчиками',
-  'Blum / Hettich',
-  'Раздвижная система Boyard / GTV / Aristo',
-  'Петли с доводчиками',
-  'Ящики на шариковых направляющих',
-  'Тандембоксы Blum Legrabox',
-  'Подъёмники Aventos',
-];
-
-/** Единицы цены изделия. */
-const PRICE_UNITS = [
-  { value: '', label: 'за изделие (по умолчанию)' },
-  { value: 'пог. м', label: 'пог. м (кухни)' },
-  { value: 'м²', label: 'м²' },
-];
-
 type FurnitureProductFormPageViewProps = {
   model: FurnitureProductFormPageModel;
 };
@@ -82,14 +47,6 @@ export function FurnitureProductFormPageView({ model }: FurnitureProductFormPage
     setVideoUrl,
     configuration,
     setConfiguration,
-    facadeMaterial,
-    setFacadeMaterial,
-    hardware,
-    setHardware,
-    priceFrom,
-    setPriceFrom,
-    priceUnit,
-    setPriceUnit,
     badge,
     setBadge,
     advantages,
@@ -206,41 +163,6 @@ export function FurnitureProductFormPageView({ model }: FurnitureProductFormPage
               ))}
             </datalist>
           </div>
-          <div className={styles.field}>
-            <label className={styles.label}>Материал фасадов</label>
-            <input
-              type="text"
-              list="furniture-facade-options"
-              value={facadeMaterial}
-              onChange={(e) => setFacadeMaterial(e.target.value)}
-              placeholder="ЛДСП / МДФ в плёнке ПВХ"
-              className={styles.input}
-            />
-            <datalist id="furniture-facade-options">
-              {FACADE_MATERIALS.map((type) => (
-                <option key={type} value={type} />
-              ))}
-            </datalist>
-          </div>
-        </div>
-
-        <div className={styles.fieldRow}>
-          <div className={styles.field}>
-            <label className={styles.label}>Фурнитура</label>
-            <input
-              type="text"
-              list="furniture-hardware-options"
-              value={hardware}
-              onChange={(e) => setHardware(e.target.value)}
-              placeholder="Boyard / GTV с доводчиками"
-              className={styles.input}
-            />
-            <datalist id="furniture-hardware-options">
-              {HARDWARE.map((type) => (
-                <option key={type} value={type} />
-              ))}
-            </datalist>
-          </div>
         </div>
 
         <div className={styles.field}>
@@ -252,6 +174,10 @@ export function FurnitureProductFormPageView({ model }: FurnitureProductFormPage
             className={styles.textarea}
             rows={4}
           />
+          <span className={styles.hint}>
+            Описывайте вид мебели: конфигурацию, размеры и сценарий использования — без цен.
+            Материалы и фурнитура — в общем блоке «Материалы и фурнитура» в настройках раздела.
+          </span>
         </div>
 
         <div className={styles.field}>
@@ -317,40 +243,6 @@ export function FurnitureProductFormPageView({ model }: FurnitureProductFormPage
 
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>Характеристики</legend>
-          <div className={styles.fieldRow}>
-            <div className={styles.field}>
-              <label className={styles.label}>Цена «от», ₽</label>
-              <input
-                type="number"
-                min={0}
-                value={priceFrom}
-                onChange={(e) => setPriceFrom(e.target.value)}
-                placeholder="14900"
-                className={styles.input}
-              />
-              <span className={styles.hint}>
-                Используется в карточке, таблице сравнения и калькуляторе стоимости.
-              </span>
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>Единица цены</label>
-              <select
-                value={priceUnit}
-                onChange={(e) => setPriceUnit(e.target.value)}
-                className={styles.input}
-              >
-                {PRICE_UNITS.map((unit) => (
-                  <option key={unit.value} value={unit.value}>
-                    {unit.label}
-                  </option>
-                ))}
-              </select>
-              <span className={styles.hint}>
-                «пог. м» — калькулятор умножает цену на длину; «за изделие» — цена фиксированная.
-              </span>
-            </div>
-          </div>
-
           <div className={styles.fieldRow}>
             <div className={styles.field}>
               <label className={styles.label}>Метка карточки (бейдж)</label>
