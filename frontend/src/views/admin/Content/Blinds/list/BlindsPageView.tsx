@@ -439,6 +439,29 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
 
             <div className={styles.form}>
               <h3 className={styles.subformTitle}>Блок «Поможем выбрать жалюзи»</h3>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок блока</label>
+                <input
+                  type="text"
+                  value={settingsForm.ctaTitle}
+                  onChange={(e) => updateSettingsField('ctaTitle', e.target.value)}
+                  placeholder="Поможем выбрать жалюзи"
+                  className={styles.input}
+                />
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Текст блока</label>
+                <textarea
+                  value={settingsForm.ctaText}
+                  onChange={(e) => updateSettingsField('ctaText', e.target.value)}
+                  placeholder="Расскажите про окна и бюджет — предложим систему и ткань, рассчитаем стоимость с изготовлением и монтажом, ответим на вопросы. Замер с каталогами тканей — бесплатный, монтаж — за один визит."
+                  rows={3}
+                  className={styles.textarea}
+                />
+                <span className={styles.hint}>
+                  Пустые поля — на сайте показываются стандартные заголовок и текст.
+                </span>
+              </div>
               <div className={styles.fieldRow}>
                 <div className={styles.field}>
                   <label className={styles.label}>Цвет фона блока (HEX)</label>

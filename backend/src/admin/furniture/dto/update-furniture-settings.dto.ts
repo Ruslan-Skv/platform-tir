@@ -190,6 +190,14 @@ export class UpdateFurnitureSettingsDto {
   // CTA-блок «Поможем спроектировать мебель»
   @IsString()
   @IsOptional()
+  ctaTitle?: string;
+
+  @IsString()
+  @IsOptional()
+  ctaText?: string;
+
+  @IsString()
+  @IsOptional()
   ctaBackgroundColor?: string;
 
   @IsString()

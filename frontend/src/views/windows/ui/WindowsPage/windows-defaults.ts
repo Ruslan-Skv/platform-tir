@@ -58,6 +58,8 @@ export const DEFAULT_WINDOWS_SECTION: WindowsSectionData = {
           'Даём гарантию на окна и монтаж. Если что-то пошло не так — приезжаем и устраняем бесплатно.',
       },
     ],
+    ctaTitle: null,
+    ctaText: null,
     ctaBackgroundColor: null,
     ctaBackgroundImage: null,
     ctaBackgroundFit: 'contain',

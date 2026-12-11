@@ -39,6 +39,8 @@ export interface WindowsSettingsForm {
   comparisonShowSound: boolean;
   stepsShow: boolean;
   steps: WindowStep[];
+  ctaTitle: string;
+  ctaText: string;
   ctaBackgroundColor: string;
   ctaBackgroundImage: string;
   ctaBackgroundFit: string;
@@ -96,6 +98,8 @@ export function useWindowsPage() {
         comparisonShowSound: settings.comparisonShowSound ?? true,
         stepsShow: settings.stepsShow ?? true,
         steps: settings.steps ?? [],
+        ctaTitle: settings.ctaTitle ?? '',
+        ctaText: settings.ctaText ?? '',
         ctaBackgroundColor: settings.ctaBackgroundColor ?? '',
         ctaBackgroundImage: settings.ctaBackgroundImage ?? '',
         ctaBackgroundFit: settings.ctaBackgroundFit ?? 'contain',
@@ -146,6 +150,8 @@ export function useWindowsPage() {
         steps: settingsForm.steps
           .map((step) => ({ title: step.title.trim(), description: step.description.trim() }))
           .filter((step) => step.title && step.description),
+        ctaTitle: settingsForm.ctaTitle.trim(),
+        ctaText: settingsForm.ctaText.trim(),
         ctaBackgroundColor: settingsForm.ctaBackgroundColor.trim(),
         ctaBackgroundImage: settingsForm.ctaBackgroundImage.trim(),
         ctaBackgroundFit: settingsForm.ctaBackgroundFit,

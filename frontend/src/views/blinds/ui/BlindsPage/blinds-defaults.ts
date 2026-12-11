@@ -84,6 +84,8 @@ export const DEFAULT_BLINDS_SECTION: BlindsSectionData = {
           'Мы даём гарантию до 3 лет на механизмы и монтажные работы. Работаем официально, договор с фиксированной ценой.',
       },
     ],
+    ctaTitle: null,
+    ctaText: null,
     ctaBackgroundColor: null,
     ctaBackgroundImage: null,
     ctaBackgroundFit: 'contain',

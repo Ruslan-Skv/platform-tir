@@ -130,6 +130,9 @@ export interface StretchCeilingsPageSettings {
   /** Показывать блок «Этапы работ» */
   stepsShow: boolean;
   faq: StretchCeilingsFaqItem[] | null;
+  /** Заголовок и текст блока «Поможем выбрать потолок»; null — стандартные */
+  ctaTitle: string | null;
+  ctaText: string | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;
   /** Вариант размещения фоновой картинки: cover | contain | tile */

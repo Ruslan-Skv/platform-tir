@@ -103,6 +103,14 @@ export class UpdateWindowsSettingsDto {
   // CTA-блок «Поможем выбрать профиль»
   @IsString()
   @IsOptional()
+  ctaTitle?: string;
+
+  @IsString()
+  @IsOptional()
+  ctaText?: string;
+
+  @IsString()
+  @IsOptional()
   ctaBackgroundColor?: string;
 
   @IsString()

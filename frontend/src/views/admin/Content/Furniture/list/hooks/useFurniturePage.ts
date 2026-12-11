@@ -47,6 +47,8 @@ export interface FurnitureSettingsForm {
   stepsShow: boolean;
   steps: FurnitureStep[];
   faq: FurnitureFaqItem[];
+  ctaTitle: string;
+  ctaText: string;
   ctaBackgroundColor: string;
   ctaBackgroundImage: string;
   ctaBackgroundFit: string;
@@ -173,6 +175,8 @@ export function useFurnitureAdminPage() {
         stepsShow: settings.stepsShow ?? true,
         steps: settings.steps ?? [],
         faq: settings.faq ?? [],
+        ctaTitle: settings.ctaTitle ?? '',
+        ctaText: settings.ctaText ?? '',
         ctaBackgroundColor: settings.ctaBackgroundColor ?? '',
         ctaBackgroundImage: settings.ctaBackgroundImage ?? '',
         ctaBackgroundFit: settings.ctaBackgroundFit ?? 'contain',
@@ -228,6 +232,8 @@ export function useFurnitureAdminPage() {
         faq: settingsForm.faq
           .map((item) => ({ question: item.question.trim(), answer: item.answer.trim() }))
           .filter((item) => item.question && item.answer),
+        ctaTitle: settingsForm.ctaTitle.trim(),
+        ctaText: settingsForm.ctaText.trim(),
         ctaBackgroundColor: settingsForm.ctaBackgroundColor.trim(),
         ctaBackgroundImage: settingsForm.ctaBackgroundImage.trim(),
         ctaBackgroundFit: settingsForm.ctaBackgroundFit,

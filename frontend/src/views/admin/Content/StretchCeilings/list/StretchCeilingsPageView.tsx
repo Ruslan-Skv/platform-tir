@@ -743,6 +743,29 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
 
             <div className={styles.form}>
               <h3 className={styles.subformTitle}>Блок «Поможем выбрать потолок»</h3>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок блока</label>
+                <input
+                  type="text"
+                  value={settingsForm.ctaTitle}
+                  onChange={(e) => updateSettingsField('ctaTitle', e.target.value)}
+                  placeholder="Поможем выбрать потолок"
+                  className={styles.input}
+                />
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Текст блока</label>
+                <textarea
+                  value={settingsForm.ctaText}
+                  onChange={(e) => updateSettingsField('ctaText', e.target.value)}
+                  placeholder="Расскажите про помещение и бюджет — предложим фактуру и цвет полотна, рассчитаем стоимость с монтажом и ответим на вопросы. Замер бесплатный, монтаж — за один день."
+                  rows={3}
+                  className={styles.textarea}
+                />
+                <span className={styles.hint}>
+                  Пустые поля — на сайте показываются стандартные заголовок и текст.
+                </span>
+              </div>
               <div className={styles.fieldRow}>
                 <div className={styles.field}>
                   <label className={styles.label}>Цвет фона блока (HEX)</label>

@@ -104,6 +104,9 @@ export interface FurniturePageSettings {
   /** Показывать блок «Этапы работ» */
   stepsShow: boolean;
   faq: FurnitureFaqItem[] | null;
+  /** Заголовок и текст блока «Поможем спроектировать мебель»; null — стандартные */
+  ctaTitle: string | null;
+  ctaText: string | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;
   /** Вариант размещения фоновой картинки: cover | contain | tile */

@@ -83,6 +83,9 @@ export interface AdminBlindsSettings {
   /** Показывать блок «Этапы работ» */
   stepsShow: boolean;
   faq: BlindsFaqItem[] | null;
+  /** Заголовок и текст блока «Поможем выбрать жалюзи»; null — стандартные */
+  ctaTitle: string | null;
+  ctaText: string | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;
   ctaBackgroundFit: string;
@@ -149,6 +152,8 @@ export interface UpdateBlindsSettingsDto {
   steps?: BlindsStep[];
   stepsShow?: boolean;
   faq?: BlindsFaqItem[];
+  ctaTitle?: string;
+  ctaText?: string;
   ctaBackgroundColor?: string;
   ctaBackgroundImage?: string;
   ctaBackgroundFit?: string;

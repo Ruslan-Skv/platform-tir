@@ -6,9 +6,13 @@ import { Button } from '@/shared/ui/Button/Button';
 
 import styles from './WindowsPage.module.css';
 
+const DEFAULT_CTA_TITLE = 'Поможем выбрать профиль';
+const DEFAULT_CTA_TEXT =
+  'Расскажите про помещение и бюджет — предложим оптимальную профильную систему, рассчитаем стоимость с монтажом и ответим на вопросы.';
+
 /**
- * CTA-блок «Поможем выбрать профиль».
- * Фон настраивается из админки: цвет и/или картинка с процентом прозрачности.
+ * CTA-блок «Поможем выбрать профиль»: заголовок и текст задаются в админке (пустые поля — стандартные),
+ * фон — цвет и/или картинка с процентом прозрачности.
  */
 export function WindowsCtaBlock({
   settings,
@@ -52,11 +56,8 @@ export function WindowsCtaBlock({
         />
       )}
       <div className={styles.ctaContent}>
-        <h2 className={styles.ctaTitle}>Поможем выбрать профиль</h2>
-        <p className={styles.ctaText}>
-          Расскажите про помещение и бюджет — предложим оптимальную профильную систему, рассчитаем
-          стоимость с монтажом и ответим на вопросы.
-        </p>
+        <h2 className={styles.ctaTitle}>{settings.ctaTitle?.trim() || DEFAULT_CTA_TITLE}</h2>
+        <p className={styles.ctaText}>{settings.ctaText?.trim() || DEFAULT_CTA_TEXT}</p>
         {settings.ctaShowButtons !== false && (
           <div className={styles.ctaActions}>
             <Button

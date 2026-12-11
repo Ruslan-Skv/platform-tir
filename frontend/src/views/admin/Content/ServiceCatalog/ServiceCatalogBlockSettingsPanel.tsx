@@ -288,6 +288,9 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
             className={styles.textarea}
             rows={2}
           />
+          <span className={styles.hint}>
+            Пустые поля — на сайте показываются стандартные заголовок и текст.
+          </span>
         </div>
         <div className={styles.fieldRow}>
           <div className={styles.field}>

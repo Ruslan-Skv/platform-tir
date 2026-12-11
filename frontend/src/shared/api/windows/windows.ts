@@ -76,6 +76,9 @@ export interface WindowsPageSettings {
   steps: WindowStep[] | null;
   /** Показывать блок «Этапы работ» */
   stepsShow: boolean;
+  /** Заголовок и текст блока «Поможем выбрать профиль»; null — стандартные */
+  ctaTitle: string | null;
+  ctaText: string | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;
   /** Вариант размещения фоновой картинки: cover | contain | tile */

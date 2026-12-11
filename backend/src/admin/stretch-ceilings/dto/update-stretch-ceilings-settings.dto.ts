@@ -263,6 +263,14 @@ export class UpdateStretchCeilingsSettingsDto {
   // CTA-блок «Поможем выбрать потолок»
   @IsString()
   @IsOptional()
+  ctaTitle?: string;
+
+  @IsString()
+  @IsOptional()
+  ctaText?: string;
+
+  @IsString()
+  @IsOptional()
   ctaBackgroundColor?: string;
 
   @IsString()

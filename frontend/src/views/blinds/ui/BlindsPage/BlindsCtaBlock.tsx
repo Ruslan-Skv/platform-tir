@@ -6,9 +6,13 @@ import { Button } from '@/shared/ui/Button/Button';
 
 import styles from './BlindsPage.module.css';
 
+const DEFAULT_CTA_TITLE = 'Поможем выбрать жалюзи';
+const DEFAULT_CTA_TEXT =
+  'Расскажите про окна и бюджет — предложим систему и ткань, рассчитаем стоимость с изготовлением и монтажом, ответим на вопросы. Замер с каталогами тканей — бесплатный, монтаж — за один визит.';
+
 /**
- * CTA-блок «Поможем выбрать жалюзи».
- * Фон настраивается из админки: цвет и/или картинка с процентом прозрачности.
+ * CTA-блок «Поможем выбрать жалюзи»: заголовок и текст задаются в админке (пустые поля — стандартные),
+ * фон — цвет и/или картинка с процентом прозрачности.
  */
 export function BlindsCtaBlock({
   settings,
@@ -52,12 +56,8 @@ export function BlindsCtaBlock({
         />
       )}
       <div className={styles.ctaContent}>
-        <h2 className={styles.ctaTitle}>Поможем выбрать жалюзи</h2>
-        <p className={styles.ctaText}>
-          Расскажите про окна и бюджет — предложим систему и ткань, рассчитаем стоимость с
-          изготовлением и монтажом, ответим на вопросы. Замер с каталогами тканей — бесплатный,
-          монтаж — за один визит.
-        </p>
+        <h2 className={styles.ctaTitle}>{settings.ctaTitle?.trim() || DEFAULT_CTA_TITLE}</h2>
+        <p className={styles.ctaText}>{settings.ctaText?.trim() || DEFAULT_CTA_TEXT}</p>
         {settings.ctaShowButtons !== false && (
           <div className={styles.ctaActions}>
             <Button

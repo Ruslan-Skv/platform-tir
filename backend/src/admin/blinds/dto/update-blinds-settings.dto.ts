@@ -146,6 +146,14 @@ export class UpdateBlindsSettingsDto {
   // CTA-блок «Поможем выбрать жалюзи»
   @IsString()
   @IsOptional()
+  ctaTitle?: string;
+
+  @IsString()
+  @IsOptional()
+  ctaText?: string;
+
+  @IsString()
+  @IsOptional()
   ctaBackgroundColor?: string;
 
   @IsString()

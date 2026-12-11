@@ -105,6 +105,9 @@ export interface AdminStretchCeilingsSettings {
   /** Показывать блок «Этапы работ» */
   stepsShow: boolean;
   faq: StretchCeilingsFaqItem[] | null;
+  /** Заголовок и текст блока «Поможем выбрать потолок»; null — стандартные */
+  ctaTitle: string | null;
+  ctaText: string | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;
   ctaBackgroundFit: string;
@@ -182,6 +185,8 @@ export interface UpdateStretchCeilingsSettingsDto {
   steps?: StretchCeilingsStep[];
   stepsShow?: boolean;
   faq?: StretchCeilingsFaqItem[];
+  ctaTitle?: string;
+  ctaText?: string;
   ctaBackgroundColor?: string;
   ctaBackgroundImage?: string;
   ctaBackgroundFit?: string;

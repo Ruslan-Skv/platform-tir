@@ -408,6 +408,29 @@ export function FurnitureAdminPageView({ model }: FurnitureAdminPageViewProps) {
 
             <div className={styles.form}>
               <h3 className={styles.subformTitle}>Блок «Поможем спроектировать мебель»</h3>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок блока</label>
+                <input
+                  type="text"
+                  value={settingsForm.ctaTitle}
+                  onChange={(e) => updateSettingsField('ctaTitle', e.target.value)}
+                  placeholder="Поможем спроектировать мебель"
+                  className={styles.input}
+                />
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Текст блока</label>
+                <textarea
+                  value={settingsForm.ctaText}
+                  onChange={(e) => updateSettingsField('ctaText', e.target.value)}
+                  placeholder="Расскажите про помещение и задачи — дизайнер бесплатно приедет на замер с образцами материалов, подготовит 3D-проект и точную смету. Изготовим по вашим размерам, привезём и соберём. Гарантия на всё — до 5 лет."
+                  rows={3}
+                  className={styles.textarea}
+                />
+                <span className={styles.hint}>
+                  Пустые поля — на сайте показываются стандартные заголовок и текст.
+                </span>
+              </div>
               <div className={styles.fieldRow}>
                 <div className={styles.field}>
                   <label className={styles.label}>Цвет фона блока (HEX)</label>

@@ -6,9 +6,13 @@ import { Button } from '@/shared/ui/Button/Button';
 
 import styles from './StretchCeilingsPage.module.css';
 
+const DEFAULT_CTA_TITLE = 'Поможем выбрать потолок';
+const DEFAULT_CTA_TEXT =
+  'Расскажите про помещение и бюджет — предложим фактуру и цвет полотна, рассчитаем стоимость с монтажом и ответим на вопросы. Замер бесплатный, монтаж — за один день.';
+
 /**
- * CTA-блок «Поможем выбрать потолок».
- * Фон настраивается из админки: цвет и/или картинка с процентом прозрачности.
+ * CTA-блок «Поможем выбрать потолок»: заголовок и текст задаются в админке (пустые поля — стандартные),
+ * фон — цвет и/или картинка с процентом прозрачности.
  */
 export function StretchCeilingsCtaBlock({
   settings,
@@ -52,11 +56,8 @@ export function StretchCeilingsCtaBlock({
         />
       )}
       <div className={styles.ctaContent}>
-        <h2 className={styles.ctaTitle}>Поможем выбрать потолок</h2>
-        <p className={styles.ctaText}>
-          Расскажите про помещение и бюджет — предложим фактуру и цвет полотна, рассчитаем стоимость
-          с монтажом и ответим на вопросы. Замер бесплатный, монтаж — за один день.
-        </p>
+        <h2 className={styles.ctaTitle}>{settings.ctaTitle?.trim() || DEFAULT_CTA_TITLE}</h2>
+        <p className={styles.ctaText}>{settings.ctaText?.trim() || DEFAULT_CTA_TEXT}</p>
         {settings.ctaShowButtons !== false && (
           <div className={styles.ctaActions}>
             <Button

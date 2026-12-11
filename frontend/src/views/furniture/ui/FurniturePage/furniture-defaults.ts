@@ -557,6 +557,8 @@ export const DEFAULT_FURNITURE_SECTION: FurnitureSectionData = {
           'Гарантия до 5 лет на корпус, фасады и фурнитуру — фиксируется в договоре. Работаем официально: договор, спецификация со всеми материалами и чек. Если скрипит дверца или отклеилась кромка — приезжаем и устраняем бесплатно.',
       },
     ],
+    ctaTitle: null,
+    ctaText: null,
     ctaBackgroundColor: null,
     ctaBackgroundImage: null,
     ctaBackgroundFit: 'contain',

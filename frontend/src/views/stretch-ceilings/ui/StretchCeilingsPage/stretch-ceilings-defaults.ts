@@ -282,6 +282,8 @@ export const DEFAULT_STRETCH_CEILINGS_SECTION: StretchCeilingsSectionData = {
           'Мы даём гарантию до 15 лет на полотно и монтажные работы. Гарантия распространяется на провисание, изменение цвета и отклеение багета. Работаем официально, договор с фиксированной ценой.',
       },
     ],
+    ctaTitle: null,
+    ctaText: null,
     ctaBackgroundColor: null,
     ctaBackgroundImage: null,
     ctaBackgroundFit: 'contain',
