@@ -21,6 +21,12 @@ import {
   updateCeilingManufacturer,
   uploadStretchCeilingsImage,
 } from '@/shared/api/stretch-ceilings';
+import type { HeroNote } from '@/shared/lib/hero-notes';
+import {
+  DEFAULT_STRETCH_CEILINGS_HERO_NOTES,
+  compactHeroNotes,
+  toEditableHeroNotes,
+} from '@/shared/lib/hero-notes';
 
 /** Ключи списков карточек «заголовок + текст» в настройках. */
 type InfoCardListKey = 'advantages' | 'constructions' | 'lighting';
@@ -34,6 +40,7 @@ export interface StretchCeilingsSettingsForm {
   description: string;
   seoTitle: string;
   seoDescription: string;
+  heroNotes: HeroNote[];
   heroImageUrl: string;
   advantagesShow: boolean;
   advantagesTitle: string;
@@ -120,6 +127,7 @@ export function useStretchCeilingsPage() {
         description: settings.description ?? '',
         seoTitle: settings.seoTitle ?? '',
         seoDescription: settings.seoDescription ?? '',
+        heroNotes: toEditableHeroNotes(settings.heroNotes, DEFAULT_STRETCH_CEILINGS_HERO_NOTES),
         heroImageUrl: settings.heroImageUrl ?? '',
         advantagesShow: settings.advantagesShow ?? true,
         advantagesTitle: settings.advantagesTitle ?? '',
@@ -183,6 +191,7 @@ export function useStretchCeilingsPage() {
         heroImageUrl: settingsForm.heroImageUrl.trim(),
         seoTitle: settingsForm.seoTitle.trim(),
         seoDescription: settingsForm.seoDescription.trim(),
+        heroNotes: compactHeroNotes(settingsForm.heroNotes),
         advantagesShow: settingsForm.advantagesShow,
         advantagesTitle: settingsForm.advantagesTitle.trim(),
         advantages: settingsForm.advantages

@@ -10,6 +10,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { HeroNoteItemDto } from '../../../common/dto/hero-note.dto';
 
 /** Вопрос-ответ блока FAQ на публичной странице. */
 export class FaqItemDto {
@@ -121,6 +122,13 @@ export class UpdateFurnitureSettingsDto {
   @IsString()
   @IsOptional()
   seoDescription?: string;
+
+  // Пункты с иконками в шапке страницы
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => HeroNoteItemDto)
+  @IsOptional()
+  heroNotes?: HeroNoteItemDto[] | null;
 
   // Преимущества мебели на заказ
   @IsBoolean()

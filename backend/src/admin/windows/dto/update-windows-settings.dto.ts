@@ -1,4 +1,15 @@
-import { IsString, IsOptional, IsBoolean, IsInt, Min, Max } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsBoolean,
+  IsInt,
+  Min,
+  Max,
+  IsArray,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { HeroNoteItemDto } from '../../../common/dto/hero-note.dto';
 
 export class UpdateWindowsSettingsDto {
   @IsString()
@@ -24,6 +35,13 @@ export class UpdateWindowsSettingsDto {
   @IsString()
   @IsOptional()
   seoDescription?: string;
+
+  // Пункты с иконками в шапке страницы
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => HeroNoteItemDto)
+  @IsOptional()
+  heroNotes?: HeroNoteItemDto[] | null;
 
   // Таблица сравнения
   @IsBoolean()

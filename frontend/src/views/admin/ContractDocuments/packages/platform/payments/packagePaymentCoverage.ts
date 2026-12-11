@@ -46,6 +46,16 @@ function paidPctRounded(paidRub: number, totalRub: number | null): number | null
 }
 
 /**
+ * Остаток к оплате: стоимость − оплачено. Расхождение в пределах допуска — это
+ * ровно 0: оплата уже признаётся закрывшей сумму (см. `fullyCovered`), а показ
+ * «−1 ₽ (−0,0 %)» при остатке −0,50 ₽ выглядит как переплата.
+ */
+export function packagePaymentRemainderRub(costRub: number, paidRub: number): number {
+  const remainderRub = costRub - paidRub;
+  return Math.abs(remainderRub) <= PACKAGE_PAYMENT_COVERAGE_TOLERANCE_RUB ? 0 : remainderRub;
+}
+
+/**
  * Модель покрытия оплат: сколько из суммы сделки фактически закрыто проводками.
  *
  * Правила:

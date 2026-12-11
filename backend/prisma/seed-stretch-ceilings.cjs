@@ -45,6 +45,7 @@ async function seedPageSettings() {
     description: data.settings.description,
     seoTitle: data.settings.seoTitle,
     seoDescription: data.settings.seoDescription,
+    heroNotes: data.settings.heroNotes,
     advantagesTitle: data.settings.advantagesTitle,
     comparisonTitle: data.settings.comparisonTitle,
     comparisonNote: data.settings.comparisonNote,

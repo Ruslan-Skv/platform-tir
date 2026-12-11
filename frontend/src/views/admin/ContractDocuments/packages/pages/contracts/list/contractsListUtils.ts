@@ -9,17 +9,14 @@ import { remoteSigningStatusLabel } from '@/shared/api/contract-documents/admin-
 import { PACKAGE_KIND_DIRECTION_SLUG } from '../../../config';
 import { CONTRACT_DOCUMENT_PACKAGE_KIND_LABELS } from '../../../config/contractDocumentsListKinds';
 import { isProductDirectionPackageKind } from '../../../config/productDirectionPackageKind';
-import {
-  applyPackageContractDiscountToNullableBase,
-  formatDiscountPercentForField,
-  resolveAddendumSlotDiscount,
-} from '../../../platform/form/packageContractDiscount';
+import { applyPackageContractDiscountToNullableBase } from '../../../platform/form/packageContractDiscount';
 import { getDisplayContractNumber } from '../../../platform/form/packageContractDisplay';
 import { type PackageFormData, mergePackageFormData } from '../../../platform/form/packageForm';
 import {
   type PackageListPipelineStatus,
   packageListPipelineStatusInfoFromPackage,
 } from '../../../platform/hub/pipeline/packagePipeline';
+import { computePackageAddendumSlotTotalRub } from '../../../platform/payments/packagePaymentTotals';
 import { getWorkStartMinPayPctSync } from '../../../platform/settings/workStartMinPayPctStore';
 import type { ContractsListSortBy, ContractsListSortOrder } from './contractsListSort';
 
@@ -42,11 +39,15 @@ export function contractsListRemainingToPayRub(
   return Math.max(0, baseTotalRub - paidRub);
 }
 
+/** Оплачено по журналу пакета; возвраты вычитаются — как в сводке оплат хаба. */
 export function sumPackagePaymentsRub(pkg: ContractDocumentPackage): number {
   let s = 0;
   for (const p of pkg.payments ?? []) {
     const n = parseAmountToNumber(p.amount);
-    if (n != null) s += n;
+    if (n == null) continue;
+    // Возврат денег клиенту хранится положительной суммой, но уменьшает оплаченное.
+    const type = (p as { paymentType?: string }).paymentType;
+    s += type === 'REFUND' ? -n : n;
   }
   return s;
 }
@@ -147,23 +148,29 @@ export function contractsListMaxSignedAddendumSlotCount(
   return max;
 }
 
+/**
+ * Сумма подписанного Д/с — та же, что в сводке оплат и в печати Д/с:
+ * доп. работы − непроводимые, со скидкой, целыми рублями (отрицательный итог —
+ * уменьшение договора). Неподписанный слот — null.
+ */
 export function contractsListSignedAddendumRub(
   form: PackageFormData,
-  slotIndex0: number
+  slotIndex0: number,
+  packageKind: ContractDocumentPackageKind
 ): number | null {
   const slot = form.addendumSlots[slotIndex0];
   if (!slot || !contractsListIsAddendumSignedLikeStatus(slot.status)) return null;
-  // Скидка Д/с замещает договорную (INHERIT → договоровая).
-  return contractsListSnapshotTotalAfterDiscountRub(
-    slot.snapshot,
-    formatDiscountPercentForField(resolveAddendumSlotDiscount(form, slotIndex0).percent)
-  );
+  return computePackageAddendumSlotTotalRub(form, slotIndex0, packageKind);
 }
 
-function contractsListSignedAddendaSumRub(form: PackageFormData, addendumColumnCount: number) {
+function contractsListSignedAddendaSumRub(
+  form: PackageFormData,
+  addendumColumnCount: number,
+  packageKind: ContractDocumentPackageKind
+): number {
   let sum = 0;
   for (let i = 0; i < addendumColumnCount; i++) {
-    const v = contractsListSignedAddendumRub(form, i);
+    const v = contractsListSignedAddendumRub(form, i, packageKind);
     if (v != null) sum += v;
   }
   return sum;
@@ -173,10 +180,11 @@ function contractsListSignedAddendaSumRub(form: PackageFormData, addendumColumnC
 export function contractsListContractAndSignedAddendaTotalRub(
   form: PackageFormData,
   mainRub: number | null,
-  addendumColumnCount: number
+  addendumColumnCount: number,
+  packageKind: ContractDocumentPackageKind
 ): number | null {
   if (mainRub == null) return null;
-  return mainRub + contractsListSignedAddendaSumRub(form, addendumColumnCount);
+  return mainRub + contractsListSignedAddendaSumRub(form, addendumColumnCount, packageKind);
 }
 
 export function contractsListCustomerName(fd: Record<string, unknown>): string {
@@ -532,7 +540,8 @@ export function aggregateContractsListPackagesMoney(
     const totalWithAddendaRub = contractsListContractAndSignedAddendaTotalRub(
       form,
       totalRub,
-      addendumColumnCount
+      addendumColumnCount,
+      pkg.kind
     );
     const paymentBaseRub = addendumColumnCount > 0 ? totalWithAddendaRub : totalRub;
     const rem = contractsListRemainingToPayRub(paymentBaseRub, paid);
@@ -561,7 +570,8 @@ function contractsListRowRemainingRub(
   const totalWithAddendaRub = contractsListContractAndSignedAddendaTotalRub(
     form,
     totalRub,
-    addendumColumnCount
+    addendumColumnCount,
+    pkg.kind
   );
   const paymentBaseRub = addendumColumnCount > 0 ? totalWithAddendaRub : totalRub;
   return contractsListRemainingToPayRub(paymentBaseRub, paidRub);

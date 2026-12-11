@@ -10,6 +10,7 @@ import { CreateWindowSystemDto } from './dto/create-window-system.dto';
 import { UpdateWindowSystemDto } from './dto/update-window-system.dto';
 import { UpdateWindowsSettingsDto } from './dto/update-windows-settings.dto';
 import { uploadsBaseUrl } from '../../common/utils/uploads-url';
+import { toHeroNotesJson } from '../../common/utils/hero-notes.util';
 import { WindowCharacteristicItemDto } from './dto/create-window-system.dto';
 
 /** Приводит DTO-классы к plain-объектам для Json-поля Prisma. */
@@ -244,6 +245,7 @@ export class WindowsService {
         heroImageUrl: null,
         seoTitle: null,
         seoDescription: null,
+        heroNotes: null,
         comparisonShow: true,
         comparisonTitle: null,
         comparisonNote: null,
@@ -274,6 +276,7 @@ export class WindowsService {
         heroImageUrl: emptyToNull(dto.heroImageUrl) ?? null,
         seoTitle: emptyToNull(dto.seoTitle) ?? null,
         seoDescription: emptyToNull(dto.seoDescription) ?? null,
+        heroNotes: toHeroNotesJson(dto.heroNotes),
         comparisonShow: dto.comparisonShow ?? true,
         comparisonTitle: emptyToNull(dto.comparisonTitle) ?? null,
         comparisonNote: emptyToNull(dto.comparisonNote) ?? null,
@@ -298,6 +301,7 @@ export class WindowsService {
         ...(dto.seoDescription !== undefined && {
           seoDescription: emptyToNull(dto.seoDescription),
         }),
+        ...(dto.heroNotes !== undefined && { heroNotes: toHeroNotesJson(dto.heroNotes) }),
         ...(dto.comparisonShow !== undefined && { comparisonShow: dto.comparisonShow }),
         ...(dto.comparisonTitle !== undefined && {
           comparisonTitle: emptyToNull(dto.comparisonTitle),

@@ -4,18 +4,19 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
-  ClockIcon,
   CubeIcon,
-  CurrencyDollarIcon,
   LightBulbIcon,
-  ShieldCheckIcon,
-  TruckIcon,
 } from '@heroicons/react/24/outline';
 
 import Link from 'next/link';
 
 import type { StretchCeilingsComparisonItem } from '@/shared/api/stretch-ceilings';
 import type { CeilingFabric } from '@/shared/api/stretch-ceilings';
+import {
+  DEFAULT_STRETCH_CEILINGS_HERO_NOTES,
+  HeroNoteIcon,
+  resolveHeroNotes,
+} from '@/shared/lib/hero-notes';
 import { VideoPlayer } from '@/shared/ui/VideoPlayer';
 
 import { CeilingCalculator } from './CeilingCalculator';
@@ -211,6 +212,7 @@ export function StretchCeilingsPageView({ model }: { model: StretchCeilingsPageM
   const lighting = settings.lighting ?? [];
   const steps = settings.steps ?? [];
   const faq = settings.faq ?? [];
+  const heroNotes = resolveHeroNotes(settings.heroNotes, DEFAULT_STRETCH_CEILINGS_HERO_NOTES);
 
   // Калькулятор имеет смысл только с фактурами, у которых заполнена цена
   const hasPricedFabrics = manufacturers.some((manufacturer) =>
@@ -235,22 +237,12 @@ export function StretchCeilingsPageView({ model }: { model: StretchCeilingsPageM
               <p className={styles.heroDescription}>{settings.description}</p>
             )}
             <ul className={styles.heroNotes}>
-              <li>
-                <ClockIcon aria-hidden="true" />
-                Бесплатный замер
-              </li>
-              <li>
-                <TruckIcon aria-hidden="true" />
-                Монтаж за 1 день
-              </li>
-              <li>
-                <ShieldCheckIcon aria-hidden="true" />
-                Гарантия до 15 лет
-              </li>
-              <li>
-                <CurrencyDollarIcon aria-hidden="true" />
-                Без предоплаты
-              </li>
+              {heroNotes.map((note) => (
+                <li key={note.text}>
+                  <HeroNoteIcon icon={note.icon} />
+                  {note.text}
+                </li>
+              ))}
             </ul>
           </div>
           {settings.heroImageUrl && (

@@ -14,6 +14,7 @@ import { resolveFurniturePaymentLeg } from '../../../directions/furniture/furnit
 import {
   type PackagePaymentCoverage,
   computePackagePaymentCoverage,
+  packagePaymentRemainderRub,
 } from '../../payments/packagePaymentCoverage';
 import { type PackagePayableBreakdown } from '../../payments/packagePaymentTotals';
 import { formatPercentOfGrandTotal } from './packageContractPaymentsFormat';
@@ -133,7 +134,7 @@ export function usePackagePaymentsJournal({
   const balancePerJournalRub = useMemo(() => {
     const gt = payableBreakdown.grandTotalRub;
     if (gt == null) return null;
-    return gt - journalPaidRub;
+    return packagePaymentRemainderRub(gt, journalPaidRub);
   }, [payableBreakdown.grandTotalRub, journalPaidRub]);
 
   const grandTotalRub = payableBreakdown.grandTotalRub;

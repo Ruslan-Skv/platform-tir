@@ -408,12 +408,20 @@ function computePayableBreakdown(
   return { mainContractRub, addendumTotalsRub, grandTotalRub };
 }
 
+/** Целые рубли, как «Итого» в печати Д/с (паритет с frontend `roundMoneyToWholeRubles`); «−0» — это 0. */
+function wholeRubles(value: number): number {
+  const rounded = Math.round(value);
+  return rounded === 0 ? 0 : rounded;
+}
+
 /**
  * Итоговая стоимость Д/с, руб: добавленные работы минус исключённые
  * (непроводимые) и минус уменьшение материалов по строкам спецификации;
- * скидка — только с положительной части. Единый расчёт для списка договоров
- * и синхронизации договоров з/п. Отрицательный итог — Д/с уменьшает сумму
- * договора. null — итог неизвестен (нет прикреплённых расчётов и спецификации).
+ * скидка — только с положительной части. Целыми рублями, как «Итого» в печати Д/с:
+ * клиент платит сумму из подписанного Д/с, и остаток сходится в ровно 0.
+ * Единый расчёт для списка договоров и синхронизации договоров з/п.
+ * Отрицательный итог — Д/с уменьшает сумму договора. null — итог неизвестен
+ * (нет прикреплённых расчётов и спецификации).
  */
 export function computeAddendumSlotTotalRub(
   kind: ContractDocumentPackageKind,
@@ -432,21 +440,22 @@ export function computeAddendumSlotTotalRub(
       : null;
   if (!isProductKind(kind)) {
     /*
-     * Паритет с frontend `resolveAddendumSlotNetTotalRub`: добавленные работы
-     * минус исключённые (непроводимые), скидка — только с положительной части.
-     * Отрицательный итог — Д/с уменьшает сумму договора. Без вычета исключённых
-     * работ «всё к оплате» завышается, и полностью оплаченный договор не
-     * признаётся закрытым (план-график ремонта, ОДПЖ, синхронизация з/п).
+     * Паритет с frontend `resolveRepairLikeAddendumSlotTotalRub`: добавленные
+     * работы минус исключённые (непроводимые), скидка — только с положительной
+     * части. Отрицательный итог — Д/с уменьшает сумму договора. Без вычета
+     * исключённых работ «всё к оплате» завышается, и полностью оплаченный
+     * договор не признаётся закрытым (план-график ремонта, ОДПЖ, синхронизация
+     * з/п).
      */
     if (rawTotal == null && rawExcluded == null) return null;
     const net = (rawTotal ?? 0) - (rawExcluded ?? 0);
-    return net < 0 ? net : applyDiscount(net, slotDiscountPct);
+    return wholeRubles(net < 0 ? net : applyDiscount(net, slotDiscountPct));
   }
   /*
-   * Паритет с frontend `computeWindowsAddendumTotals`: строки спецификации
-   * (добавления − исключения) + счёт-заказ за вычетом исключённого, скидка —
-   * только с положительной части. Итог может быть отрицательным — такое Д/с
-   * уменьшает сумму договора, платить по нему не нужно.
+   * Паритет с frontend `resolveProductAddendumSlotTotalRub`: строки
+   * спецификации (добавления − исключения) + счёт-заказ за вычетом
+   * исключённого, скидка — только с положительной части. Итог может быть
+   * отрицательным — такое Д/с уменьшает сумму договора, платить по нему не нужно.
    */
   const accountGrossNet = (rawTotal ?? 0) - (rawExcluded ?? 0);
   const accountNetAfterDiscount =
@@ -456,7 +465,7 @@ export function computeAddendumSlotTotalRub(
   const specNetTotal =
     sumProductAddendumSpecLines(slot?.specificationAddedLines) -
     sumProductAddendumSpecLines(slot?.specificationExcludedLines);
-  return specNetTotal + accountNetAfterDiscount;
+  return wholeRubles(specNetTotal + accountNetAfterDiscount);
 }
 
 function isPaidAtLeastPct(paidRub: number, totalRub: number | null, minPct: number): boolean {

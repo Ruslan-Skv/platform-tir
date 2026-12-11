@@ -5,6 +5,7 @@ import {
   computePackageEffectiveManagerUserId,
   computePackageListPipelineStatus,
   computePackagePaidPercent,
+  explainPackageListPipelineStatus,
   packageMatchesDateRange,
   packageMatchesListSearch,
 } from './package-list-pipeline-status';
@@ -305,7 +306,7 @@ describe('computePackageListPipelineStatus', () => {
       payments,
     };
     expect(computePackageListPipelineStatus(input)).toBe('CLOSED');
-    // «Всё к оплате» = 36346 + 2830.4 = 39176.4, журнал оплат 39176 — 100%.
+    // «Всё к оплате» = 36346 + 2830 (2830.4 округлено, как в печати Д/с) = 39176 — 100%.
     expect(computePackagePaidPercent(input)).toBe(100);
 
     // Тот же Д/с без исключений (валовыми 6220): оплаты 2830 не хватает — не закрыт.
@@ -318,6 +319,43 @@ describe('computePackageListPipelineStatus', () => {
         },
       }),
     ).toBe('WORK_IN_PROGRESS');
+  });
+
+  it('closes repair contract paid by printed addendum amounts with kopecks (договор 1931р-5)', () => {
+    // Регрессия прод-бага: Д/с №2 = 4500 − 3346.5 = 1153.5, в печати — 1154 ₽.
+    // Клиент заплатил суммы из Д/с (9296 и 1154) + окончательный расчёт.
+    const input = {
+      kind: ContractDocumentPackageKind.REPAIR,
+      status: ContractDocumentPackageStatus.CONTRACT_CONCLUDED,
+      formData: {
+        contract: { totalAmount: '110167' },
+        addendumSlotCount: 2,
+        addendumSlots: [
+          { status: 'SIGNED', snapshot: { total: 15696 }, excludedSnapshot: { total: 6400 } },
+          { status: 'SIGNED', snapshot: { total: 4500 }, excludedSnapshot: { total: 3346.5 } },
+        ],
+        repairWorkStartActSignedAt: '2026-11-16',
+        repairWorkStartActPhotoUrl: '/uploads/act.jpg',
+        repairContractCloseActSignedAt: '2026-12-09',
+        repairContractCloseActPhotoUrl: '/uploads/close.jpg',
+      },
+      payments: [
+        { amount: '78000', paymentType: 'PREPAYMENT', paymentDate: '2026-10-17' },
+        { amount: '9296', paymentType: 'AMENDMENT', addendumNumber: 1, paymentDate: '2026-12-10' },
+        { amount: '1154', paymentType: 'AMENDMENT', addendumNumber: 2, paymentDate: '2026-12-10' },
+        { amount: '32167', paymentType: 'FINAL', paymentDate: '2026-12-10' },
+      ],
+    };
+    expect(computePackageListPipelineStatus(input)).toBe('CLOSED');
+    // «Всё к оплате» = 110167 + 9296 + 1154 = 120617 — ровно как в журнале оплат.
+    const explain = explainPackageListPipelineStatus(input);
+    expect(explain.payable.addendumTotalsRub).toEqual([
+      { slotIndex1: 1, totalRub: 9296 },
+      { slotIndex1: 2, totalRub: 1154 },
+    ]);
+    expect(explain.payable.grandTotalRub).toBe(120617);
+    expect(explain.allocations.journalTotalRub).toBe(120617);
+    expect(computePackagePaidPercent(input)).toBe(100);
   });
 
   it('reduces payable by negative addendum (уменьшение договора)', () => {
@@ -427,14 +465,48 @@ describe('computeAddendumSlotTotalRub', () => {
 
   it('subtracts excluded works for repair addendum (договор 1931р-3: 6220 − 3389.6)', () => {
     // Слот Д/с №1 реального договора 1931р-3 (REPAIR): добавлен потолок ПВХ
-    // на 6220, исключён «потолок маляр» на 3389.6 — к доплате 2830.4.
+    // на 6220, исключён «потолок маляр» на 3389.6 — к доплате 2830.4,
+    // в печати Д/с — 2830 ₽ (целыми рублями).
     const slot = {
       status: 'SIGNED',
       discountType: 'INHERIT',
       snapshot: { total: 6220 },
       excludedSnapshot: { total: 3389.6 },
     };
-    expect(computeAddendumSlotTotalRub(ContractDocumentPackageKind.REPAIR, slot, 0)).toBe(2830.4);
+    expect(computeAddendumSlotTotalRub(ContractDocumentPackageKind.REPAIR, slot, 0)).toBe(2830);
+  });
+
+  it('rounds addendum total to whole rubles as in print (договор 1931р-5: 4500 − 3346.5 = 1154)', () => {
+    // 1,5 шт × 2231 = 3346.5 непроводимых: итог 1153.5. Клиент платит 1154 ₽ из
+    // подписанного Д/с — итог в модели оплат должен быть тем же (иначе остаток ±0.5 ₽).
+    const slot = {
+      status: 'SIGNED',
+      discountType: 'INHERIT',
+      snapshot: { total: 4500 },
+      excludedSnapshot: { total: 3346.5 },
+    };
+    expect(computeAddendumSlotTotalRub(ContractDocumentPackageKind.REPAIR, slot, 0)).toBe(1154);
+
+    // Отрицательный итог тоже целыми рублями и остаётся уменьшением договора.
+    const slotNegative = {
+      status: 'SIGNED',
+      discountType: 'INHERIT',
+      excludedSnapshot: { total: 3389.6 },
+    };
+    expect(computeAddendumSlotTotalRub(ContractDocumentPackageKind.REPAIR, slotNegative, 0)).toBe(
+      -3390,
+    );
+
+    // Продуктовое направление: 1.2 × 999 = 1198.8 → в печати 1199 ₽.
+    const slotProduct = {
+      status: 'SIGNED',
+      discountType: 'INHERIT',
+      specificationAddedLines: [{ name: 'Подоконник', quantity: '1.2', price: '999' }],
+      specificationExcludedLines: [],
+    };
+    expect(computeAddendumSlotTotalRub(ContractDocumentPackageKind.WINDOWS, slotProduct, 0)).toBe(
+      1199,
+    );
   });
 
   it('nets repair addendum with own discount on positive part and passes negative through', () => {

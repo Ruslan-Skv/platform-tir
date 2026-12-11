@@ -145,7 +145,8 @@ function PackageMobileCard({
   const totalWithAddendaRub = contractsListContractAndSignedAddendaTotalRub(
     form,
     totalRub,
-    addendumColumnCount
+    addendumColumnCount,
+    pkg.kind
   );
   const paymentBaseRub = addendumColumnCount > 0 ? totalWithAddendaRub : totalRub;
   const remainingRub = contractsListRemainingToPayRub(paymentBaseRub, paidRub);

@@ -14,6 +14,12 @@ import {
   updateWindowsSettings,
   uploadWindowsImage,
 } from '@/shared/api/windows';
+import type { HeroNote } from '@/shared/lib/hero-notes';
+import {
+  DEFAULT_WINDOWS_HERO_NOTES,
+  compactHeroNotes,
+  toEditableHeroNotes,
+} from '@/shared/lib/hero-notes';
 
 export interface WindowsSettingsForm {
   title: string;
@@ -21,6 +27,7 @@ export interface WindowsSettingsForm {
   description: string;
   seoTitle: string;
   seoDescription: string;
+  heroNotes: HeroNote[];
   heroImageUrl: string;
   comparisonShow: boolean;
   comparisonTitle: string;
@@ -75,6 +82,7 @@ export function useWindowsPage() {
         description: settings.description ?? '',
         seoTitle: settings.seoTitle ?? '',
         seoDescription: settings.seoDescription ?? '',
+        heroNotes: toEditableHeroNotes(settings.heroNotes, DEFAULT_WINDOWS_HERO_NOTES),
         heroImageUrl: settings.heroImageUrl ?? '',
         comparisonShow: settings.comparisonShow ?? true,
         comparisonTitle: settings.comparisonTitle ?? '',
@@ -121,6 +129,7 @@ export function useWindowsPage() {
         heroImageUrl: settingsForm.heroImageUrl.trim(),
         seoTitle: settingsForm.seoTitle.trim(),
         seoDescription: settingsForm.seoDescription.trim(),
+        heroNotes: compactHeroNotes(settingsForm.heroNotes),
         comparisonShow: settingsForm.comparisonShow,
         comparisonTitle: settingsForm.comparisonTitle.trim(),
         comparisonNote: settingsForm.comparisonNote.trim(),

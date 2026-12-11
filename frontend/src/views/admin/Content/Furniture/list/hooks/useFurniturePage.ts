@@ -21,6 +21,12 @@ import {
   updateFurnitureProduct,
   uploadFurnitureImage,
 } from '@/shared/api/furniture';
+import type { HeroNote } from '@/shared/lib/hero-notes';
+import {
+  DEFAULT_FURNITURE_HERO_NOTES,
+  compactHeroNotes,
+  toEditableHeroNotes,
+} from '@/shared/lib/hero-notes';
 
 export interface FurnitureSettingsForm {
   title: string;
@@ -28,6 +34,7 @@ export interface FurnitureSettingsForm {
   description: string;
   seoTitle: string;
   seoDescription: string;
+  heroNotes: HeroNote[];
   heroImageUrl: string;
   advantagesShow: boolean;
   advantagesTitle: string;
@@ -152,6 +159,7 @@ export function useFurnitureAdminPage() {
         description: settings.description ?? '',
         seoTitle: settings.seoTitle ?? '',
         seoDescription: settings.seoDescription ?? '',
+        heroNotes: toEditableHeroNotes(settings.heroNotes, DEFAULT_FURNITURE_HERO_NOTES),
         heroImageUrl: settings.heroImageUrl ?? '',
         advantagesShow: settings.advantagesShow ?? true,
         advantagesTitle: settings.advantagesTitle ?? '',
@@ -200,6 +208,7 @@ export function useFurnitureAdminPage() {
         heroImageUrl: settingsForm.heroImageUrl.trim(),
         seoTitle: settingsForm.seoTitle.trim(),
         seoDescription: settingsForm.seoDescription.trim(),
+        heroNotes: compactHeroNotes(settingsForm.heroNotes),
         advantagesShow: settingsForm.advantagesShow,
         advantagesTitle: settingsForm.advantagesTitle.trim(),
         advantages: settingsForm.advantages

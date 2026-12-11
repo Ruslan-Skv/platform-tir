@@ -9,6 +9,7 @@ import cdTemplates from '../../../../styles/templates-library.module.css';
 import { isFurnitureLikePackageKind } from '../../../config';
 import { isProductDirectionPackageKind } from '../../../config/productDirectionPackageKind';
 import { resolveContractDiscount } from '../../form/packageContractDiscount';
+import { packagePaymentRemainderRub } from '../../payments/packagePaymentCoverage';
 import hubStyles from '../hubModal/PackageHubModal.module.css';
 import { HUB_SECTION_HEAD, HUB_SECTION_TITLE } from '../hubModal/packageHubModalStyles';
 import {
@@ -72,7 +73,7 @@ export function PackageContractPaymentsHubSummarySection({
 
   const renderHubRemainderValue = (paidRub: number, costRub: number | null | undefined) => {
     if (costRub == null || !Number.isFinite(costRub)) return '—';
-    const remainderRub = costRub - paidRub;
+    const remainderRub = packagePaymentRemainderRub(costRub, paidRub);
     const pct = formatPercentOfGrandTotal(remainderRub, costRub);
     return (
       <span className={remainderRub < -0.5 ? cdBase.paymentsKvOverpay : undefined}>

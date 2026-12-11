@@ -11,6 +11,7 @@ import {
   windowsAddendumSlotHasAnyPrintContent,
 } from '../../families/product-like/addendum/addendumSpecification';
 import { computeProductContractCostBreakdown } from '../../families/product-like/cost/productContractCostBreakdown';
+import { roundMoneyToWholeRubles } from '../form/moneyWhole';
 import {
   applyPackageContractDiscountToAmount,
   resolveAddendumSlotDiscount,
@@ -41,7 +42,10 @@ export type PackageFurnitureLegPayable = {
 export interface PackagePayableBreakdown {
   /** Сумма по основному договору (поле «Стоимость дог.»). */
   mainContractRub: number | null;
-  /** Суммы по Д/с №1… (доп. работы за вычетом непроводимых, как в печати Д/с). */
+  /**
+   * Суммы по Д/с №1… (доп. работы за вычетом непроводимых, целыми рублями —
+   * как «Итого» в печати Д/с).
+   */
   addendumTotalsRub: Array<{ slotIndex1: number; totalRub: number | null }>;
   /** Стоимость договора + суммы по Д/с, где в пакете уже заполнена смета (см. комментарий в расчёте). */
   grandTotalRub: number | null;
@@ -65,17 +69,63 @@ function resolveAddendumSlotNetTotalRub(
   return (hasAdditional ? (additional as number) : 0) - (hasExcluded ? (excluded as number) : 0);
 }
 
-/** Итог слота со скидкой: скидка — только к доплате (net > 0), «уменьшение
- * договора» (net < 0) проходит как есть — как в расчёте Д/с «Окна». */
-function resolveAddendumSlotDiscountedTotalRub(
+/** Целые рубли; «−0» — это 0 (иначе итог 0 показывается как отрицательный). */
+function toWholeRubles(value: number): number {
+  const rounded = roundMoneyToWholeRubles(value);
+  return rounded === 0 ? 0 : rounded;
+}
+
+/**
+ * Итог слота Д/с «Ремонта»/«Мебели»: (доп. работы − непроводимые) со скидкой —
+ * целыми рублями, как «Итого по смете» в печати Д/с. Скидка — только к доплате
+ * (net > 0), «уменьшение договора» (net < 0) проходит как есть.
+ *
+ * Копейки не остаются в модели оплат: клиент платит сумму из подписанного Д/с
+ * (целые рубли), и остаток сходится в ровно 0 — иначе Д/с «1 153,50» в печати
+ * равно 1 154 ₽, и ни 1153, ни 1154 не закрывают его. null — расчётов в слоте нет.
+ */
+function resolveRepairLikeAddendumSlotTotalRub(
+  form: PackageFormData,
+  slotIndex0: number
+): number | null {
+  const rawTotal = resolveAddendumSlotNetTotalRub(form.addendumSlots[slotIndex0]);
+  if (rawTotal == null) return null;
+  if (rawTotal < 0) return toWholeRubles(rawTotal);
+  // Скидка Д/с замещает договорную (INHERIT → договорная).
+  const slotDiscountPct = resolveAddendumSlotDiscount(form, slotIndex0).percent;
+  return toWholeRubles(applyPackageContractDiscountToAmount(rawTotal, slotDiscountPct));
+}
+
+/**
+ * Итог слота Д/с продуктовых направлений: строки «Изменений в Спецификации» +
+ * счёт-заказ за вычетом исключённого (со скидкой) — целыми рублями, как «Итого
+ * по дополнительному соглашению» в печати. Считаем и без прикреплённых расчётов —
+ * Д/с может состоять только из вручную заполненной спецификации.
+ */
+function resolveProductAddendumSlotTotalRub(
+  form: PackageFormData,
+  slotIndex0: number
+): number | null {
+  const slot = form.addendumSlots[slotIndex0];
+  if (!slot || !windowsAddendumSlotHasAnyPrintContent(slot)) return null;
+  const grand = computeWindowsAddendumTotals({
+    slot,
+    accountAdditionalTotal: slot.snapshot?.total ?? 0,
+    accountExcludedTotal: slot.excludedSnapshot?.total ?? 0,
+    contractDiscountPercent: form.contract.discountPercent,
+  }).grandTotal;
+  return Number.isFinite(grand) ? toWholeRubles(grand) : null;
+}
+
+/** Итог слота Д/с для сводки оплат и списка договоров (по виду пакета); null — данных в слоте нет. */
+export function computePackageAddendumSlotTotalRub(
   form: PackageFormData,
   slotIndex0: number,
-  rawTotal: number
-): number {
-  if (rawTotal < 0) return rawTotal;
-  // Скидка Д/с замещает договорную (INHERIT → договоровая).
-  const slotDiscountPct = resolveAddendumSlotDiscount(form, slotIndex0).percent;
-  return applyPackageContractDiscountToAmount(rawTotal, slotDiscountPct);
+  packageKind: ContractDocumentPackageKind = 'REPAIR'
+): number | null {
+  return isProductDirectionPackageKind(packageKind)
+    ? resolveProductAddendumSlotTotalRub(form, slotIndex0)
+    : resolveRepairLikeAddendumSlotTotalRub(form, slotIndex0);
 }
 
 /**
@@ -88,10 +138,7 @@ function computeRepairLikePayableBreakdown(form: PackageFormData): PackagePayabl
   const count = clampPackageAddendumSlotCount(form.addendumSlotCount);
   let addendumSumKnown = 0;
   for (let i = 0; i < count; i++) {
-    const slot = form.addendumSlots[i];
-    const rawTotal = resolveAddendumSlotNetTotalRub(slot);
-    const totalRub =
-      rawTotal != null ? resolveAddendumSlotDiscountedTotalRub(form, i, rawTotal) : null;
+    const totalRub = resolveRepairLikeAddendumSlotTotalRub(form, i);
     addendumTotalsRub.push({ slotIndex1: i + 1, totalRub });
     if (totalRub != null) {
       addendumSumKnown += totalRub;
@@ -110,23 +157,9 @@ export function computeProductPayableBreakdown(form: PackageFormData): PackagePa
   const count = clampPackageAddendumSlotCount(form.addendumSlotCount);
   let addendumSumKnown = 0;
   for (let i = 0; i < count; i++) {
-    const slot = form.addendumSlots[i];
     // Итог Д/с «Окна» = строки «Изменений в Спецификации» + счёт-заказ за вычетом
-    // исключённого (со скидкой договора). Считаем и без прикреплённых расчётов —
-    // Д/с может состоять только из вручную заполненной спецификации.
-    let totalRub: number | null = null;
-    if (slot && windowsAddendumSlotHasAnyPrintContent(slot)) {
-      const addendumBreakdown = computeWindowsAddendumTotals({
-        slot,
-        accountAdditionalTotal: slot.snapshot?.total ?? 0,
-        accountExcludedTotal: slot.excludedSnapshot?.total ?? 0,
-        contractDiscountPercent: form.contract.discountPercent,
-      });
-      const grand = addendumBreakdown.grandTotal;
-      // Отрицательный итог — д/с уменьшает договор (исключений больше, чем добавлений):
-      // строку в сводке показываем, но пункта «оплата по д/с» не появляется (сумма к доплате ≤ 0).
-      totalRub = Number.isFinite(grand) ? grand : null;
-    }
+    // исключённого (со скидкой договора), целыми рублями — как в печати.
+    const totalRub = resolveProductAddendumSlotTotalRub(form, i);
     addendumTotalsRub.push({ slotIndex1: i + 1, totalRub });
     if (totalRub != null) {
       addendumSumKnown += totalRub;
@@ -169,10 +202,7 @@ export function computeFurniturePayableBreakdown(form: PackageFormData): Package
   const count = clampPackageAddendumSlotCount(form.addendumSlotCount);
   let addendumSumKnown = 0;
   for (let i = 0; i < count; i++) {
-    const slot = form.addendumSlots[i];
-    const rawTotal = resolveAddendumSlotNetTotalRub(slot);
-    const totalRub =
-      rawTotal != null ? resolveAddendumSlotDiscountedTotalRub(form, i, rawTotal) : null;
+    const totalRub = resolveRepairLikeAddendumSlotTotalRub(form, i);
     addendumTotalsRub.push({ slotIndex1: i + 1, totalRub });
     if (totalRub != null) {
       addendumSumKnown += totalRub;

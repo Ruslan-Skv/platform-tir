@@ -1,5 +1,6 @@
 import { apiFetch } from '@/shared/lib/api-fetch';
 import { serverFetch } from '@/shared/lib/fetch-with-timeout';
+import type { HeroNote } from '@/shared/lib/hero-notes';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -88,6 +89,8 @@ export interface FurniturePageSettings {
   heroImageUrl: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
+  /** Пункты с иконками в шапке страницы; null — стандартные пункты */
+  heroNotes: HeroNote[] | null;
   advantagesShow: boolean;
   advantagesTitle: string | null;
   advantages: FurnitureInfoCard[] | null;

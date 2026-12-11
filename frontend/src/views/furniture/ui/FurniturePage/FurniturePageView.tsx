@@ -1,19 +1,15 @@
 'use client';
 
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ClipboardDocumentCheckIcon,
-  ClockIcon,
-  CurrencyDollarIcon,
-  ShieldCheckIcon,
-  WrenchScrewdriverIcon,
-} from '@heroicons/react/24/outline';
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 
 import Link from 'next/link';
 
 import type { FurnitureMaterialGroup, FurnitureProduct } from '@/shared/api/furniture';
+import {
+  DEFAULT_FURNITURE_HERO_NOTES,
+  HeroNoteIcon,
+  resolveHeroNotes,
+} from '@/shared/lib/hero-notes';
 import { VideoPlayer } from '@/shared/ui/VideoPlayer';
 
 import { FurnitureAdvantagesAccordion } from './FurnitureAdvantagesAccordion';
@@ -217,6 +213,7 @@ export function FurniturePageView({ model }: { model: FurniturePageModel }) {
   const materials = settings.materials ?? [];
   const steps = settings.steps ?? [];
   const faq = settings.faq ?? [];
+  const heroNotes = resolveHeroNotes(settings.heroNotes, DEFAULT_FURNITURE_HERO_NOTES);
 
   return (
     <div className={styles.page}>
@@ -236,26 +233,12 @@ export function FurniturePageView({ model }: { model: FurniturePageModel }) {
               <p className={styles.heroDescription}>{settings.description}</p>
             )}
             <ul className={styles.heroNotes}>
-              <li>
-                <ClipboardDocumentCheckIcon aria-hidden="true" />
-                Бесплатный замер и 3D-проект
-              </li>
-              <li>
-                <WrenchScrewdriverIcon aria-hidden="true" />
-                Собственное производство
-              </li>
-              <li>
-                <ClockIcon aria-hidden="true" />
-                Изготовление от 14 дней
-              </li>
-              <li>
-                <ShieldCheckIcon aria-hidden="true" />
-                Гарантия до 5 лет
-              </li>
-              <li>
-                <CurrencyDollarIcon aria-hidden="true" />
-                Рассрочка
-              </li>
+              {heroNotes.map((note) => (
+                <li key={note.text}>
+                  <HeroNoteIcon icon={note.icon} />
+                  {note.text}
+                </li>
+              ))}
             </ul>
           </div>
           {settings.heroImageUrl && (

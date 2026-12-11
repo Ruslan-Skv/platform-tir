@@ -1,4 +1,5 @@
 import type { StretchCeilingsSectionData } from '@/shared/api/stretch-ceilings';
+import { DEFAULT_STRETCH_CEILINGS_HERO_NOTES } from '@/shared/lib/hero-notes';
 
 /**
  * Офлайн-фолбэк раздела «Натяжные потолки»: используется, пока бэкенд недоступен.
@@ -14,6 +15,7 @@ export const DEFAULT_STRETCH_CEILINGS_SECTION: StretchCeilingsSectionData = {
     heroImageUrl: null,
     seoTitle: null,
     seoDescription: null,
+    heroNotes: DEFAULT_STRETCH_CEILINGS_HERO_NOTES,
     advantagesShow: true,
     advantagesTitle: 'Преимущества натяжных потолков',
     advantages: [

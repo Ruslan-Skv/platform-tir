@@ -86,6 +86,7 @@ async function seedPageSettings() {
     description: seedSettings.description,
     seoTitle: seedSettings.seoTitle,
     seoDescription: seedSettings.seoDescription,
+    heroNotes: seedSettings.heroNotes,
     advantagesTitle: seedSettings.advantagesTitle,
     materialsTitle: seedSettings.materialsTitle,
     comparisonNote: seedSettings.comparisonNote,

@@ -70,6 +70,7 @@ const { settings: seedSettings, brands } = data as {
     description: string;
     seoTitle: string;
     seoDescription: string;
+    heroNotes: { icon: string | null; text: string }[];
   };
   brands: SeedBrand[];
 };
@@ -88,6 +89,7 @@ async function seedPageSettings() {
       description: seedSettings.description,
       seoTitle: seedSettings.seoTitle,
       seoDescription: seedSettings.seoDescription,
+      heroNotes: seedSettings.heroNotes,
     },
   });
   console.log('✅ Окна: созданы настройки страницы');

@@ -10,6 +10,7 @@ import { CreateCeilingFabricDto } from './dto/create-ceiling-fabric.dto';
 import { UpdateCeilingFabricDto } from './dto/update-ceiling-fabric.dto';
 import { UpdateStretchCeilingsSettingsDto } from './dto/update-stretch-ceilings-settings.dto';
 import { uploadsBaseUrl } from '../../common/utils/uploads-url';
+import { toHeroNotesJson } from '../../common/utils/hero-notes.util';
 import { FabricCharacteristicItemDto } from './dto/create-ceiling-fabric.dto';
 import {
   ComparisonItemDto,
@@ -279,6 +280,7 @@ export class StretchCeilingsService {
         heroImageUrl: null,
         seoTitle: null,
         seoDescription: null,
+        heroNotes: null,
         advantagesShow: true,
         advantagesTitle: null,
         advantages: null,
@@ -326,6 +328,7 @@ export class StretchCeilingsService {
         heroImageUrl: emptyToNull(dto.heroImageUrl) ?? null,
         seoTitle: emptyToNull(dto.seoTitle) ?? null,
         seoDescription: emptyToNull(dto.seoDescription) ?? null,
+        heroNotes: toHeroNotesJson(dto.heroNotes),
         advantagesShow: dto.advantagesShow ?? true,
         advantagesTitle: emptyToNull(dto.advantagesTitle) ?? null,
         advantages: toInfoCardsJson(dto.advantages),
@@ -367,6 +370,7 @@ export class StretchCeilingsService {
         ...(dto.seoDescription !== undefined && {
           seoDescription: emptyToNull(dto.seoDescription),
         }),
+        ...(dto.heroNotes !== undefined && { heroNotes: toHeroNotesJson(dto.heroNotes) }),
         ...(dto.advantagesShow !== undefined && { advantagesShow: dto.advantagesShow }),
         ...(dto.advantagesTitle !== undefined && {
           advantagesTitle: emptyToNull(dto.advantagesTitle),

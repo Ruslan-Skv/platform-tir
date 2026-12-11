@@ -1,4 +1,5 @@
 import { apiFetch } from '@/shared/lib/api-fetch';
+import type { HeroNote } from '@/shared/lib/hero-notes';
 
 import type {
   FurnitureFaqItem,
@@ -73,6 +74,8 @@ export interface AdminFurnitureSettings {
   heroImageUrl: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
+  /** Пункты с иконками в шапке страницы; null — стандартные пункты */
+  heroNotes: HeroNote[] | null;
   advantagesShow: boolean;
   advantagesTitle: string | null;
   advantages: FurnitureInfoCard[] | null;
@@ -129,6 +132,8 @@ export interface UpdateFurnitureSettingsDto {
   heroImageUrl?: string;
   seoTitle?: string;
   seoDescription?: string;
+  /** null — очистить (на сайте покажутся стандартные пункты) */
+  heroNotes?: HeroNote[] | null;
   advantagesShow?: boolean;
   advantagesTitle?: string;
   advantages?: FurnitureInfoCard[];

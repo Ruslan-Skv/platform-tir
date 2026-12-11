@@ -3,6 +3,7 @@
 import Link from 'next/link';
 
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
+import { HeroNotesEditor } from '@/shared/ui/HeroNotesEditor';
 
 import { getStretchCeilingsImageUrl } from '../form/stretch-ceilings-form.utils';
 import styles from './StretchCeilingsPage.module.css';
@@ -191,6 +192,18 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
                     {uploadingSettingsImage ? 'Загрузка...' : '+ Загрузить изображение'}
                   </label>
                 )}
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Пункты с иконками под описанием</label>
+                <HeroNotesEditor
+                  notes={settingsForm.heroNotes}
+                  onChange={(notes) => updateSettingsField('heroNotes', notes)}
+                  placeholder="Например: Монтаж за 1 день"
+                />
+                <span className={styles.hint}>
+                  Показываются в шапке страницы под описанием. Если удалить все пункты, на сайте
+                  останутся стандартные.
+                </span>
               </div>
               <div className={styles.fieldRow}>
                 <div className={styles.field}>

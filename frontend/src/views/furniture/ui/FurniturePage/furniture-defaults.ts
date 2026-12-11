@@ -1,4 +1,5 @@
 import type { FurnitureSectionData } from '@/shared/api/furniture';
+import { DEFAULT_FURNITURE_HERO_NOTES } from '@/shared/lib/hero-notes';
 
 /**
  * Офлайн-фолбэк раздела «Мебель»: используется, пока бэкенд недоступен.
@@ -15,6 +16,7 @@ export const DEFAULT_FURNITURE_SECTION: FurnitureSectionData = {
     heroImageUrl: null,
     seoTitle: null,
     seoDescription: null,
+    heroNotes: DEFAULT_FURNITURE_HERO_NOTES,
     advantagesShow: true,
     advantagesTitle: 'Преимущества мебели на заказ',
     advantages: [

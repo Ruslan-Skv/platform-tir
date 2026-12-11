@@ -3,6 +3,7 @@
 import Link from 'next/link';
 
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
+import { HeroNotesEditor } from '@/shared/ui/HeroNotesEditor';
 
 import { getFurnitureImageUrl } from '../form/furniture-form.utils';
 import styles from './FurniturePage.module.css';
@@ -184,6 +185,18 @@ export function FurnitureAdminPageView({ model }: FurnitureAdminPageViewProps) {
                     {uploadingSettingsImage ? 'Загрузка...' : '+ Загрузить изображение'}
                   </label>
                 )}
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Пункты с иконками под описанием</label>
+                <HeroNotesEditor
+                  notes={settingsForm.heroNotes}
+                  onChange={(notes) => updateSettingsField('heroNotes', notes)}
+                  placeholder="Например: Изготовление от 14 дней"
+                />
+                <span className={styles.hint}>
+                  Показываются в шапке страницы под описанием. Если удалить все пункты, на сайте
+                  останутся стандартные.
+                </span>
               </div>
               <div className={styles.fieldRow}>
                 <div className={styles.field}>

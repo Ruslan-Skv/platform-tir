@@ -1,16 +1,15 @@
 'use client';
 
-import {
-  CheckBadgeIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  ClockIcon,
-  ShieldCheckIcon,
-} from '@heroicons/react/24/outline';
+import { CheckIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 
 import Link from 'next/link';
 
 import type { WindowProfileSystem } from '@/shared/api/windows';
+import {
+  DEFAULT_WINDOWS_HERO_NOTES,
+  HeroNoteIcon,
+  resolveHeroNotes,
+} from '@/shared/lib/hero-notes';
 import { VideoPlayer } from '@/shared/ui/VideoPlayer';
 
 import { WindowsCtaBlock } from './WindowsCtaBlock';
@@ -143,6 +142,8 @@ export function WindowsPageView({ model }: { model: WindowsPageModel }) {
     }
   };
 
+  const heroNotes = resolveHeroNotes(settings.heroNotes, DEFAULT_WINDOWS_HERO_NOTES);
+
   return (
     <div className={styles.page}>
       <div className={styles.container}>
@@ -161,18 +162,12 @@ export function WindowsPageView({ model }: { model: WindowsPageModel }) {
               <p className={styles.heroDescription}>{settings.description}</p>
             )}
             <ul className={styles.heroNotes}>
-              <li>
-                <ShieldCheckIcon aria-hidden="true" />
-                Монтаж по стандартам
-              </li>
-              <li>
-                <ClockIcon aria-hidden="true" />
-                Бесплатный замер
-              </li>
-              <li>
-                <CheckBadgeIcon aria-hidden="true" />
-                Гарантия на окна и работы
-              </li>
+              {heroNotes.map((note) => (
+                <li key={note.text}>
+                  <HeroNoteIcon icon={note.icon} />
+                  {note.text}
+                </li>
+              ))}
             </ul>
           </div>
           {settings.heroImageUrl && (

@@ -81,6 +81,7 @@ const { settings: seedSettings, categories } = data as {
     description: string;
     seoTitle: string;
     seoDescription: string;
+    heroNotes: { icon: string | null; text: string }[];
     advantagesTitle: string;
     advantages: { title: string; text: string }[];
     materialsTitle: string;
@@ -141,6 +142,7 @@ async function seedPageSettings() {
     description: seedSettings.description,
     seoTitle: seedSettings.seoTitle,
     seoDescription: seedSettings.seoDescription,
+    heroNotes: seedSettings.heroNotes,
     advantagesTitle: seedSettings.advantagesTitle,
     materialsTitle: seedSettings.materialsTitle,
     comparisonNote: seedSettings.comparisonNote,

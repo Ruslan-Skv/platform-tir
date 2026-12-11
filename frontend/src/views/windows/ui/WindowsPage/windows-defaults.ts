@@ -1,4 +1,5 @@
 import type { WindowsSectionData } from '@/shared/api/windows';
+import { DEFAULT_WINDOWS_HERO_NOTES } from '@/shared/lib/hero-notes';
 
 /**
  * Встроенный фолбэк раздела «Окна» — используется, пока бэкенд недоступен
@@ -15,6 +16,7 @@ export const DEFAULT_WINDOWS_SECTION: WindowsSectionData = {
     heroImageUrl: null,
     seoTitle: null,
     seoDescription: null,
+    heroNotes: DEFAULT_WINDOWS_HERO_NOTES,
     comparisonShow: true,
     comparisonTitle: null,
     comparisonNote: null,

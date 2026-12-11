@@ -141,7 +141,8 @@ export function ContractListPackageRow({
   const totalWithAddendaRub = contractsListContractAndSignedAddendaTotalRub(
     form,
     totalRub,
-    addendumColumnCount
+    addendumColumnCount,
+    pkg.kind
   );
   const paymentBaseRub = addendumColumnCount > 0 ? totalWithAddendaRub : totalRub;
   const remainingRub = contractsListRemainingToPayRub(paymentBaseRub, paidRub);
@@ -234,7 +235,7 @@ export function ContractListPackageRow({
       {col('addenda') && addendumColumnCount > 0
         ? Array.from({ length: addendumColumnCount }, (_, i) => (
             <td key={`addendum_td_${pkg.id}_${i + 1}`}>
-              {formatContractsListMoney(contractsListSignedAddendumRub(form, i))}
+              {formatContractsListMoney(contractsListSignedAddendumRub(form, i, pkg.kind))}
             </td>
           ))
         : null}

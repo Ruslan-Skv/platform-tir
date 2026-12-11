@@ -3,6 +3,7 @@
 import Link from 'next/link';
 
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
+import { HeroNotesEditor } from '@/shared/ui/HeroNotesEditor';
 
 import { getWindowsImageUrl } from '../form/windows-form.utils';
 import styles from './WindowsPage.module.css';
@@ -128,6 +129,18 @@ export function WindowsAdminPageView({ model }: WindowsAdminPageViewProps) {
                     {uploadingSettingsImage ? 'Загрузка...' : '+ Загрузить изображение'}
                   </label>
                 )}
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Пункты с иконками под описанием</label>
+                <HeroNotesEditor
+                  notes={settingsForm.heroNotes}
+                  onChange={(notes) => updateSettingsField('heroNotes', notes)}
+                  placeholder="Например: Бесплатный замер"
+                />
+                <span className={styles.hint}>
+                  Показываются в шапке страницы под описанием. Если удалить все пункты, на сайте
+                  останутся стандартные.
+                </span>
               </div>
               <div className={styles.fieldRow}>
                 <div className={styles.field}>

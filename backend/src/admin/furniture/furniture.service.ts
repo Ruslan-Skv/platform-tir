@@ -10,6 +10,7 @@ import { CreateFurnitureProductDto } from './dto/create-furniture-product.dto';
 import { UpdateFurnitureProductDto } from './dto/update-furniture-product.dto';
 import { UpdateFurnitureSettingsDto } from './dto/update-furniture-settings.dto';
 import { uploadsBaseUrl } from '../../common/utils/uploads-url';
+import { toHeroNotesJson } from '../../common/utils/hero-notes.util';
 import { ProductCharacteristicItemDto } from './dto/create-furniture-product.dto';
 import {
   FaqItemDto,
@@ -272,6 +273,7 @@ export class FurnitureService {
         heroImageUrl: null,
         seoTitle: null,
         seoDescription: null,
+        heroNotes: null,
         advantagesShow: true,
         advantagesTitle: null,
         advantages: null,
@@ -304,6 +306,7 @@ export class FurnitureService {
         heroImageUrl: emptyToNull(dto.heroImageUrl) ?? null,
         seoTitle: emptyToNull(dto.seoTitle) ?? null,
         seoDescription: emptyToNull(dto.seoDescription) ?? null,
+        heroNotes: toHeroNotesJson(dto.heroNotes),
         advantagesShow: dto.advantagesShow ?? true,
         advantagesTitle: emptyToNull(dto.advantagesTitle) ?? null,
         advantages: toInfoCardsJson(dto.advantages),
@@ -330,6 +333,7 @@ export class FurnitureService {
         ...(dto.seoDescription !== undefined && {
           seoDescription: emptyToNull(dto.seoDescription),
         }),
+        ...(dto.heroNotes !== undefined && { heroNotes: toHeroNotesJson(dto.heroNotes) }),
         ...(dto.advantagesShow !== undefined && { advantagesShow: dto.advantagesShow }),
         ...(dto.advantagesTitle !== undefined && {
           advantagesTitle: emptyToNull(dto.advantagesTitle),

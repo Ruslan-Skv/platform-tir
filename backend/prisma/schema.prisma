@@ -1794,6 +1794,9 @@ model WindowsPageBlock {
   seoTitle       String?
   seoDescription String? @db.Text
 
+  /// Пункты с иконками в шапке страницы ([{ icon, text }]); null — стандартные пункты
+  heroNotes Json?
+
   // Таблица сравнения профильных систем
   comparisonShow         Boolean @default(true)
   comparisonTitle        String?
@@ -1875,6 +1878,9 @@ model StretchCeilingsPageBlock {
   heroImageUrl   String?
   seoTitle       String?
   seoDescription String? @db.Text
+
+  /// Пункты с иконками в шапке страницы ([{ icon, text }]); null — стандартные пункты
+  heroNotes Json?
 
   // Преимущества натяжных потолков
   advantagesShow  Boolean @default(true)
@@ -2097,6 +2103,9 @@ model FurniturePageBlock {
   heroImageUrl   String?
   seoTitle       String?
   seoDescription String? @db.Text
+
+  /// Пункты с иконками в шапке страницы ([{ icon, text }]); null — стандартные пункты
+  heroNotes Json?
 
   // Преимущества мебели на заказ
   advantagesShow  Boolean @default(true)
