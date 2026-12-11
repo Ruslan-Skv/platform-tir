@@ -1,0 +1,502 @@
+/* ===== Категории работ ===== */
+/* Оформление — в стилистике аккордеонов разделов «Мебель» и «Натяжные потолки»
+   (shared/ui/HorizontalAccordion): те же тона карточек, плавность и подсветка за курсором.
+   Фото категорий не показываем — только значок */
+.section {
+  margin-bottom: 2.75rem;
+}
+
+.sectionTitle {
+  margin: 0 0 1.25rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 600;
+  color: #111827;
+}
+
+/* Карточки делят ряд поровну; неполный последний ряд стоит по центру */
+.list {
+  --per-row: 4;
+  --gap: 1rem;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  /* Очередь появления: карточки заходят по одной, задержка не дольше восьмой */
+  --stagger: calc(min(var(--index), 8) * 70ms);
+
+  display: flex;
+  flex: 0 1 calc((100% - (var(--per-row) - 1) * var(--gap)) / var(--per-row));
+  min-width: 0;
+}
+
+.card {
+  /* Тон карточки: голубой, у чётных — салатовый */
+  --tone-rgb: 42 109 181;
+  --tone: #2a6db5;
+  --tile-from: rgb(var(--tone-rgb) / 100%);
+  --tile-to: rgb(var(--tone-rgb) / 76%);
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  /* Растягивается на высоту ряда: все карточки ряда одинаковые */
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'icon index'
+    'title title'
+    'description description'
+    'count arrow';
+  grid-template-rows: auto auto 1fr auto;
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid rgb(var(--tone-rgb) / 30%);
+  border-radius: 1rem;
+  background:
+    linear-gradient(180deg, rgb(var(--tone-rgb) / 16%), rgb(var(--tone-rgb) / 8%)), #ffffff;
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+  transition:
+    transform 0.35s var(--ease),
+    border-color 0.35s ease,
+    box-shadow 0.35s ease;
+}
+
+.item:nth-child(even) .card {
+  --tone-rgb: 42 122 69;
+  --tone: #2a7a45;
+}
+
+/* За курсором по карточке тянется подсветка-«фонарик» */
+.card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(
+      16rem circle at var(--mx, 50%) var(--my, 50%),
+      rgb(var(--tone-rgb) / 22%),
+      transparent 70%
+    ),
+    linear-gradient(180deg, rgb(var(--tone-rgb) / 8%), rgb(var(--tone-rgb) / 4%));
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+
+/* Акцентная линия сверху — рисуется при наведении */
+.card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, rgb(var(--tone-rgb)), rgb(var(--tone-rgb) / 50%));
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition:
+    transform 0.45s var(--ease),
+    opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.iconTile {
+  grid-area: icon;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  overflow: hidden;
+  border-radius: 1.1rem;
+  background: linear-gradient(135deg, var(--tile-from), var(--tile-to));
+  box-shadow: 0 0.625rem 1.25rem -0.75rem rgb(var(--tone-rgb) / 80%);
+  color: #ffffff;
+  transition:
+    transform 0.45s var(--ease),
+    box-shadow 0.35s ease;
+}
+
+.iconTile svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+/* Блик пробегает по плитке при наведении */
+.iconTile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgb(255 255 255 / 35%) 50%, transparent 65%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+.index {
+  grid-area: index;
+  align-self: start;
+  justify-self: end;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--tone-rgb) / 60%);
+  transition: color 0.3s ease;
+}
+
+.title {
+  grid-area: title;
+  margin: 1rem 0 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #111827;
+  overflow-wrap: anywhere;
+}
+
+.description {
+  grid-area: description;
+  display: -webkit-box;
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: #6b7280;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.count {
+  grid-area: count;
+  align-self: center;
+  justify-self: start;
+  margin-top: 1rem;
+  padding: 0.2rem 0.625rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 75%);
+  color: var(--tone);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.arrow {
+  grid-area: arrow;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: end;
+  margin-top: 1rem;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid rgb(var(--tone-rgb) / 40%);
+  border-radius: 999px;
+  color: var(--tone);
+  transition:
+    transform 0.35s var(--ease),
+    border-color 0.3s ease,
+    background-color 0.3s ease,
+    color 0.3s ease;
+}
+
+/* В кружке видна одна стрелка; при наведении она уезжает вправо, а вторая въезжает слева */
+.arrowWindow {
+  width: 1rem;
+  height: 1rem;
+  overflow: hidden;
+}
+
+.arrowIcons {
+  display: flex;
+  transition: transform 0.35s var(--ease);
+}
+
+.arrowIcons svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+/* ===== Наведение и фокус с клавиатуры ===== */
+/* Только на устройствах с наведением: на сенсорных «залипший» hover не нужен */
+@media (hover: hover) {
+  :is(.card:hover, .card:focus-visible) {
+    color: inherit;
+    transform: translateY(-3px);
+    border-color: rgb(var(--tone-rgb) / 60%);
+    box-shadow: 0 1rem 1.75rem -1rem rgb(var(--tone-rgb) / 55%);
+  }
+
+  :is(.card:hover, .card:focus-visible)::before {
+    opacity: 1;
+  }
+
+  :is(.card:hover, .card:focus-visible)::after {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+
+  :is(.card:hover, .card:focus-visible) .iconTile {
+    transform: translateY(-2px);
+    box-shadow: 0 0.875rem 1.5rem -0.75rem rgb(var(--tone-rgb) / 90%);
+  }
+
+  /* Блик: плавно пробегает при наведении, а при уходе курсора мгновенно возвращается */
+  :is(.card:hover, .card:focus-visible) .iconTile::after {
+    transform: translateX(120%);
+    transition: transform 0.7s ease;
+  }
+
+  :is(.card:hover, .card:focus-visible) .index {
+    color: var(--tone);
+  }
+
+  :is(.card:hover, .card:focus-visible) .arrow {
+    border-color: rgb(var(--tone-rgb));
+    background-color: rgb(var(--tone-rgb));
+    color: #ffffff;
+    transform: translateX(3px);
+  }
+
+  :is(.card:hover, .card:focus-visible) .arrowIcons {
+    transform: translateX(-50%);
+  }
+}
+
+/* Значок «подпрыгивает» под курсором */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :is(.card:hover, .card:focus-visible) .iconTile svg {
+    animation: iconPop 0.5s var(--ease);
+  }
+}
+
+/* Фокус на устройствах без наведения — контуром в тоне карточки */
+.card:focus-visible {
+  border-radius: 1rem;
+  outline: 2px solid var(--tone);
+  outline-offset: 2px;
+}
+
+/* ===== Появление карточек ===== */
+/* Карточки заходят по очереди: при загрузке страницы, а если блок ниже экрана —
+   когда до него доскроллят (data-reveal — из useScrollReveal) */
+@media (prefers-reduced-motion: no-preference) {
+  .item {
+    animation: cardIn 0.7s var(--ease) var(--stagger) backwards;
+  }
+
+  /* Значок «въезжает» в карточку следом */
+  .iconTile {
+    animation: iconIn 0.8s var(--ease) calc(var(--stagger) + 120ms) backwards;
+  }
+
+  /* Блок ещё не доскроллили: карточки скрыты, анимация стартует после прокрутки */
+  .list[data-reveal='pending'] .item,
+  .list[data-reveal='pending'] .iconTile {
+    animation: none;
+  }
+
+  .list[data-reveal='pending'] .item {
+    opacity: 0;
+  }
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes iconIn {
+  from {
+    opacity: 0;
+    rotate: -14deg;
+    scale: 0.55;
+  }
+
+  to {
+    opacity: 1;
+    rotate: 0deg;
+    scale: 1;
+  }
+}
+
+@keyframes iconPop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+
+  35% {
+    transform: scale(1.18) rotate(-8deg);
+  }
+
+  70% {
+    transform: scale(0.96) rotate(3deg);
+  }
+
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* ===== Адаптив ===== */
+@media (width <= 1024px) {
+  .list {
+    --per-row: 3;
+  }
+}
+
+/* Планшет и телефон: карточка лежит — значок слева, название и число работ справа */
+@media (width <= 768px) {
+  .section {
+    margin-bottom: 2rem;
+  }
+
+  .list {
+    --per-row: 1;
+    --gap: 0.5rem;
+  }
+
+  .card {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon title arrow'
+      'icon count arrow';
+    grid-template-rows: auto auto;
+    column-gap: 0.875rem;
+    row-gap: 0.125rem;
+    padding: 0.75rem 0.875rem;
+    border-radius: 0.875rem;
+  }
+
+  /* Номер и описание не влезают в компактную карточку */
+  .index,
+  .description {
+    display: none;
+  }
+
+  .iconTile {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.875rem;
+  }
+
+  .iconTile svg {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+
+  .title {
+    align-self: end;
+    margin: 0;
+    font-size: 0.9375rem;
+  }
+
+  .count {
+    align-self: start;
+    margin: 0;
+    padding: 0.125rem 0.5rem;
+    font-size: 0.6875rem;
+  }
+
+  .arrow {
+    margin: 0;
+  }
+
+  .card:focus-visible {
+    border-radius: 0.875rem;
+  }
+}
+
+@media (width >= 600px) and (width <= 768px) {
+  .list {
+    --per-row: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .card::before,
+  .card::after,
+  .iconTile,
+  .iconTile::after,
+  .index,
+  .arrow,
+  .arrowIcons {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+/* ===== Тёмная тема ===== */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .sectionTitle {
+  color: #f9fafb;
+}
+
+/* На тёмном фоне тексты тона светлее, а плитка значка — ярче */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .card {
+  --tone: #93c5fd;
+  --tile-from: #3b82f6;
+  --tile-to: #2563eb;
+
+  border-color: rgb(var(--tone-rgb) / 55%);
+  background:
+    linear-gradient(180deg, rgb(var(--tone-rgb) / 28%), rgb(var(--tone-rgb) / 14%)), #111827;
+  color: #d1d5db;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .item:nth-child(even) .card {
+  --tone: #8ce0a9;
+  --tile-from: #22c55e;
+  --tile-to: #16a34a;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .title {
+  color: #f9fafb;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .description {
+  color: #9ca3af;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .index {
+  color: var(--tone);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .count {
+  background: rgb(var(--tone-rgb) / 24%);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .arrow {
+  border-color: rgb(var(--tone-rgb) / 70%);
+}
+
+@media (hover: hover) {
+  :where(html[data-theme='dark'], [data-app-theme='dark']) :is(.card:hover, .card:focus-visible) {
+    border-color: rgb(var(--tone-rgb) / 85%);
+    box-shadow: 0 1rem 1.75rem -1rem rgb(0 0 0 / 80%);
+  }
+}

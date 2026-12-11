@@ -1,17 +1,13 @@
 'use client';
 
-import { ArrowRightIcon, CheckBadgeIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { CheckBadgeIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 
 import Link from 'next/link';
 
-import type {
-  ServiceCatalogCategory,
-  ServiceCatalogHeroNote,
-  ServiceCatalogStep,
-} from '@/shared/api/service-catalog';
-import { getSafeHref } from '@/shared/lib/sanitize';
+import type { ServiceCatalogHeroNote, ServiceCatalogStep } from '@/shared/api/service-catalog';
 import { serviceCatalogIconMap } from '@/shared/lib/serviceCatalogIcons';
 
+import { ServiceCatalogCategories } from './ServiceCatalogCategories';
 import { ServiceCatalogCtaBlock } from './ServiceCatalogCtaBlock';
 import styles from './ServiceCatalogPage.module.css';
 import type { ServiceCatalogPageModel } from './hooks/useServiceCatalogPage';
@@ -57,65 +53,10 @@ const DEFAULT_STEPS: ServiceCatalogStep[] = [
   },
 ];
 
-function pluralizeWorkTypes(count: number): string {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return 'вид работ';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'вида работ';
-  return 'видов работ';
-}
-
 function HeroNoteIcon({ icon }: { icon: string | null }) {
   const IconComponent = icon ? serviceCatalogIconMap[icon] : null;
   if (IconComponent) return <IconComponent aria-hidden="true" />;
   return <CheckBadgeIcon aria-hidden="true" />;
-}
-
-function CategoryCard({ cat }: { cat: ServiceCatalogCategory }) {
-  const IconComponent = !cat.image && cat.icon ? serviceCatalogIconMap[cat.icon] : null;
-  const positionCount = cat.totalWorkTypes ?? cat.items.length;
-  const cardBg = cat.cardBackgroundImage?.trim();
-  const transparentCard = Boolean(cat.cardBackgroundTransparent);
-  // Админка может скрыть плитку с иконкой/картинкой в карточке
-  const hideIcon = Boolean(cat.iconDisabled);
-  // Заданный в админке цвет строки с количеством работ (чтобы не сливалась с фоном карточки)
-  const countColor = cat.countTextColor?.trim() || null;
-
-  return (
-    <Link
-      href={getSafeHref(`/catalog/services/${cat.slug}`)}
-      className={`${styles.categoryCard} ${cardBg ? styles.categoryCardHasBg : ''} ${transparentCard ? styles.categoryCardTransparent : ''}`}
-      style={cardBg ? { backgroundImage: `url(${cardBg})` } : undefined}
-    >
-      {cardBg ? <span className={styles.categoryCardBgScrim} aria-hidden /> : null}
-      {hideIcon ? null : cat.image ? (
-        <span className={styles.categoryCardMedia}>
-          <img src={cat.image} alt="" className={styles.categoryCardImage} loading="lazy" />
-        </span>
-      ) : (
-        <span className={styles.categoryCardMedia}>
-          {IconComponent ? <IconComponent className={styles.categoryCardIconSvg} /> : null}
-        </span>
-      )}
-      <div className={styles.categoryCardBody}>
-        <h2 className={styles.categoryCardTitle}>{cat.name}</h2>
-        {cat.description?.trim() ? (
-          <p className={styles.categoryCardDescription}>{cat.description}</p>
-        ) : null}
-      </div>
-      <div className={styles.categoryCardFooter}>
-        <span
-          className={styles.categoryCardCount}
-          style={countColor ? { color: countColor } : undefined}
-        >
-          {positionCount > 0
-            ? `${positionCount} ${pluralizeWorkTypes(positionCount)}`
-            : 'Подробнее'}
-        </span>
-        <ArrowRightIcon className={styles.categoryCardArrow} aria-hidden="true" />
-      </div>
-    </Link>
-  );
 }
 
 export function ServiceCatalogPageView({ model }: ServiceCatalogPageViewProps) {
@@ -189,14 +130,7 @@ export function ServiceCatalogPageView({ model }: ServiceCatalogPageViewProps) {
           ) : null}
         </section>
 
-        <section className={styles.categoriesSection} aria-label="Категории работ">
-          <h2 className={styles.sectionTitle}>Выберите категорию работ</h2>
-          <div className={styles.grid}>
-            {data.categories.map((cat) => (
-              <CategoryCard key={cat.id} cat={cat} />
-            ))}
-          </div>
-        </section>
+        <ServiceCatalogCategories categories={data.categories} />
 
         <section className={styles.stepsSection} aria-label="Этапы работы">
           <h2 className={styles.sectionTitle}>{DEFAULT_STEPS_TITLE}</h2>
