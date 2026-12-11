@@ -191,6 +191,7 @@ export type ContractDocumentPackageInstallerAdvancePaymentMethod = 'CASH' | 'BAN
 export interface ContractDocumentPackageInstallerAdvanceInput {
   installerId: string;
   paidAt: string;
+  /** Сумма со знаком, не ноль: аванс > 0, удержание < 0. */
   amount: number;
   paymentMethod?: ContractDocumentPackageInstallerAdvancePaymentMethod;
   note?: string;
@@ -200,6 +201,7 @@ export interface ContractDocumentPackageInstallerAdvanceInput {
 export type ContractDocumentPackageInstallerAdvancePatch = Partial<{
   installerId: string;
   paidAt: string;
+  /** Сумма со знаком, не ноль: аванс > 0, удержание < 0. */
   amount: number;
   paymentMethod: ContractDocumentPackageInstallerAdvancePaymentMethod | null;
   note: string | null;

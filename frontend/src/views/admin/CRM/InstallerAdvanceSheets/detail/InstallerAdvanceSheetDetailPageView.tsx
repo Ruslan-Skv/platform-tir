@@ -21,12 +21,14 @@ import {
 import { InstallerAdvanceSheetForm } from '../shared/InstallerAdvanceSheetForm';
 import styles from '../shared/InstallerAdvanceSheets.module.css';
 import {
+  IAS_DEDUCTION_ITEM_STATUS_LABELS,
   IAS_ITEM_STATUS_LABELS,
   IAS_PACKAGE_STATUS_LABELS,
   formatIasDate,
   formatIasDateTime,
   formatIasGradeShort,
   formatIasMoney,
+  isIasDeduction,
 } from '../shared/installer-advance-sheets-page.constants';
 
 function itemStatusTone(status: InstallerAdvanceSheetItem['status']): string {
@@ -140,9 +142,13 @@ export function InstallerAdvanceSheetDetailPageView({
 
   const pendingCount = sheet.itemsCount - sheet.paidCount;
   const canDelete = canEditSheets && sheet.paidCount === 0;
-  /** Строка выплаты в модалке — подсказка зависит от наличия договора. */
+  /** Строка выплаты в модалке — подсказка зависит от наличия договора и знака суммы. */
   const payTargetItem =
     payTarget?.kind === 'item' ? sheet.items.find((item) => item.id === payTarget.itemId) : null;
+  const payTargetIsDeduction = Boolean(payTargetItem && isIasDeduction(payTargetItem.amount));
+  /** Отменяемая строка — удержание (отрицательная сумма) или выдача. */
+  const unpayItem = unpayTarget ? sheet.items.find((item) => item.id === unpayTarget) : undefined;
+  const unpayIsDeduction = Boolean(unpayItem && isIasDeduction(unpayItem.amount));
 
   /** Строка метаданных (дата, мастер, автор, прогресс выплат) — общая для страницы и модалки. */
   const metaRow = (
@@ -245,8 +251,8 @@ export function InstallerAdvanceSheetDetailPageView({
       </div>
       <p className={styles.detailNote}>
         Отметка «Выплачено» создаёт запись в журнале авансов договора — она же появляется в разделе
-        «Расчёт мастеров». Строки без привязки к договору в журнал не попадают. Выплаты отмечает
-        только супер-админ.
+        «Расчёт мастеров». Строки без привязки к договору в журнал не попадают. Отрицательная строка
+        — удержание: запись журнала создаётся с минусом. Выплаты отмечает только супер-админ.
       </p>
     </section>
   );
@@ -263,7 +269,9 @@ export function InstallerAdvanceSheetDetailPageView({
           title={
             payTarget.kind === 'all'
               ? `Выплатить всю ведомость (${pendingCount})`
-              : 'Отметить аванс выплаченным'
+              : payTargetIsDeduction
+                ? 'Провести удержание'
+                : 'Отметить аванс выплаченным'
           }
           size="sm"
           showCloseButton
@@ -310,6 +318,11 @@ export function InstallerAdvanceSheetDetailPageView({
                   Строка без привязки к договору — запись в журнале авансов и «Расчёте мастеров» не
                   создаётся, отметка о выдаче остаётся только в ведомости.
                 </>
+              ) : payTargetIsDeduction ? (
+                <>
+                  Удержание: в журнале авансов появится запись с минусом — выданные авансы мастера
+                  по договору в «Расчёте мастеров» уменьшатся.
+                </>
               ) : (
                 <>
                   Будет создана запись журнала авансов по договору — она же появится в разделе
@@ -332,7 +345,11 @@ export function InstallerAdvanceSheetDetailPageView({
                 data-modal-btn="primary"
                 disabled={paySubmitting || !payAt}
               >
-                {paySubmitting ? 'Сохранение…' : 'Отметить выплаченным'}
+                {paySubmitting
+                  ? 'Сохранение…'
+                  : payTargetIsDeduction
+                    ? 'Провести удержание'
+                    : 'Отметить выплаченным'}
               </button>
             </div>
           </form>
@@ -344,9 +361,13 @@ export function InstallerAdvanceSheetDetailPageView({
           isOpen
           onClose={() => setUnpayTarget(null)}
           onConfirm={() => void submitUnpay()}
-          title="Отмена выплаты"
-          message="Запись уйдёт из журнала авансов и «Расчёта мастеров», строка снова будет ожидать выдачи. Продолжить?"
-          confirmText="Отменить выплату"
+          title={unpayIsDeduction ? 'Отмена удержания' : 'Отмена выплаты'}
+          message={
+            unpayIsDeduction
+              ? 'Запись уйдёт из журнала авансов и «Расчёта мастеров», строка снова будет ожидать проведения. Продолжить?'
+              : 'Запись уйдёт из журнала авансов и «Расчёта мастеров», строка снова будет ожидать выдачи. Продолжить?'
+          }
+          confirmText={unpayIsDeduction ? 'Отменить удержание' : 'Отменить выплату'}
           variant="danger"
           closeOnConfirm={false}
           confirmLoading={unpaySubmitting}
@@ -540,6 +561,8 @@ function ItemRow({
   onUnpay: () => void;
   onResolveQuestion: () => void;
 }) {
+  /** Отрицательная сумма — удержание: не выдаём, а проводим (кнопки и статус — свои). */
+  const deduction = isIasDeduction(item.amount);
   return (
     <>
       <tr>
@@ -570,12 +593,15 @@ function ItemRow({
             ) : null}
           </div>
         </td>
-        <td className="num">{formatIasMoney(item.amount)}</td>
+        <td className={`num${deduction ? ` ${styles.amountDeduction}` : ''}`}>
+          {formatIasMoney(item.amount)}
+          {deduction ? <span className={isStyles.cellSubline}>удержание</span> : null}
+        </td>
         <td>
           <span
             className={`${styles.statusBadge} ${styles[`status_${itemStatusTone(item.status)}`]}`}
           >
-            {IAS_ITEM_STATUS_LABELS[item.status]}
+            {(deduction ? IAS_DEDUCTION_ITEM_STATUS_LABELS : IAS_ITEM_STATUS_LABELS)[item.status]}
           </span>
           {item.status === 'PAID' ? (
             <span className={isStyles.cellSubline}>
@@ -594,7 +620,7 @@ function ItemRow({
                 className={`${styles.itemActionBtn} ${styles.itemActionPrimary}`}
                 onClick={onPay}
               >
-                Выдать
+                {deduction ? 'Удержать' : 'Выдать'}
               </button>
             ) : null}
             {canManagePayments && item.status === 'PAID' ? (
@@ -604,7 +630,7 @@ function ItemRow({
                 className={`${styles.itemActionBtn} ${styles.itemActionDanger}`}
                 onClick={onUnpay}
               >
-                Отменить выплату
+                {deduction ? 'Отменить удержание' : 'Отменить выплату'}
               </button>
             ) : null}
             {canManagePayments && item.status === 'QUESTION' ? (

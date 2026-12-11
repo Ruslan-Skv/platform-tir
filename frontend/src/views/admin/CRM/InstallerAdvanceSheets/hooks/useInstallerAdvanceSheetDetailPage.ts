@@ -21,7 +21,11 @@ import {
 } from '@/shared/api/crm/admin-installer-advance-sheets';
 import { INSTALLER_ADVANCE_PAYMENT_METHOD_LABELS } from '@/shared/constants/installerAdvancePaymentMethod';
 
-import { isIasSheetAuthor, todayIsoDate } from '../shared/installer-advance-sheets-page.constants';
+import {
+  isIasDeduction,
+  isIasSheetAuthor,
+  todayIsoDate,
+} from '../shared/installer-advance-sheets-page.constants';
 
 /** Цель модалки выплаты: строка ведомости или вся ведомость целиком. */
 type PayTarget = { kind: 'item'; itemId: string } | { kind: 'all' } | null;
@@ -154,9 +158,12 @@ export function useInstallerAdvanceSheetDetailPage(options?: {
                 paidAt: payAt,
                 paymentMethod: payMethod,
               }),
+        // Строка с отрицательной суммой — не выдача, а удержание.
         payTarget.kind === 'all'
           ? 'Ведомость отмечена выплаченной — авансы попали в журнал авансов'
-          : 'Аванс отмечен выплаченным'
+          : sheet.items.some((item) => item.id === payTarget.itemId && isIasDeduction(item.amount))
+            ? 'Удержание проведено — запись добавлена в журнал авансов'
+            : 'Аванс отмечен выплаченным'
       );
       setPayTarget(null);
     } finally {
@@ -170,7 +177,9 @@ export function useInstallerAdvanceSheetDetailPage(options?: {
     try {
       await runAction(
         () => unpayInstallerAdvanceSheetItem(sheet.id, unpayTarget),
-        'Выплата отменена — запись удалена из журнала авансов'
+        sheet.items.some((item) => item.id === unpayTarget && isIasDeduction(item.amount))
+          ? 'Удержание отменено — запись удалена из журнала авансов'
+          : 'Выплата отменена — запись удалена из журнала авансов'
       );
       setUnpayTarget(null);
     } finally {

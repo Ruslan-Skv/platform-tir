@@ -4,7 +4,10 @@ import {
   printDocumentHtml,
 } from '@/views/admin/ContractDocuments/core/printDocument';
 
-import { formatIasGradeShort } from '../shared/installer-advance-sheets-page.constants';
+import {
+  formatIasGradeShort,
+  isIasDeduction,
+} from '../shared/installer-advance-sheets-page.constants';
 
 function escapeHtml(value: string): string {
   return value
@@ -38,21 +41,27 @@ export function buildInstallerAdvanceSheetInnerHtml(sheet: InstallerAdvanceSheet
   );
 
   const rows = sheet.items
-    .map(
-      (item, index) => `
+    .map((item, index) => {
+      // Отрицательная строка — удержание: помечаем, чтобы минус в сумме не удивлял.
+      const label = item.contractNumber || (item.purpose ? `${item.purpose} (без договора)` : '—');
+      return `
       <tr>
         <td style="text-align:center;">${index + 1}</td>
-        <td>${escapeHtml(item.contractNumber || (item.purpose ? `${item.purpose} (без договора)` : '—'))}</td>
+        <td>${escapeHtml(isIasDeduction(item.amount) ? `${label} — удержание` : label)}</td>
         <td>${escapeHtml([item.customerName, item.objectAddress].filter(Boolean).join(', ') || '—')}</td>
         <td style="text-align:right; white-space:nowrap;">${formatMoney(item.amount)} ₽</td>
         <td style="width:22%;"></td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join('');
 
   const noteBlock = sheet.note?.trim()
     ? `<p style="margin:10pt 0 0;">Примечание: ${escapeHtml(sheet.note.trim())}</p>`
     : '';
+
+  // Удержаний больше, чем авансов: итог отрицательный — мастеру удерживают эту сумму.
+  const totalIsDeduction = sheet.totalAmount < 0;
+  const totalAmount = formatMoney(totalIsDeduction ? -sheet.totalAmount : sheet.totalAmount);
 
   return `
   <div class="docPrint">
@@ -73,8 +82,8 @@ export function buildInstallerAdvanceSheetInnerHtml(sheet: InstallerAdvanceSheet
       <tbody>
         ${rows}
         <tr>
-          <td style="border:1pt solid #111; padding:4pt 6pt;" colspan="3"><strong>Итого к выдаче</strong></td>
-          <td style="border:1pt solid #111; padding:4pt 6pt; text-align:right; white-space:nowrap;"><strong>${formatMoney(sheet.totalAmount)} ₽</strong></td>
+          <td style="border:1pt solid #111; padding:4pt 6pt;" colspan="3"><strong>${totalIsDeduction ? 'Итого к удержанию' : 'Итого к выдаче'}</strong></td>
+          <td style="border:1pt solid #111; padding:4pt 6pt; text-align:right; white-space:nowrap;"><strong>${totalAmount} ₽</strong></td>
           <td style="border:1pt solid #111; padding:4pt 6pt;"></td>
         </tr>
       </tbody>

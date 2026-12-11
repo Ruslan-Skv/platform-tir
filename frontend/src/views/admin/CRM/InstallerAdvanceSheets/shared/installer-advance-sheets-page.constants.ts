@@ -33,6 +33,20 @@ export const IAS_ITEM_STATUS_LABELS: Record<InstallerAdvanceSheetItemStatus, str
   PAID: 'Выплачено',
 };
 
+/** Статус строки-удержания (отрицательная сумма): её не выдаём, а проводим. */
+export const IAS_DEDUCTION_ITEM_STATUS_LABELS: Record<InstallerAdvanceSheetItemStatus, string> = {
+  PENDING: 'Ожидает проведения',
+  QUESTION: 'Есть вопрос',
+  PAID: 'Удержано',
+};
+
+/** Отрицательная сумма строки — удержание (напр. мастер переполучил авансы по договору). */
+export function isIasDeduction(amount: string | number | null | undefined): boolean {
+  if (amount == null) return false;
+  const value = Number(String(amount).replace(',', '.'));
+  return Number.isFinite(value) && value < 0;
+}
+
 /** Роли, которым бэкенд разрешает создавать/редактировать ведомости. */
 export const IAS_SHEET_AUTHOR_ROLES = [
   'SUPER_ADMIN',

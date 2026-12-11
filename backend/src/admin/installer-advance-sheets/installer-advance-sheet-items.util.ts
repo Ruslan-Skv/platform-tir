@@ -5,11 +5,13 @@ import { CreateInstallerAdvanceSheetItemDto } from './dto/installer-advance-shee
 /**
  * Строка ведомости после нормализации: договор (packageId) либо ручное
  * назначение выдачи (purpose) — строго что-то одно. Строка без договора
- * в журнал авансов и «Расчёт мастеров» не попадает.
+ * в журнал авансов и «Расчёт мастеров» не попадает. Сумма — со знаком:
+ * отрицательная строка удерживает деньги мастера (та же проводка с минусом).
  */
 export type NormalizedInstallerAdvanceSheetItem = {
   packageId: string | null;
   purpose: string | null;
+  /** Аванс > 0, удержание < 0; ноль запрещён валидацией DTO. */
   amount: number;
 };
 

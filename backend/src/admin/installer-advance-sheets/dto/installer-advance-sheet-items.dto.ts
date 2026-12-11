@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNumber, IsString, MaxLength, Min, ValidateIf } from 'class-validator';
+import { IsNumber, IsString, MaxLength, NotEquals, ValidateIf } from 'class-validator';
 
 /**
  * Строка ведомости: аванс по договору (packageId) либо выдача денег без
@@ -22,9 +22,10 @@ export class CreateInstallerAdvanceSheetItemDto {
   @MaxLength(500)
   purpose?: string;
 
-  @ApiProperty({ description: 'Сумма аванса, руб.' })
+  /** Отрицательная сумма — удержание (напр. мастер переполучил авансы по договору). */
+  @ApiProperty({ description: 'Сумма со знаком, руб.: аванс > 0, удержание < 0' })
   @Type(() => Number)
-  @IsNumber()
-  @Min(0.01)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @NotEquals(0, { message: 'Сумма не может быть нулевой' })
   amount: number;
 }

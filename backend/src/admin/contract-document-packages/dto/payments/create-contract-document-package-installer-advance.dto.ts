@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, NotEquals } from 'class-validator';
 
 import { InstallerAdvancePaymentMethodDto } from './payment.enums';
 
@@ -13,10 +13,11 @@ export class CreateContractDocumentPackageInstallerAdvanceDto {
   @IsDateString()
   paidAt: string;
 
-  @ApiProperty({ description: 'Сумма аванса, руб.' })
+  /** Отрицательная сумма — удержание (напр. мастер переполучил авансы по договору). */
+  @ApiProperty({ description: 'Сумма со знаком, руб.: аванс > 0, удержание < 0' })
   @Type(() => Number)
-  @IsNumber()
-  @Min(0.01)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @NotEquals(0, { message: 'Сумма не может быть нулевой' })
   amount: number;
 
   @ApiPropertyOptional({

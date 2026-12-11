@@ -175,6 +175,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Строка журнала — удержание (отрицательная сумма): красным, как переплата. */
+.amountDeduction {
+  color: var(--admin-error, #b91c1c);
+}
+
 .contractCell {
   white-space: nowrap;
 }

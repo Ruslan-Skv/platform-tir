@@ -112,6 +112,7 @@ export type CreateInstallerSettlementAdvanceParams = {
   installerId: string;
   /** Дата выдачи (YYYY-MM-DD). */
   paidAt: string;
+  /** Сумма со знаком, не ноль: аванс > 0, удержание < 0. */
   amount: number;
   /** Способ оплаты: наличные (CASH) или банк (BANK). */
   paymentMethod?: ContractDocumentPackageInstallerAdvancePaymentMethod;

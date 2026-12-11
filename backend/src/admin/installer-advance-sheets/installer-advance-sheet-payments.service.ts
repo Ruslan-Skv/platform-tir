@@ -13,6 +13,8 @@ const MAX_ADVANCES_PER_PACKAGE = 300;
  * выдача всей ведомости и отмена выплаты. Каждая отметка создаёт запись
  * журнала авансов договора (ContractDocumentPackageInstallerAdvance) — она же
  * видна в модалке «Заказ-наряды» договора и в разделе «Расчёт мастеров».
+ * Отрицательная строка — удержание: запись журнала создаётся с минусом и
+ * уменьшает выданные авансы мастера по договору.
  */
 @Injectable()
 export class InstallerAdvanceSheetPaymentsService {
@@ -94,7 +96,8 @@ export class InstallerAdvanceSheetPaymentsService {
   /**
    * Создание записей журнала авансов + перевод строк в PAID — одной транзакцией.
    * Строки без договора (packageId = null) в журнал авансов не попадают —
-   * отметка о выдаче остаётся только в самой ведомости.
+   * отметка о выдаче остаётся только в самой ведомости. У удержаний (сумма < 0)
+   * запись журнала получает ту же сумму с минусом и пометку в примечании.
    */
   private async payItemsTx(
     sheet: { number: number; createdAt: Date; installer: { id: string; fullName: string } },
@@ -103,7 +106,7 @@ export class InstallerAdvanceSheetPaymentsService {
     paidById?: string,
   ) {
     const paidAt = new Date(dto.paidAt);
-    const note = `Ведомость №${sheet.number} от ${isoDate(sheet.createdAt)}`;
+    const sheetNote = `Ведомость №${sheet.number} от ${isoDate(sheet.createdAt)}`;
 
     await this.prisma.$transaction(async (tx) => {
       // Лимит журнала на договор — как при ручной выдаче из модалки договора.
@@ -143,7 +146,8 @@ export class InstallerAdvanceSheetPaymentsService {
               paidAt,
               amount: item.amount,
               paymentMethod: dto.paymentMethod ?? null,
-              note,
+              // Удержание видно и вне ведомости (журнал договора, «Расчёт мастеров») — помечаем.
+              note: item.amount.isNegative() ? `${sheetNote} · удержание` : sheetNote,
               createdById: paidById ?? null,
               sheetItemId: item.id,
             },

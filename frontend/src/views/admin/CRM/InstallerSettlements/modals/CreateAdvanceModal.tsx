@@ -132,7 +132,10 @@ export function CreateAdvanceModal({
   };
 
   const amountNumber = Number(amount.trim().replace(',', '.'));
-  const amountValid = Number.isFinite(amountNumber) && amountNumber > 0;
+  const amountRounded = Math.round(amountNumber * 100) / 100;
+  // Сумма — со знаком: аванс > 0, удержание < 0; ноль не допускается.
+  const amountValid = Number.isFinite(amountNumber) && amountRounded !== 0;
+  const isDeduction = amountValid && amountRounded < 0;
   const canSubmit = Boolean(selectedPackage) && installerId !== '' && paidAt !== '' && amountValid;
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -146,7 +149,7 @@ export function CreateAdvanceModal({
       return;
     }
     if (!amountValid) {
-      setError('Укажите сумму выплаты (положительное число)');
+      setError('Укажите сумму — аванс или удержание (со знаком минус)');
       return;
     }
     setError(null);
@@ -155,7 +158,7 @@ export function CreateAdvanceModal({
         packageId: selectedPackage.id,
         installerId,
         paidAt,
-        amount: Math.round(amountNumber * 100) / 100,
+        amount: amountRounded,
         paymentMethod,
         note: note.trim() ? note.trim() : undefined,
       });
@@ -184,7 +187,8 @@ export function CreateAdvanceModal({
       >
         <p data-modal-form-hint style={{ marginTop: 0 }}>
           Запись попадёт в журнал выплат раздела и в модалку «Заказ-наряды» договора — остаток
-          мастера пересчитается автоматически. Выдавать авансы может только супер-админ.
+          мастера пересчитается автоматически. Для удержания (например, при переплате) укажите
+          отрицательную сумму — со знаком минус. Выдавать авансы может только супер-админ.
         </p>
 
         <PackageOrderSearch
@@ -258,18 +262,19 @@ export function CreateAdvanceModal({
 
         <div data-modal-form-group>
           <label htmlFor="advance-amount">Сумма, ₽ *</label>
+          {/* Без inputMode="decimal": цифровая клавиатура не даёт ввести минус удержания. */}
           <input
             id="advance-amount"
-            inputMode="decimal"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             disabled={submitting}
             placeholder="Напр. 15000"
+            title="Для удержания укажите сумму со знаком минус"
             autoComplete="off"
             required
           />
           {amount.trim() !== '' && !amountValid ? (
-            <p data-modal-form-error>Укажите число больше нуля</p>
+            <p data-modal-form-error>Укажите число, не равное нулю (удержание — со знаком минус)</p>
           ) : null}
         </div>
 
@@ -318,7 +323,7 @@ export function CreateAdvanceModal({
             data-modal-btn="primary"
             disabled={submitting || !canSubmit}
           >
-            {submitting ? 'Сохранение…' : 'Выдать аванс'}
+            {submitting ? 'Сохранение…' : isDeduction ? 'Провести удержание' : 'Выдать аванс'}
           </button>
         </div>
       </form>

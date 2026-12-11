@@ -155,10 +155,11 @@ export async function getInstallerAdvancePackageBalance(
 }
 
 export type InstallerAdvanceSheetItemParams = {
-  /** Договор; не задан — выдача без привязки к договору (тогда обязателен purpose). */
+  /** Договор; не задан — строка без привязки к договору (тогда обязателен purpose). */
   packageId?: string;
-  /** Назначение выдачи для строки без договора. */
+  /** Назначение строки без договора. */
   purpose?: string;
+  /** Сумма со знаком, не ноль: аванс > 0, удержание < 0. */
   amount: number;
 };
 

@@ -228,9 +228,20 @@ export function InstallerSettlementsPageView({ model }: { model: InstallerSettle
     {
       key: 'amount',
       title: 'Сумма',
-      render: (item: (typeof items)[number]) => (
-        <span className={styles.amountCell}>{formatIsMoney(item.amount)}</span>
-      ),
+      // Отрицательная запись — удержание: красным с пометкой, как переплата в остатке.
+      render: (item: (typeof items)[number]) => {
+        const deduction = Number(item.amount) < 0;
+        return (
+          <span
+            className={
+              deduction ? `${styles.amountCell} ${styles.amountDeduction}` : styles.amountCell
+            }
+          >
+            {formatIsMoney(item.amount)}
+            {deduction ? <span className={styles.cellSubline}>удержание</span> : null}
+          </span>
+        );
+      },
     },
     {
       key: 'paymentMethod',

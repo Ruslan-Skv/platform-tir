@@ -217,7 +217,7 @@ export class InstallerAdvanceSheetsService {
       /** «Начислено» по заказ-наряду (строки сметы × коэффициенты направления). */
       accrued: accruedTotal,
       lineCount: accrued?.lineCount ?? 0,
-      /** Выдано авансов по этому договору этому мастеру. */
+      /** Выдано авансов по этому договору этому мастеру (удержания уходят в минус). */
       paid,
       /** Остаток к выплате; отрицательный — переплата; null — нет заказ-наряда. */
       balance: accruedTotal === null ? null : round2(accruedTotal - paid),

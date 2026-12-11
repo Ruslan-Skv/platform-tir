@@ -75,7 +75,9 @@ export function PackageInstallerAdvancesEditModal({
 
   // Запятая допустима как десятичный разделитель при вводе суммы.
   const parsedAmount = Number.parseFloat(draft.amount.trim().replace(',', '.'));
-  const amountValid = Number.isFinite(parsedAmount) && parsedAmount > 0;
+  const amountRounded = Math.round(parsedAmount * 100) / 100;
+  // Сумма — со знаком: аванс > 0, удержание < 0; ноль не допускается.
+  const amountValid = Number.isFinite(parsedAmount) && amountRounded !== 0;
   const formComplete = draft.installerId !== '' && draft.paidAt.trim() !== '' && amountValid;
 
   const handleSave = () => {
@@ -83,7 +85,7 @@ export function PackageInstallerAdvancesEditModal({
     onSave({
       installerId: draft.installerId,
       paidAt: draft.paidAt,
-      amount: Math.round(parsedAmount * 100) / 100,
+      amount: amountRounded,
       paymentMethod: draft.paymentMethod === '' ? null : draft.paymentMethod,
       note: draft.note.trim() ? draft.note.trim() : null,
     });
@@ -143,18 +145,19 @@ export function PackageInstallerAdvancesEditModal({
           </div>
           <div data-modal-form-group>
             <label htmlFor="advance_edit_amount">Сумма, ₽</label>
+            {/* Без inputMode="decimal": цифровая клавиатура не даёт ввести минус удержания. */}
             <input
               id="advance_edit_amount"
-              inputMode="decimal"
               value={draft.amount}
               disabled={saving}
               placeholder="Напр. 15000 или 15000,50"
+              title="Для удержания укажите сумму со знаком минус"
               autoComplete="off"
               onChange={(e) => setDraft((d) => ({ ...d, amount: e.target.value }))}
             />
             {draft.amount.trim() !== '' && !amountValid ? (
               <p data-modal-form-error role="alert">
-                Укажите число больше нуля
+                Укажите число, не равное нулю (удержание — со знаком минус)
               </p>
             ) : null}
           </div>

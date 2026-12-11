@@ -160,7 +160,10 @@ export function PackageWorkOrdersHubInstallerAdvancesPanel() {
   }, [selectedInstallers, mastersById, formatInstallerGradeShort]);
 
   const parsedAmount = Number.parseFloat(amount.trim().replace(',', '.'));
-  const amountValid = Number.isFinite(parsedAmount) && parsedAmount > 0;
+  // Сумма — со знаком: аванс > 0, удержание < 0; ноль не допускается.
+  const amountRounded = Math.round(parsedAmount * 100) / 100;
+  const amountValid = Number.isFinite(parsedAmount) && amountRounded !== 0;
+  const isDeduction = amountValid && amountRounded < 0;
   const formComplete = installerId !== '' && paidAt.trim() !== '' && amountValid;
 
   const handleCreate = async () => {
@@ -168,7 +171,7 @@ export function PackageWorkOrdersHubInstallerAdvancesPanel() {
     const ok = await advances.createAdvance({
       installerId,
       paidAt,
-      amount: Math.round(parsedAmount * 100) / 100,
+      amount: amountRounded,
       paymentMethod,
       note: note.trim() ? note.trim() : undefined,
     });
@@ -218,7 +221,8 @@ export function PackageWorkOrdersHubInstallerAdvancesPanel() {
             {/* div, а не p: правила компактной типографики товарных вкладок задают 12px именно для p. */}
             <div className={PACKAGE_TAB_HINT}>
               Начислено — итог заказ-наряда мастера по этому договору. З/п может выдаваться частями:
-              фиксируйте каждую выдачу аванса — остаток посчитается автоматически.
+              фиксируйте каждую выдачу аванса — остаток посчитается автоматически. Для удержания
+              (например, при переплате) укажите сумму со знаком минус.
             </div>
           </div>
 
@@ -353,17 +357,20 @@ export function PackageWorkOrdersHubInstallerAdvancesPanel() {
                   </div>
                   <div className={`${WO_FIELD}`}>
                     <label htmlFor="advance_form_amount">Сумма, ₽</label>
+                    {/* Без inputMode="decimal": цифровая клавиатура не даёт ввести минус удержания. */}
                     <input
                       id="advance_form_amount"
-                      inputMode="decimal"
                       value={amount}
                       disabled={advances.creating}
                       placeholder="Напр. 15000"
+                      title="Для удержания укажите сумму со знаком минус"
                       autoComplete="off"
                       onChange={(e) => setAmount(e.target.value)}
                     />
                     {amount.trim() !== '' && !amountValid ? (
-                      <p className={hubStyles.fieldError}>Укажите число больше нуля</p>
+                      <p className={hubStyles.fieldError}>
+                        Укажите число, не равное нулю (удержание — со знаком минус)
+                      </p>
                     ) : null}
                   </div>
                   <div className={`${WO_FIELD}`}>
@@ -403,7 +410,11 @@ export function PackageWorkOrdersHubInstallerAdvancesPanel() {
                     disabled={advances.creating || !formComplete}
                     onClick={() => void handleCreate()}
                   >
-                    {advances.creating ? 'Сохранение…' : 'Выдать аванс'}
+                    {advances.creating
+                      ? 'Сохранение…'
+                      : isDeduction
+                        ? 'Провести удержание'
+                        : 'Выдать аванс'}
                   </button>
                 </div>
               </div>
@@ -439,11 +450,18 @@ export function PackageWorkOrdersHubInstallerAdvancesPanel() {
                     {advances.rows.map((r) => {
                       const rowDeleting = advances.deletingId === r.id;
                       const rowSaving = advances.updatingId === r.id;
+                      // Отрицательная запись — удержание: помечаем, чтобы минус в сумме не удивлял.
+                      const deduction = Number.parseFloat(r.amount) < 0;
                       return (
                         <tr key={r.id}>
                           <td>{formatDateRu(r.paidAt)}</td>
                           <td>{r.installerName ?? '—'}</td>
-                          <td>{formatMoneyRub(Number.parseFloat(r.amount))}</td>
+                          <td>
+                            {formatMoneyRub(Number.parseFloat(r.amount))}
+                            {deduction ? (
+                              <span className={hubStyles.tableCellMeta}> · удержание</span>
+                            ) : null}
+                          </td>
                           <td>{formatInstallerAdvancePaymentMethod(r.paymentMethod)}</td>
                           <td className={cdBase.paymentsTableBasisCell}>{r.note?.trim() || '—'}</td>
                           <td className={cdBase.paymentsTableUserCell}>

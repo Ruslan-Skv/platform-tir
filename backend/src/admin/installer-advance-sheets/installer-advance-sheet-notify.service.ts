@@ -8,7 +8,7 @@ export type InstallerAdvanceSheetNotifyData = {
   id: string;
   number: number;
   installerName: string;
-  /** Сумма всех строк ведомости. */
+  /** Сумма всех строк ведомости (удержания — отрицательные строки — вычитаются). */
   totalAmount: number;
   /** Количество строк в ведомости (авансы по договорам и выдачи без договора). */
   itemCount: number;

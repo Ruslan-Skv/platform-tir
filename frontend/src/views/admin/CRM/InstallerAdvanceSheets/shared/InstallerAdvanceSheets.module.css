@@ -287,6 +287,11 @@
   white-space: nowrap;
 }
 
+/* Строка-удержание (отрицательная сумма) — красным, как переплата. */
+.itemsTable td.num.amountDeduction {
+  color: #b91c1c;
+}
+
 .itemActions {
   display: flex;
   flex-wrap: wrap;
@@ -490,6 +495,13 @@
 /* Поле «Назначение выдачи» в строке без договора. */
 .rowPurposeInput {
   min-width: 0;
+}
+
+/* Введена отрицательная сумма — удержание: подсвечиваем, как переплату в подсказке остатка. */
+.rowsTableRow .rowAmountDeduction {
+  color: #b91c1c;
+  font-weight: 600;
+  -webkit-text-fill-color: #b91c1c;
 }
 
 /* Таблица строк: договор → сумма → остаток з/п. */

@@ -16,7 +16,11 @@ import {
 } from '@/views/admin/CRM/shared/PackageOrderSearch';
 
 import styles from './InstallerAdvanceSheets.module.css';
-import { formatIasGradeShort, formatIasMoney } from './installer-advance-sheets-page.constants';
+import {
+  formatIasGradeShort,
+  formatIasMoney,
+  isIasDeduction,
+} from './installer-advance-sheets-page.constants';
 
 type FormRow = {
   key: string;
@@ -24,8 +28,9 @@ type FormRow = {
   packageId?: string;
   /** Подпись договора (№ + заказчик) в таблице строк. */
   label: string;
-  /** Назначение выдачи (только для строк без договора). */
+  /** Назначение строки без договора. */
   purpose: string;
+  /** Сумма со знаком: аванс > 0, удержание (со знаком минус) < 0. */
   amount: string;
 };
 
@@ -42,8 +47,8 @@ function parseRowAmount(value: string): number {
 
 /**
  * Остаток з/п мастера по выбранному договору: «начислено − выдано» как в
- * «Расчёте мастеров». После ввода суммы аванса показывает остаток после
- * его выдачи (в т.ч. переплату — красным).
+ * «Расчёте мастеров». После ввода суммы строки показывает остаток после
+ * аванса либо после удержания (отрицательная сумма); переплату — красным.
  */
 function RowBalanceHint({
   installerId,
@@ -112,11 +117,13 @@ function RowBalanceHint({
   const amountEntered = amount.trim() !== '' && Number.isFinite(amountNumber);
   const remaining =
     balance.balance != null && amountEntered ? balance.balance - amountNumber : null;
+  const isDeduction = amountEntered && amountNumber < 0;
 
   if (remaining != null && remaining < 0) {
     return (
       <span className={`${styles.rowBalance} ${styles.rowBalanceOver}`}>
-        переплата после аванса: {formatIasMoney(Math.abs(remaining))}
+        переплата после {isDeduction ? 'удержания' : 'аванса'}:{' '}
+        {formatIasMoney(Math.abs(remaining))}
       </span>
     );
   }
@@ -125,7 +132,9 @@ function RowBalanceHint({
     <span className={styles.rowBalance}>
       {remaining != null ? (
         <>
-          <strong>после аванса: {formatIasMoney(remaining)}</strong>
+          <strong>
+            {isDeduction ? 'после удержания' : 'после аванса'}: {formatIasMoney(remaining)}
+          </strong>
           <span className={styles.rowBalanceDetails}>
             {' '}
             (сейчас {formatIasMoney(balance.balance)})
@@ -221,12 +230,15 @@ export function InstallerAdvanceSheetForm({
     [sheet]
   );
 
+  /** Итог со знаком: удержания (отрицательные строки) вычитаются из авансов. */
   const totalAmount = useMemo(
     () =>
-      rows.reduce((sum, row) => {
-        const value = parseRowAmount(row.amount);
-        return sum + (Number.isFinite(value) && value > 0 ? value : 0);
-      }, 0),
+      Math.round(
+        rows.reduce((sum, row) => {
+          const value = parseRowAmount(row.amount);
+          return sum + (Number.isFinite(value) ? value : 0);
+        }, 0) * 100
+      ) / 100,
     [rows]
   );
 
@@ -247,7 +259,7 @@ export function InstallerAdvanceSheetForm({
     setPanelSearchValue('');
   };
 
-  /** Строка «выдача без договора»: назначение вводится вручную, остаток не считается. */
+  /** Строка без договора: назначение вводится вручную (выдача или удержание), остаток не считается. */
   const addManualRow = () => {
     setRows((current) => [
       ...current,
@@ -275,9 +287,13 @@ export function InstallerAdvanceSheetForm({
     const items: InstallerAdvanceSheetItemParams[] = [];
     for (const row of rows) {
       const amount = parseRowAmount(row.amount);
+      const amountRounded = Math.round(amount * 100) / 100;
       const rowLabel = row.packageId ? row.label : 'строки без договора';
-      if (!Number.isFinite(amount) || amount <= 0) {
-        setError(`Укажите сумму аванса (положительное число) для «${rowLabel}»`);
+      // Сумма не может быть нулевой: аванс — положительная, удержание — отрицательная.
+      if (!Number.isFinite(amount) || amountRounded === 0) {
+        setError(
+          `Укажите сумму для «${rowLabel}» — аванс положительным числом, удержание со знаком минус`
+        );
         return;
       }
       if (!row.packageId && !row.purpose.trim()) {
@@ -290,9 +306,9 @@ export function InstallerAdvanceSheetForm({
           return;
         }
         seenPackages.add(row.packageId);
-        items.push({ packageId: row.packageId, amount: Math.round(amount * 100) / 100 });
+        items.push({ packageId: row.packageId, amount: amountRounded });
       } else {
-        items.push({ purpose: row.purpose.trim(), amount: Math.round(amount * 100) / 100 });
+        items.push({ purpose: row.purpose.trim(), amount: amountRounded });
       }
     }
     if (items.length === 0) {
@@ -320,9 +336,11 @@ export function InstallerAdvanceSheetForm({
           <p data-modal-form-hint>
             Ведомость — еженедельный список авансов одного мастера по нескольким договорам. Найдите
             заказ панелью поиска — он добавится строкой в таблицу; после ввода суммы рядом виден
-            остаток з/п по договору. Можно добавить и выдачу без привязки к договору — укажите
-            назначение вручную. Если у мастера уже есть созданная сегодня невыплаченная ведомость,
-            строки автоматически добавятся в неё. Выплаты отмечает супер-админ.
+            остаток з/п по договору. Можно добавить и строку без привязки к договору — укажите
+            назначение вручную. Для удержания (например, мастер переполучил авансы по договору)
+            укажите отрицательную сумму — со знаком минус. Если у мастера уже есть созданная сегодня
+            невыплаченная ведомость, строки автоматически добавятся в неё. Выплаты отмечает
+            супер-админ.
           </p>
         ) : null}
 
@@ -381,7 +399,7 @@ export function InstallerAdvanceSheetForm({
             className={styles.addManualRowBtn}
             onClick={addManualRow}
             disabled={submitting}
-            title="Добавить строку о выдаче денег без привязки к договору"
+            title="Добавить строку о выдаче или удержании без привязки к договору"
           >
             + Выдача без договора
           </button>
@@ -389,7 +407,8 @@ export function InstallerAdvanceSheetForm({
           {paidRows.map((item) => (
             <div key={item.id} className={styles.frozenRow}>
               <span>
-                Выплачено {item.paidAt ? `(${item.paidAt.split('-').reverse().join('.')})` : ''}:{' '}
+                {isIasDeduction(item.amount) ? 'Удержано' : 'Выплачено'}{' '}
+                {item.paidAt ? `(${item.paidAt.split('-').reverse().join('.')})` : ''}:{' '}
                 {item.packageId
                   ? `${item.contractNumber || 'Договор без номера'}${
                       item.customerName ? ` — ${item.customerName}` : ''
@@ -404,7 +423,7 @@ export function InstallerAdvanceSheetForm({
             <div className={styles.rowsTable}>
               <div className={`${styles.rowsTableRow} ${styles.rowsTableHead}`}>
                 <span>Договор / Назначение выдачи</span>
-                <span>Сумма аванса, ₽</span>
+                <span>Сумма, ₽</span>
                 <span>Остаток з/п</span>
                 <span />
               </div>
@@ -424,14 +443,16 @@ export function InstallerAdvanceSheetForm({
                       aria-label="Назначение выдачи (строка без договора)"
                     />
                   )}
+                  {/* Без inputMode="decimal": цифровая клавиатура не даёт ввести минус удержания. */}
                   <input
-                    inputMode="decimal"
+                    title="Для удержания укажите сумму со знаком минус"
                     placeholder="0"
+                    className={isIasDeduction(row.amount) ? styles.rowAmountDeduction : undefined}
                     value={row.amount}
                     onChange={(e) => updateRow(row.key, { amount: e.target.value })}
                     disabled={submitting}
                     autoComplete="off"
-                    aria-label={`Сумма аванса: ${row.packageId ? row.label : 'выдача без договора'}`}
+                    aria-label={`Сумма: ${row.packageId ? row.label : 'выдача без договора'}`}
                   />
                   <div className={styles.rowBalanceCell}>
                     {row.packageId ? (
@@ -481,8 +502,10 @@ export function InstallerAdvanceSheetForm({
         </div>
 
         <div className={styles.formTotalRow}>
-          <span>Итого к выдаче:</span>
-          <span className={styles.formTotalValue}>{formatIasMoney(totalAmount)}</span>
+          <span>{totalAmount < 0 ? 'Итого к удержанию:' : 'Итого к выдаче:'}</span>
+          <span className={styles.formTotalValue}>
+            {formatIasMoney(totalAmount < 0 ? Math.abs(totalAmount) : totalAmount)}
+          </span>
         </div>
 
         {error ? <p data-modal-form-error>{error}</p> : null}
