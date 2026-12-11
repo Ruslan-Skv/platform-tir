@@ -102,6 +102,8 @@ export interface AdminStretchCeilingsSettings {
   calcCorniceOptionPrice: number;
   calcMinOrder: number;
   steps: StretchCeilingsStep[] | null;
+  /** Показывать блок «Этапы работ» */
+  stepsShow: boolean;
   faq: StretchCeilingsFaqItem[] | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;
@@ -178,6 +180,7 @@ export interface UpdateStretchCeilingsSettingsDto {
   calcCorniceOptionPrice?: number;
   calcMinOrder?: number;
   steps?: StretchCeilingsStep[];
+  stepsShow?: boolean;
   faq?: StretchCeilingsFaqItem[];
   ctaBackgroundColor?: string;
   ctaBackgroundImage?: string;

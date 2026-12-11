@@ -347,7 +347,19 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
             <div className={styles.subformDivider} />
 
             <div className={styles.form}>
-              <h3 className={styles.subformTitle}>Этапы работы</h3>
+              <h3 className={styles.subformTitle}>Этапы работ</h3>
+              <div className={styles.field}>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.stepsShow}
+                    onChange={(e) => updateSettingsField('stepsShow', e.target.checked)}
+                    className={styles.checkbox}
+                  />
+                  Показывать блок «Этапы работ» на странице
+                </label>
+                <span className={styles.hint}>Этап без названия или описания не сохраняется.</span>
+              </div>
               {settingsForm.steps.map((step, index) => (
                 <div key={index} className={styles.fieldRow}>
                   <div className={styles.field}>

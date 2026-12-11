@@ -175,6 +175,11 @@ export class UpdateFurnitureSettingsDto {
   @IsOptional()
   steps?: StepItemDto[];
 
+  /// Показывать блок «Этапы работ» на странице
+  @IsBoolean()
+  @IsOptional()
+  stepsShow?: boolean;
+
   // FAQ
   @IsArray()
   @ValidateNested({ each: true })

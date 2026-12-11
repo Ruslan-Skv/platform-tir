@@ -13,6 +13,7 @@ import {
 import Link from 'next/link';
 
 import type { BlindsProduct } from '@/shared/api/blinds';
+import { StepsTimeline } from '@/shared/ui/StepsTimeline';
 import { VideoPlayer } from '@/shared/ui/VideoPlayer';
 
 import { BlindsCalculator } from './BlindsCalculator';
@@ -113,26 +114,6 @@ function ProductCard({
         )}
       </div>
     </article>
-  );
-}
-
-/** Этапы работы. */
-function StepsBlock({ steps }: { steps: { title: string; description: string }[] }) {
-  return (
-    <section className={styles.stepsSection} aria-label="Этапы работы">
-      <h2 className={styles.sectionTitle}>Как мы работаем</h2>
-      <ol className={styles.stepsList}>
-        {steps.map((step, index) => (
-          <li key={step.title} className={styles.stepItem}>
-            <span className={styles.stepNumber}>{index + 1}</span>
-            <div>
-              <h3 className={styles.stepTitle}>{step.title}</h3>
-              <p className={styles.stepDescription}>{step.description}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </section>
   );
 }
 
@@ -372,7 +353,7 @@ export function BlindsPageView({ model }: { model: BlindsPageModel }) {
           <BlindsCalculator settings={settings} categories={categories} />
         )}
 
-        {steps.length > 0 && <StepsBlock steps={steps} />}
+        {settings.stepsShow !== false && steps.length > 0 && <StepsTimeline steps={steps} />}
 
         {faq.length > 0 && <FaqBlock items={faq} />}
 

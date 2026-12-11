@@ -10,7 +10,7 @@ export interface FabricCharacteristicItem {
   value: string;
 }
 
-/** Этап работы над заказом (блок «Этапы работы»). */
+/** Этап работы над заказом (блок «Этапы работ»). */
 export interface StretchCeilingsStep {
   title: string;
   description: string;
@@ -127,6 +127,8 @@ export interface StretchCeilingsPageSettings {
   calcCorniceOptionPrice: number;
   calcMinOrder: number;
   steps: StretchCeilingsStep[] | null;
+  /** Показывать блок «Этапы работ» */
+  stepsShow: boolean;
   faq: StretchCeilingsFaqItem[] | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;

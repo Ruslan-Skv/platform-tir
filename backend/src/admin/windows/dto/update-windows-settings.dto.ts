@@ -5,11 +5,23 @@ import {
   IsInt,
   Min,
   Max,
+  MinLength,
   IsArray,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { HeroNoteItemDto } from '../../../common/dto/hero-note.dto';
+
+/** Этап работы над заказом на публичной странице. */
+export class StepItemDto {
+  @IsString()
+  @MinLength(1, { message: 'Название этапа обязательно' })
+  title: string;
+
+  @IsString()
+  @MinLength(1, { message: 'Описание этапа обязательно' })
+  description: string;
+}
 
 export class UpdateWindowsSettingsDto {
   @IsString()
@@ -75,6 +87,18 @@ export class UpdateWindowsSettingsDto {
   @IsBoolean()
   @IsOptional()
   comparisonShowSound?: boolean;
+
+  // Этапы работ
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => StepItemDto)
+  @IsOptional()
+  steps?: StepItemDto[];
+
+  /// Показывать блок «Этапы работ» на странице
+  @IsBoolean()
+  @IsOptional()
+  stepsShow?: boolean;
 
   // CTA-блок «Поможем выбрать профиль»
   @IsString()

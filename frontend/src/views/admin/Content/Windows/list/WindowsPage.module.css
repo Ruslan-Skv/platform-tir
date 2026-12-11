@@ -249,6 +249,39 @@
   gap: var(--admin-space-sm);
 }
 
+/* ===== Редакторы списков (этапы) — из form-стилей ===== */
+.dynamicRow {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--admin-space-lg);
+  align-items: center;
+}
+
+.removeRowBtn {
+  padding: var(--admin-space-xs) var(--admin-space-lg);
+  background: none;
+  border: none;
+  color: var(--admin-overlay-color-070);
+  font-size: var(--admin-font-size-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.removeRowBtn:hover {
+  text-decoration: underline;
+}
+
+.addRowBtn {
+  align-self: flex-start;
+  padding: var(--admin-space-xs) var(--admin-space-lg);
+  background: none;
+  border: 1px dashed var(--admin-border);
+  border-radius: var(--admin-radius-sm);
+  color: var(--admin-overlay-color-135);
+  font-size: var(--admin-font-size-sm);
+  cursor: pointer;
+}
+
 .saveButton {
   padding: var(--admin-space-lg) var(--admin-space-4xl);
   background: var(--admin-overlay-color-135);

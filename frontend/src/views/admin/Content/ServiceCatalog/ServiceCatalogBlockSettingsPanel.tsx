@@ -26,15 +26,12 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
     addStep,
     removeStep,
     handleFileSelect,
-    handleStepFileSelect,
-    removeStepBackground,
     handleSave,
     uploadingField,
-    uploadingStepIndex,
     maxHeroNotes,
     maxSteps,
   } = model;
-  const uploadingImage = uploadingField !== null || uploadingStepIndex !== null;
+  const uploadingImage = uploadingField !== null;
 
   if (loading || !form) {
     return (
@@ -186,11 +183,22 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
       <div className={styles.subformDivider} />
 
       <div className={styles.form}>
-        <h3 className={styles.subformTitle}>Этапы работы</h3>
+        <h3 className={styles.subformTitle}>Этапы работ</h3>
+        <div className={styles.field}>
+          <label className={styles.checkboxLabel}>
+            <input
+              type="checkbox"
+              checked={form.stepsShow}
+              onChange={(e) => updateField('stepsShow', e.target.checked)}
+              className={styles.checkbox}
+            />
+            Показывать блок «Этапы работ» на странице
+          </label>
+        </div>
         <span className={styles.hint}>
-          До {maxSteps} шагов (заявка, замер и смета, договор, выполнение). Пустой список —
-          стандартные этапы.
-        </span>
+          До {maxSteps} этапов (заявка, замер и смета, договор, выполнение). Этап без названия не
+          сохраняется. Пустой список — стандартные этапы.
+        </span>{' '}
         {form.steps.map((step, index) => (
           <div key={index} className={styles.stepRow}>
             <div className={styles.stepRowHead}>
@@ -218,33 +226,6 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
               placeholder="Короткое описание этапа"
               className={styles.input}
             />
-            <div className={styles.stepBgRow}>
-              {step.backgroundImage ? (
-                <>
-                  <img src={step.backgroundImage} alt="" className={styles.stepBgPreview} />
-                  <button
-                    type="button"
-                    className={styles.changeImageBtn}
-                    onClick={() => removeStepBackground(index)}
-                  >
-                    Убрать фон
-                  </button>
-                </>
-              ) : (
-                <label
-                  className={`${styles.uploadBtn} ${uploadingImage ? styles.uploadBtnDisabled : ''}`}
-                >
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    onChange={handleStepFileSelect(index)}
-                    className={styles.fileInput}
-                    disabled={uploadingImage}
-                  />
-                  {uploadingStepIndex === index ? 'Загрузка...' : '+ Фоновая картинка'}
-                </label>
-              )}
-            </div>
           </div>
         ))}
         {form.steps.length < maxSteps ? (
@@ -252,17 +233,6 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
             + Добавить этап
           </button>
         ) : null}
-        <div className={styles.field}>
-          <label className={styles.checkboxLabel}>
-            <input
-              type="checkbox"
-              checked={form.stepsCardTransparent}
-              onChange={(e) => updateField('stepsCardTransparent', e.target.checked)}
-              className={styles.checkbox}
-            />
-            Прозрачный фон карточек этапов
-          </label>
-        </div>
       </div>
 
       <div className={styles.subformDivider} />

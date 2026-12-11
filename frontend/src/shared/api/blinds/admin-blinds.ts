@@ -80,6 +80,8 @@ export interface AdminBlindsSettings {
   calcNoDrillPrice: number;
   calcMinOrder: number;
   steps: BlindsStep[] | null;
+  /** Показывать блок «Этапы работ» */
+  stepsShow: boolean;
   faq: BlindsFaqItem[] | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;
@@ -145,6 +147,7 @@ export interface UpdateBlindsSettingsDto {
   calcNoDrillPrice?: number;
   calcMinOrder?: number;
   steps?: BlindsStep[];
+  stepsShow?: boolean;
   faq?: BlindsFaqItem[];
   ctaBackgroundColor?: string;
   ctaBackgroundImage?: string;

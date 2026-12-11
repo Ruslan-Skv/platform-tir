@@ -10,7 +10,7 @@ export interface ProductCharacteristicItem {
   value: string;
 }
 
-/** Этап работы над заказом (блок «Этапы работы»). */
+/** Этап работы над заказом (блок «Этапы работ»). */
 export interface FurnitureStep {
   title: string;
   description: string;
@@ -101,6 +101,8 @@ export interface FurniturePageSettings {
   comparisonShow: boolean;
   comparisonNote: string | null;
   steps: FurnitureStep[] | null;
+  /** Показывать блок «Этапы работ» */
+  stepsShow: boolean;
   faq: FurnitureFaqItem[] | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;

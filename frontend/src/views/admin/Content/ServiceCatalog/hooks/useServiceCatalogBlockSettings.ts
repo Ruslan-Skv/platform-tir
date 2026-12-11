@@ -18,6 +18,7 @@ export interface ServiceCatalogBlockForm {
   heroNotes: ServiceCatalogHeroNote[];
   seoTitle: string;
   seoDescription: string;
+  stepsShow: boolean;
   steps: ServiceCatalogStep[];
   stepsCardTransparent: boolean;
   seoTextTitle: string;
@@ -44,6 +45,7 @@ function blockToForm(block: AdminServiceCatalogBlock): ServiceCatalogBlockForm {
     heroNotes: Array.isArray(block.heroNotes) ? block.heroNotes : [],
     seoTitle: block.seoTitle ?? '',
     seoDescription: block.seoDescription ?? '',
+    stepsShow: block.stepsShow !== false,
     steps: Array.isArray(block.steps) ? block.steps : [],
     stepsCardTransparent: block.stepsCardTransparent !== false,
     seoTextTitle: block.seoTextTitle ?? '',
@@ -70,11 +72,10 @@ export function useServiceCatalogBlockSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  // Какая картинка сейчас уходит на сервер: поле блока или фон этапа (по индексу)
+  // Какая картинка сейчас уходит на сервер
   const [uploadingField, setUploadingField] = useState<
     'heroImageUrl' | 'ctaBackgroundImage' | null
   >(null);
-  const [uploadingStepIndex, setUploadingStepIndex] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -159,7 +160,7 @@ export function useServiceCatalogBlockSettings() {
   const handleFileSelect = useCallback(
     (field: 'heroImageUrl' | 'ctaBackgroundImage') => async (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file || uploadingField !== null || uploadingStepIndex !== null) return;
+      if (!file || uploadingField !== null) return;
       setUploadingField(field);
       try {
         const { imageUrl } = await uploadServiceCatalogImage(file);
@@ -175,37 +176,7 @@ export function useServiceCatalogBlockSettings() {
         e.target.value = '';
       }
     },
-    [updateField, uploadingField, uploadingStepIndex]
-  );
-
-  /** Фоновая картинка карточки этапа — тоже файлом на сервер. */
-  const handleStepFileSelect = useCallback(
-    (index: number) => async (e: ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (!file || uploadingField !== null || uploadingStepIndex !== null) return;
-      setUploadingStepIndex(index);
-      try {
-        const { imageUrl } = await uploadServiceCatalogImage(file);
-        updateStep(index, { backgroundImage: imageUrl });
-        setMessage({ type: 'ok', text: 'Фон этапа загружен — не забудьте сохранить' });
-      } catch (error) {
-        setMessage({
-          type: 'err',
-          text: error instanceof Error ? error.message : 'Не удалось загрузить изображение',
-        });
-      } finally {
-        setUploadingStepIndex(null);
-        e.target.value = '';
-      }
-    },
-    [updateStep, uploadingField, uploadingStepIndex]
-  );
-
-  const removeStepBackground = useCallback(
-    (index: number) => {
-      updateStep(index, { backgroundImage: null });
-    },
-    [updateStep]
+    [updateField, uploadingField]
   );
 
   const handleSave = useCallback(async () => {
@@ -224,6 +195,7 @@ export function useServiceCatalogBlockSettings() {
         steps: form.steps
           .filter((step) => step.title.trim() !== '')
           .map((step) => ({ ...step, backgroundImage: step.backgroundImage?.trim() || null })),
+        stepsShow: form.stepsShow,
         stepsCardTransparent: form.stepsCardTransparent,
         seoTextTitle: emptyToNull(form.seoTextTitle),
         seoText: emptyToNull(form.seoText),
@@ -261,11 +233,8 @@ export function useServiceCatalogBlockSettings() {
     addStep,
     removeStep,
     handleFileSelect,
-    handleStepFileSelect,
-    removeStepBackground,
     handleSave,
     uploadingField,
-    uploadingStepIndex,
     maxHeroNotes: MAX_HERO_NOTES,
     maxSteps: MAX_STEPS,
   };

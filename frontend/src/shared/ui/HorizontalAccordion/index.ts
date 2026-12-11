@@ -4,4 +4,3 @@ export type {
   AccordionIconRule,
   HorizontalAccordionItem,
 } from './HorizontalAccordion';
-export { useScrollReveal } from './useScrollReveal';

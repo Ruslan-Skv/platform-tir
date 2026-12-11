@@ -16,5 +16,7 @@ export {
   ADMIN_NARROW_VIEWPORT_MEDIA,
   useAdminNarrowViewport,
 } from './useAdminNarrowViewport';
+export { useScrollReveal } from './useScrollReveal';
 export type { CategoryFromAPI, NavigationCategory } from './useDynamicCategories';
 export type { ServiceCategoryForNav } from './useDynamicServiceCategories';
+export type { ScrollRevealState } from './useScrollReveal';

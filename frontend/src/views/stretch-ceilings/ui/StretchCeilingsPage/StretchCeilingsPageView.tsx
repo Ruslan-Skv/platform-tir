@@ -17,6 +17,7 @@ import {
   HeroNoteIcon,
   resolveHeroNotes,
 } from '@/shared/lib/hero-notes';
+import { StepsTimeline } from '@/shared/ui/StepsTimeline';
 import { VideoPlayer } from '@/shared/ui/VideoPlayer';
 
 import { CeilingCalculator } from './CeilingCalculator';
@@ -163,26 +164,6 @@ function ComparisonBlock({
   );
 }
 
-/** Этапы работы. */
-function StepsBlock({ steps }: { steps: { title: string; description: string }[] }) {
-  return (
-    <section className={styles.stepsSection} aria-label="Этапы работы">
-      <h2 className={styles.sectionTitle}>Как мы работаем</h2>
-      <ol className={styles.stepsList}>
-        {steps.map((step, index) => (
-          <li key={step.title} className={styles.stepItem}>
-            <span className={styles.stepNumber}>{index + 1}</span>
-            <div>
-              <h3 className={styles.stepTitle}>{step.title}</h3>
-              <p className={styles.stepDescription}>{step.description}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
 /** FAQ-аккордеон. */
 function FaqBlock({ items }: { items: { question: string; answer: string }[] }) {
   return (
@@ -304,7 +285,7 @@ export function StretchCeilingsPageView({ model }: { model: StretchCeilingsPageM
           <CeilingCalculator settings={settings} manufacturers={manufacturers} />
         )}
 
-        {steps.length > 0 && <StepsBlock steps={steps} />}
+        {settings.stepsShow !== false && steps.length > 0 && <StepsTimeline steps={steps} />}
 
         {faq.length > 0 && <FaqBlock items={faq} />}
 

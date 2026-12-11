@@ -266,6 +266,7 @@ export class BlindsService {
         calcNoDrillPrice: 400,
         calcMinOrder: 2500,
         steps: null,
+        stepsShow: true,
         faq: null,
         ctaBackgroundColor: null,
         ctaBackgroundImage: null,
@@ -304,6 +305,7 @@ export class BlindsService {
         calcNoDrillPrice: dto.calcNoDrillPrice ?? 400,
         calcMinOrder: dto.calcMinOrder ?? 2500,
         steps: toStepsJson(dto.steps),
+        stepsShow: dto.stepsShow ?? true,
         faq: toFaqJson(dto.faq),
         ctaBackgroundColor: emptyToNull(dto.ctaBackgroundColor) ?? null,
         ctaBackgroundImage: emptyToNull(dto.ctaBackgroundImage) ?? null,
@@ -348,6 +350,7 @@ export class BlindsService {
         ...(dto.calcNoDrillPrice !== undefined && { calcNoDrillPrice: dto.calcNoDrillPrice }),
         ...(dto.calcMinOrder !== undefined && { calcMinOrder: dto.calcMinOrder }),
         ...(dto.steps !== undefined && { steps: toStepsJson(dto.steps) }),
+        ...(dto.stepsShow !== undefined && { stepsShow: dto.stepsShow }),
         ...(dto.faq !== undefined && { faq: toFaqJson(dto.faq) }),
         ...(dto.ctaBackgroundColor !== undefined && {
           ctaBackgroundColor: emptyToNull(dto.ctaBackgroundColor),

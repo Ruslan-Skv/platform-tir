@@ -36,6 +36,8 @@ export interface AdminServiceCatalogBlock {
   seoDescription: string | null;
   steps: ServiceCatalogStep[] | null;
   stepsCardTransparent: boolean;
+  /** Показывать блок «Этапы работ» */
+  stepsShow: boolean;
   seoTextTitle: string | null;
   seoText: string | null;
   ctaTitle: string | null;
@@ -60,6 +62,7 @@ export interface UpdateServiceCatalogBlockDto {
   seoDescription?: string | null;
   steps?: ServiceCatalogStep[] | null;
   stepsCardTransparent?: boolean;
+  stepsShow?: boolean;
   seoTextTitle?: string | null;
   seoText?: string | null;
   ctaTitle?: string | null;

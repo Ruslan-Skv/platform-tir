@@ -212,6 +212,7 @@ export const DEFAULT_STRETCH_CEILINGS_SECTION: StretchCeilingsSectionData = {
     calcLightOptionPrice: 600,
     calcCorniceOptionPrice: 900,
     calcMinOrder: 3000,
+    stepsShow: true,
     steps: [
       {
         title: 'Заявка или звонок',

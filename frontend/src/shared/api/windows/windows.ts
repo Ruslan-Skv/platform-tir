@@ -47,6 +47,12 @@ export interface WindowBrand {
   systems: WindowProfileSystem[];
 }
 
+/** Этап работы над заказом (блок «Этапы работ»). */
+export interface WindowStep {
+  title: string;
+  description: string;
+}
+
 /** Настройки публичной страницы «Окна». */
 export interface WindowsPageSettings {
   id: string;
@@ -66,6 +72,10 @@ export interface WindowsPageSettings {
   comparisonShowGlass: boolean;
   comparisonShowThermal: boolean;
   comparisonShowSound: boolean;
+  /** Этапы работ; пустой список — блок не показывается */
+  steps: WindowStep[] | null;
+  /** Показывать блок «Этапы работ» */
+  stepsShow: boolean;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;
   /** Вариант размещения фоновой картинки: cover | contain | tile */

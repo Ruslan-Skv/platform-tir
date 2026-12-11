@@ -698,57 +698,7 @@
   color: #6b7280;
 }
 
-/* ===== Этапы работы ===== */
-.stepsSection {
-  margin-bottom: 2.75rem;
-}
-
-.stepsList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 1.25rem;
-}
-
-.stepItem {
-  display: flex;
-  gap: 0.875rem;
-  align-items: flex-start;
-  border: 1px solid #e5e7eb;
-  border-radius: 1rem;
-  padding: 1.25rem;
-  background: #ffffff;
-}
-
-.stepNumber {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 999px;
-  background: rgba(122, 178, 226, 0.16);
-  color: #2a6db5;
-  font-size: 0.9375rem;
-  font-weight: 700;
-}
-
-.stepTitle {
-  margin: 0 0 0.25rem;
-  font-size: 1rem;
-  font-weight: 600;
-  color: #111827;
-}
-
-.stepDescription {
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.55;
-  color: #6b7280;
-}
+/* Этапы работ — StepsTimeline (shared/ui) */
 
 /* ===== FAQ ===== */
 .faqSection {
@@ -905,7 +855,6 @@
 :where(html[data-theme='dark'], [data-app-theme='dark']) .tableScroll,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .specsList,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .calcSection,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepItem,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .faqItem {
   background: #111827;
   border-color: #374151;
@@ -926,7 +875,6 @@
 :where(html[data-theme='dark'], [data-app-theme='dark']) .calcResultTitle,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .calcTotal,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .calcProductPrice,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepTitle,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .faqQuestion {
   color: #f9fafb;
 }
@@ -1085,16 +1033,7 @@
   color: #6b7280;
 }
 
-/* Этапы и FAQ — тёмная тема */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepNumber {
-  background: rgba(59, 130, 246, 0.16);
-  color: #93c5fd;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepDescription {
-  color: #9ca3af;
-}
-
+/* FAQ — тёмная тема */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .faqItem[open] {
   border-color: #3b6ea5;
 }

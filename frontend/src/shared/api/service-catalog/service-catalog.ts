@@ -17,11 +17,11 @@ export interface ServiceCatalogHeroNote {
   text: string;
 }
 
-/** Этап секции «Этапы работы». */
+/** Этап блока «Этапы работ». */
 export interface ServiceCatalogStep {
   title: string;
   description: string | null;
-  /** Фоновая картинка карточки этапа (URL или data URL) */
+  /** Фоновая картинка карточки этапа (URL или data URL); в новом оформлении блока не выводится */
   backgroundImage?: string | null;
 }
 
@@ -35,8 +35,10 @@ export interface ServiceCatalogBlockContent {
   seoTitle: string | null;
   seoDescription: string | null;
   steps: ServiceCatalogStep[] | null;
-  /** Прозрачный фон карточек этапов работы — виден общий фон страницы */
+  /** Прозрачный фон карточек этапов — в новом оформлении блока не применяется, значение сохраняется */
   stepsCardTransparent: boolean;
+  /** Показывать блок «Этапы работ» */
+  stepsShow: boolean;
   seoTextTitle: string | null;
   seoText: string | null;
   ctaTitle: string | null;

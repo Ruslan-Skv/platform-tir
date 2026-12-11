@@ -117,100 +117,7 @@
   color: #111827;
 }
 
-/* Категории работ — ServiceCatalogCategories (карточки со значками, без фото) */
-
-/* ===== Этапы работы ===== */
-.stepsSection {
-  margin-bottom: 2.75rem;
-}
-
-.stepsList {
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  counter-reset: steps;
-}
-
-.stepItem {
-  position: relative;
-  overflow: hidden;
-  background-color: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  padding: 1.25rem;
-  min-width: 0;
-}
-
-/* Без сплошной заливки — виден общий фон страницы */
-.stepItemTransparent {
-  background-color: transparent;
-}
-
-/* Фоновая картинка этапа — как у карточек категорий */
-.stepItemHasBg {
-  background-size: cover;
-  background-position: center;
-  border-color: rgb(0 0 0 / 0.08);
-}
-
-.stepItemBgScrim {
-  border-radius: inherit;
-  inset: 0;
-  pointer-events: none;
-  position: absolute;
-  z-index: 0;
-  background: linear-gradient(
-    180deg,
-    rgb(255 255 255 / 0.94) 0%,
-    rgb(255 255 255 / 0.78) 45%,
-    rgb(255 255 255 / 0.55) 100%
-  );
-}
-
-.stepItemTransparent.stepItemHasBg .stepItemBgScrim {
-  background: linear-gradient(
-    180deg,
-    rgb(255 255 255 / 0.55) 0%,
-    rgb(255 255 255 / 0.32) 45%,
-    rgb(255 255 255 / 0.14) 100%
-  );
-}
-
-/* Контент этапа — над фоновым изображением */
-.stepItem > .stepNumber,
-.stepItem > .stepTitle,
-.stepItem > .stepDescription {
-  position: relative;
-  z-index: 1;
-}
-
-.stepNumber {
-  display: block;
-  color: var(--color-accent);
-  font-size: 1.25rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  margin-bottom: 0.625rem;
-}
-
-.stepTitle {
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.3;
-  color: #111827;
-  margin: 0 0 0.375rem;
-}
-
-.stepDescription {
-  color: #6b7280;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  margin: 0;
-}
+/* Категории работ и этапы работ — ServiceCatalogCategories и StepsTimeline */
 
 /* ===== SEO-текст ===== */
 .seoSection {
@@ -331,30 +238,8 @@
     font-size: 0.8125rem;
   }
 
-  .stepsSection,
   .seoSection {
     margin-bottom: 2rem;
-  }
-
-  .stepsList {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .stepItem {
-    padding: 0.875rem;
-  }
-
-  .stepNumber {
-    font-size: 1.125rem;
-    margin-bottom: 0.5rem;
-  }
-
-  .stepTitle {
-    font-size: 0.9375rem;
-  }
-
-  .stepDescription {
-    font-size: 0.8125rem;
   }
 
   .seoText {
@@ -369,12 +254,6 @@
   }
 }
 
-@media (width <= 480px) {
-  .stepsList {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* ===== Тёмная тема ===== */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .page {
   color: #e5e7eb;
@@ -383,14 +262,12 @@
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .breadcrumbs,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .breadcrumbs a,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .heroNotes,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepDescription {
+:where(html[data-theme='dark'], [data-app-theme='dark']) .heroNotes {
   color: #9ca3af;
 }
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .pageTitle,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .sectionTitle,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepTitle {
+:where(html[data-theme='dark'], [data-app-theme='dark']) .sectionTitle {
   color: #f9fafb;
 }
 
@@ -402,42 +279,6 @@
 :where(html[data-theme='dark'], [data-app-theme='dark']) .heroDescription,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .seoText {
   color: #9ca3af;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepItem {
-  /* background-color, не шорткат: иначе сбросится background-size/position фоновой картинки */
-  background-color: #171717;
-  border-color: #374151;
-  color: #d1d5db;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepItemTransparent {
-  background-color: transparent;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepItemBgScrim {
-  background: linear-gradient(
-    180deg,
-    rgb(23 23 23 / 0.92) 0%,
-    rgb(23 23 23 / 0.78) 45%,
-    rgb(23 23 23 / 0.55) 100%
-  );
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark'])
-  .stepItemTransparent.stepItemHasBg
-  .stepItemBgScrim {
-  background: linear-gradient(
-    180deg,
-    rgb(23 23 23 / 0.55) 0%,
-    rgb(23 23 23 / 0.32) 45%,
-    rgb(23 23 23 / 0.14) 100%
-  );
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepItem:hover {
-  border-color: rgb(var(--color-accent-rgb) / 0.5);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.3);
 }
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .ctaSection {

@@ -1,7 +1,7 @@
 import { apiFetch } from '@/shared/lib/api-fetch';
 import type { HeroNote } from '@/shared/lib/hero-notes';
 
-import type { WindowCharacteristicItem } from './windows';
+import type { WindowCharacteristicItem, WindowStep } from './windows';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -75,6 +75,10 @@ export interface AdminWindowsSettings {
   comparisonShowGlass: boolean;
   comparisonShowThermal: boolean;
   comparisonShowSound: boolean;
+  /** Этапы работ; пустой список — блок не показывается */
+  steps: WindowStep[] | null;
+  /** Показывать блок «Этапы работ» */
+  stepsShow: boolean;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;
   ctaBackgroundFit: string;
@@ -137,6 +141,8 @@ export interface UpdateWindowsSettingsDto {
   comparisonShowGlass?: boolean;
   comparisonShowThermal?: boolean;
   comparisonShowSound?: boolean;
+  steps?: WindowStep[];
+  stepsShow?: boolean;
   ctaBackgroundColor?: string;
   ctaBackgroundImage?: string;
   ctaBackgroundFit?: string;

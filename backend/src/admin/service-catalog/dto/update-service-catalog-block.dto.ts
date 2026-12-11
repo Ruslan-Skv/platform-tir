@@ -84,6 +84,11 @@ export class UpdateServiceCatalogBlockDto {
   @IsOptional()
   stepsCardTransparent?: boolean;
 
+  /// Показывать блок «Этапы работ» на странице
+  @IsBoolean()
+  @IsOptional()
+  stepsShow?: boolean;
+
   // SEO-текст внизу
   @IsString()
   @IsOptional()

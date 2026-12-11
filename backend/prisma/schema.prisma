@@ -913,8 +913,10 @@ model ServiceCatalogBlock {
   seoTitle       String?
   seoDescription String? @db.Text
 
-  // Секция «Этапы работы»: [{ title, description? }] (до 6)
-  steps Json?
+  // Секция «Этапы работ»: [{ title, description? }] (до 6)
+  steps     Json?
+  /// Показывать блок «Этапы работ» на странице
+  stepsShow Boolean @default(true)
 
   /// Прозрачный фон карточек этапов работы — виден общий фон страницы
   stepsCardTransparent Boolean @default(false)
@@ -1807,6 +1809,11 @@ model WindowsPageBlock {
   comparisonShowThermal  Boolean @default(true)
   comparisonShowSound    Boolean @default(true)
 
+  // Этапы работ ([{ title, description }])
+  steps     Json?
+  /// Показывать блок «Этапы работ» на странице
+  stepsShow Boolean @default(true)
+
   // CTA-блок «Поможем выбрать профиль»
   ctaBackgroundColor        String?
   ctaBackgroundImage        String?
@@ -1926,8 +1933,10 @@ model StretchCeilingsPageBlock {
   /// Минимальная сумма заказа калькулятора, ₽
   calcMinOrder           Int     @default(3000)
 
-  // Этапы работы ([{ title, description }])
-  steps Json?
+  // Этапы работ ([{ title, description }])
+  steps     Json?
+  /// Показывать блок «Этапы работ» на странице
+  stepsShow Boolean @default(true)
 
   // FAQ ([{ question, answer }])
   faq Json?
@@ -2027,8 +2036,10 @@ model BlindsPageBlock {
   /// Минимальная сумма заказа калькулятора, ₽
   calcMinOrder     Int     @default(2500)
 
-  // Этапы работы ([{ title, description }])
-  steps Json?
+  // Этапы работ ([{ title, description }])
+  steps     Json?
+  /// Показывать блок «Этапы работ» на странице
+  stepsShow Boolean @default(true)
 
   // FAQ ([{ question, answer }])
   faq Json?
@@ -2123,8 +2134,10 @@ model FurniturePageBlock {
   comparisonShow Boolean @default(true)
   comparisonNote String? @db.Text
 
-  // Этапы работы ([{ title, description }])
-  steps Json?
+  // Этапы работ ([{ title, description }])
+  steps     Json?
+  /// Показывать блок «Этапы работ» на странице
+  stepsShow Boolean @default(true)
 
   // FAQ ([{ question, answer }])
   faq Json?

@@ -9,7 +9,7 @@ export interface ProductCharacteristicItem {
   value: string;
 }
 
-/** Этап работы над заказом (блок «Этапы работы»). */
+/** Этап работы над заказом (блок «Этапы работ»). */
 export interface BlindsStep {
   title: string;
   description: string;
@@ -83,6 +83,8 @@ export interface BlindsPageSettings {
   calcNoDrillPrice: number;
   calcMinOrder: number;
   steps: BlindsStep[] | null;
+  /** Показывать блок «Этапы работ» */
+  stepsShow: boolean;
   faq: BlindsFaqItem[] | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;

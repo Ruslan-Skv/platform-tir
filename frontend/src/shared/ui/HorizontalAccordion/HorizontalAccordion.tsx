@@ -5,8 +5,9 @@ import { PlusIcon } from '@heroicons/react/24/outline';
 import { useId, useState } from 'react';
 import type { CSSProperties, ComponentType, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 
+import { useScrollReveal } from '@/shared/lib/hooks';
+
 import styles from './HorizontalAccordion.module.css';
-import { useScrollReveal } from './useScrollReveal';
 
 /** Иконка-компонент (например, из heroicons), которой достаточно className и aria-hidden. */
 export type AccordionIcon = ComponentType<{

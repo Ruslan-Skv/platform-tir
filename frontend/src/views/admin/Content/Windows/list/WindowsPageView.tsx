@@ -25,6 +25,9 @@ export function WindowsAdminPageView({ model }: WindowsAdminPageViewProps) {
     handleSettingsFileSelect,
     uploadingCtaImage,
     handleCtaFileSelect,
+    addStep,
+    updateStep,
+    removeStep,
     loading,
     message,
     deleteTarget,
@@ -268,6 +271,60 @@ export function WindowsAdminPageView({ model }: WindowsAdminPageViewProps) {
                   </label>
                 </div>
               </div>
+            </div>
+
+            <div className={styles.subformDivider} />
+
+            <div className={styles.form}>
+              <h3 className={styles.subformTitle}>Этапы работ</h3>
+              <div className={styles.field}>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.stepsShow}
+                    onChange={(e) => updateSettingsField('stepsShow', e.target.checked)}
+                    className={styles.checkbox}
+                  />
+                  Показывать блок «Этапы работ» на странице
+                </label>
+                <span className={styles.hint}>Этап без названия или описания не сохраняется.</span>
+              </div>
+              {settingsForm.steps.map((step, index) => (
+                <div key={index} className={styles.fieldRow}>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Этап {index + 1} — название</label>
+                    <input
+                      type="text"
+                      value={step.title}
+                      onChange={(e) => updateStep(index, 'title', e.target.value)}
+                      placeholder="Бесплатный замер"
+                      className={styles.input}
+                    />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Описание</label>
+                    <div className={styles.dynamicRow}>
+                      <input
+                        type="text"
+                        value={step.description}
+                        onChange={(e) => updateStep(index, 'description', e.target.value)}
+                        placeholder="Замерщик приедет в удобное время, обмерит проёмы и поможет с выбором…"
+                        className={styles.input}
+                      />
+                      <button
+                        type="button"
+                        className={styles.removeRowBtn}
+                        onClick={() => removeStep(index)}
+                      >
+                        Удалить
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <button type="button" className={styles.addRowBtn} onClick={addStep}>
+                + Добавить этап
+              </button>
             </div>
 
             <div className={styles.subformDivider} />

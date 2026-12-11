@@ -41,6 +41,7 @@ export interface BlindsSettingsForm {
   calcMotorPrice: number;
   calcNoDrillPrice: number;
   calcMinOrder: number;
+  stepsShow: boolean;
   steps: BlindsStep[];
   faq: BlindsFaqItem[];
   ctaBackgroundColor: string;
@@ -103,6 +104,7 @@ export function useBlindsAdminPage() {
         calcMotorPrice: settings.calcMotorPrice ?? 5500,
         calcNoDrillPrice: settings.calcNoDrillPrice ?? 400,
         calcMinOrder: settings.calcMinOrder ?? 2500,
+        stepsShow: settings.stepsShow ?? true,
         steps: settings.steps ?? [],
         faq: settings.faq ?? [],
         ctaBackgroundColor: settings.ctaBackgroundColor ?? '',
@@ -156,6 +158,7 @@ export function useBlindsAdminPage() {
         calcMotorPrice: settingsForm.calcMotorPrice,
         calcNoDrillPrice: settingsForm.calcNoDrillPrice,
         calcMinOrder: settingsForm.calcMinOrder,
+        stepsShow: settingsForm.stepsShow,
         steps: settingsForm.steps
           .map((step) => ({ title: step.title.trim(), description: step.description.trim() }))
           .filter((step) => step.title && step.description),
@@ -212,7 +215,7 @@ export function useBlindsAdminPage() {
     }
   };
 
-  // ===== Этапы работы =====
+  // ===== Этапы работ =====
   const addStep = () =>
     setSettingsForm((prev) =>
       prev ? { ...prev, steps: [...prev.steps, { title: '', description: '' }] } : prev

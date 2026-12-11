@@ -29,6 +29,7 @@ export const DEFAULT_BLINDS_SECTION: BlindsSectionData = {
     calcMotorPrice: 5500,
     calcNoDrillPrice: 400,
     calcMinOrder: 2500,
+    stepsShow: true,
     steps: [
       {
         title: 'Заявка или звонок',

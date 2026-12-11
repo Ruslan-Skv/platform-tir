@@ -85,6 +85,8 @@ export interface AdminFurnitureSettings {
   comparisonShow: boolean;
   comparisonNote: string | null;
   steps: FurnitureStep[] | null;
+  /** Показывать блок «Этапы работ» */
+  stepsShow: boolean;
   faq: FurnitureFaqItem[] | null;
   ctaBackgroundColor: string | null;
   ctaBackgroundImage: string | null;
@@ -143,6 +145,7 @@ export interface UpdateFurnitureSettingsDto {
   comparisonShow?: boolean;
   comparisonNote?: string;
   steps?: FurnitureStep[];
+  stepsShow?: boolean;
   faq?: FurnitureFaqItem[];
   ctaBackgroundColor?: string;
   ctaBackgroundImage?: string;

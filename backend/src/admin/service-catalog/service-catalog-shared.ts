@@ -84,6 +84,7 @@ export type PublicCatalogBlock = {
   seoDescription: string | null;
   steps: PublicCatalogStep[] | null;
   stepsCardTransparent: boolean;
+  stepsShow: boolean;
   seoTextTitle: string | null;
   seoText: string | null;
   ctaTitle: string | null;
@@ -141,6 +142,7 @@ export function mapPublicCatalogBlock(block: ServiceCatalogBlock): PublicCatalog
     seoDescription: block.seoDescription,
     steps: mapSteps(block.steps),
     stepsCardTransparent: block.stepsCardTransparent,
+    stepsShow: block.stepsShow,
     seoTextTitle: block.seoTextTitle,
     seoText: block.seoText,
     ctaTitle: block.ctaTitle,

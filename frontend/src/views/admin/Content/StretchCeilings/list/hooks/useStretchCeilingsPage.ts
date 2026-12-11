@@ -65,6 +65,7 @@ export interface StretchCeilingsSettingsForm {
   calcLightOptionPrice: number;
   calcCorniceOptionPrice: number;
   calcMinOrder: number;
+  stepsShow: boolean;
   steps: StretchCeilingsStep[];
   faq: StretchCeilingsFaqItem[];
   ctaBackgroundColor: string;
@@ -152,6 +153,7 @@ export function useStretchCeilingsPage() {
         calcLightOptionPrice: settings.calcLightOptionPrice ?? 600,
         calcCorniceOptionPrice: settings.calcCorniceOptionPrice ?? 900,
         calcMinOrder: settings.calcMinOrder ?? 3000,
+        stepsShow: settings.stepsShow ?? true,
         steps: settings.steps ?? [],
         faq: settings.faq ?? [],
         ctaBackgroundColor: settings.ctaBackgroundColor ?? '',
@@ -236,6 +238,7 @@ export function useStretchCeilingsPage() {
         calcLightOptionPrice: settingsForm.calcLightOptionPrice,
         calcCorniceOptionPrice: settingsForm.calcCorniceOptionPrice,
         calcMinOrder: settingsForm.calcMinOrder,
+        stepsShow: settingsForm.stepsShow,
         steps: settingsForm.steps
           .map((step) => ({ title: step.title.trim(), description: step.description.trim() }))
           .filter((step) => step.title && step.description),
@@ -292,7 +295,7 @@ export function useStretchCeilingsPage() {
     }
   };
 
-  // ===== Этапы работы =====
+  // ===== Этапы работ =====
   const addStep = () =>
     setSettingsForm((prev) =>
       prev ? { ...prev, steps: [...prev.steps, { title: '', description: '' }] } : prev

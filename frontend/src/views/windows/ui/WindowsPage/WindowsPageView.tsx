@@ -10,6 +10,7 @@ import {
   HeroNoteIcon,
   resolveHeroNotes,
 } from '@/shared/lib/hero-notes';
+import { StepsTimeline } from '@/shared/ui/StepsTimeline';
 import { VideoPlayer } from '@/shared/ui/VideoPlayer';
 
 import { WindowsCtaBlock } from './WindowsCtaBlock';
@@ -143,6 +144,7 @@ export function WindowsPageView({ model }: { model: WindowsPageModel }) {
   };
 
   const heroNotes = resolveHeroNotes(settings.heroNotes, DEFAULT_WINDOWS_HERO_NOTES);
+  const steps = settings.steps ?? [];
 
   return (
     <div className={styles.page}>
@@ -309,6 +311,8 @@ export function WindowsPageView({ model }: { model: WindowsPageModel }) {
             ) : null}
           </section>
         )}
+
+        {settings.stepsShow !== false && steps.length > 0 && <StepsTimeline steps={steps} />}
 
         <WindowsCtaBlock settings={settings} getImageUrl={getImageUrl} />
       </div>

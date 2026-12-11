@@ -6,6 +6,7 @@ import Link from 'next/link';
 
 import type { ServiceCatalogHeroNote, ServiceCatalogStep } from '@/shared/api/service-catalog';
 import { serviceCatalogIconMap } from '@/shared/lib/serviceCatalogIcons';
+import { StepsTimeline } from '@/shared/ui/StepsTimeline';
 
 import { ServiceCatalogCategories } from './ServiceCatalogCategories';
 import { ServiceCatalogCtaBlock } from './ServiceCatalogCtaBlock';
@@ -31,9 +32,9 @@ const DEFAULT_HERO_NOTES: ServiceCatalogHeroNote[] = [
   { icon: 'ShieldCheck', text: 'Гарантия на работы' },
 ];
 
-const DEFAULT_STEPS_TITLE = 'Этапы работы';
+const STEPS_TITLE = 'Этапы работ';
 
-/** Дефолтные этапы работы — пока не заполнены в админке. */
+/** Дефолтные этапы работ — пока не заполнены в админке. */
 const DEFAULT_STEPS: ServiceCatalogStep[] = [
   {
     title: 'Заявка',
@@ -132,30 +133,7 @@ export function ServiceCatalogPageView({ model }: ServiceCatalogPageViewProps) {
 
         <ServiceCatalogCategories categories={data.categories} />
 
-        <section className={styles.stepsSection} aria-label="Этапы работы">
-          <h2 className={styles.sectionTitle}>{DEFAULT_STEPS_TITLE}</h2>
-          <ol className={styles.stepsList}>
-            {steps.map((step, index) => {
-              const stepBg = step.backgroundImage?.trim();
-              return (
-                <li
-                  key={step.title}
-                  className={`${styles.stepItem} ${stepBg ? styles.stepItemHasBg : ''} ${block.stepsCardTransparent ? styles.stepItemTransparent : ''}`}
-                  style={stepBg ? { backgroundImage: `url(${stepBg})` } : undefined}
-                >
-                  {stepBg ? <span className={styles.stepItemBgScrim} aria-hidden /> : null}
-                  <span className={styles.stepNumber} aria-hidden="true">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <h3 className={styles.stepTitle}>{step.title}</h3>
-                  {step.description?.trim() ? (
-                    <p className={styles.stepDescription}>{step.description}</p>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
+        {block.stepsShow !== false && <StepsTimeline steps={steps} title={STEPS_TITLE} />}
 
         {seoText ? (
           <section className={styles.seoSection} aria-label="О ремонте квартир">

@@ -2,14 +2,15 @@
 
 import { ArrowRightIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
 
-import type { CSSProperties, PointerEvent } from 'react';
+import type { CSSProperties } from 'react';
 
 import Link from 'next/link';
 
 import type { ServiceCatalogCategory } from '@/shared/api/service-catalog';
+import { useScrollReveal } from '@/shared/lib/hooks';
 import { getSafeHref } from '@/shared/lib/sanitize';
 import { serviceCatalogIconMap } from '@/shared/lib/serviceCatalogIcons';
-import { useScrollReveal } from '@/shared/ui/HorizontalAccordion';
+import { trackSpotlight } from '@/shared/lib/spotlight';
 
 import styles from './ServiceCatalogCategories.module.css';
 
@@ -34,14 +35,6 @@ function formatIndex(index: number): string {
 
 /** Карточка-ссылка категории: значок, название и число видов работ. */
 function CategoryCard({ cat, index }: { cat: ServiceCatalogCategory; index: number }) {
-  // Координаты курсора пишем прямо в стили карточки (не через state):
-  // меняются только CSS-переменные подсветки, раскладка не пересчитывается
-  const handlePointerMove = (event: PointerEvent<HTMLAnchorElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty('--mx', `${event.clientX - rect.left}px`);
-    event.currentTarget.style.setProperty('--my', `${event.clientY - rect.top}px`);
-  };
-
   // Картинка и фон карточки из админки в блоке не показываем — только значок
   const IconComponent = (cat.icon && serviceCatalogIconMap[cat.icon]) || WrenchScrewdriverIcon;
   const positionCount = cat.totalWorkTypes ?? cat.items.length;
@@ -52,7 +45,7 @@ function CategoryCard({ cat, index }: { cat: ServiceCatalogCategory; index: numb
       <Link
         href={getSafeHref(`/catalog/services/${cat.slug}`)}
         className={styles.card}
-        onPointerMove={handlePointerMove}
+        onPointerMove={(event) => trackSpotlight(event.currentTarget, event.clientX, event.clientY)}
       >
         <span className={styles.iconTile}>
           <IconComponent aria-hidden="true" />

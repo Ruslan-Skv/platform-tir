@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import type { AdminWindowBrand, AdminWindowSystem } from '@/shared/api/windows';
+import type { AdminWindowBrand, AdminWindowSystem, WindowStep } from '@/shared/api/windows';
 import {
   deleteWindowBrand,
   deleteWindowSystem,
@@ -37,6 +37,8 @@ export interface WindowsSettingsForm {
   comparisonShowGlass: boolean;
   comparisonShowThermal: boolean;
   comparisonShowSound: boolean;
+  stepsShow: boolean;
+  steps: WindowStep[];
   ctaBackgroundColor: string;
   ctaBackgroundImage: string;
   ctaBackgroundFit: string;
@@ -92,6 +94,8 @@ export function useWindowsPage() {
         comparisonShowGlass: settings.comparisonShowGlass ?? true,
         comparisonShowThermal: settings.comparisonShowThermal ?? true,
         comparisonShowSound: settings.comparisonShowSound ?? true,
+        stepsShow: settings.stepsShow ?? true,
+        steps: settings.steps ?? [],
         ctaBackgroundColor: settings.ctaBackgroundColor ?? '',
         ctaBackgroundImage: settings.ctaBackgroundImage ?? '',
         ctaBackgroundFit: settings.ctaBackgroundFit ?? 'contain',
@@ -138,6 +142,10 @@ export function useWindowsPage() {
         comparisonShowGlass: settingsForm.comparisonShowGlass,
         comparisonShowThermal: settingsForm.comparisonShowThermal,
         comparisonShowSound: settingsForm.comparisonShowSound,
+        stepsShow: settingsForm.stepsShow,
+        steps: settingsForm.steps
+          .map((step) => ({ title: step.title.trim(), description: step.description.trim() }))
+          .filter((step) => step.title && step.description),
         ctaBackgroundColor: settingsForm.ctaBackgroundColor.trim(),
         ctaBackgroundImage: settingsForm.ctaBackgroundImage.trim(),
         ctaBackgroundFit: settingsForm.ctaBackgroundFit,
@@ -188,6 +196,24 @@ export function useWindowsPage() {
     }
   };
 
+  // ===== Этапы работ =====
+  const addStep = () =>
+    setSettingsForm((prev) =>
+      prev ? { ...prev, steps: [...prev.steps, { title: '', description: '' }] } : prev
+    );
+  const updateStep = (index: number, field: 'title' | 'description', value: string) =>
+    setSettingsForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            steps: prev.steps.map((step, i) => (i === index ? { ...step, [field]: value } : step)),
+          }
+        : prev
+    );
+  const removeStep = (index: number) =>
+    setSettingsForm((prev) =>
+      prev ? { ...prev, steps: prev.steps.filter((_, i) => i !== index) } : prev
+    );
   const handleToggleBrandActive = async (brand: AdminWindowBrand) => {
     try {
       await updateWindowBrand(brand.id, { isActive: !brand.isActive });
@@ -240,6 +266,9 @@ export function useWindowsPage() {
     handleSettingsFileSelect,
     uploadingCtaImage,
     handleCtaFileSelect,
+    addStep,
+    updateStep,
+    removeStep,
     loading,
     message,
     deleteTarget,

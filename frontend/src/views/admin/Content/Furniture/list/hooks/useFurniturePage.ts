@@ -44,6 +44,7 @@ export interface FurnitureSettingsForm {
   materials: FurnitureMaterialGroup[];
   comparisonShow: boolean;
   comparisonNote: string;
+  stepsShow: boolean;
   steps: FurnitureStep[];
   faq: FurnitureFaqItem[];
   ctaBackgroundColor: string;
@@ -169,6 +170,7 @@ export function useFurnitureAdminPage() {
         materials: toMaterialGroups(settings.materials),
         comparisonShow: settings.comparisonShow ?? true,
         comparisonNote: settings.comparisonNote ?? '',
+        stepsShow: settings.stepsShow ?? true,
         steps: settings.steps ?? [],
         faq: settings.faq ?? [],
         ctaBackgroundColor: settings.ctaBackgroundColor ?? '',
@@ -219,6 +221,7 @@ export function useFurnitureAdminPage() {
         materials: compactMaterials(settingsForm.materials),
         comparisonShow: settingsForm.comparisonShow,
         comparisonNote: settingsForm.comparisonNote.trim(),
+        stepsShow: settingsForm.stepsShow,
         steps: settingsForm.steps
           .map((step) => ({ title: step.title.trim(), description: step.description.trim() }))
           .filter((step) => step.title && step.description),
@@ -491,7 +494,7 @@ export function useFurnitureAdminPage() {
     }
   };
 
-  // ===== Этапы работы =====
+  // ===== Этапы работ =====
   const addStep = () =>
     setSettingsForm((prev) =>
       prev ? { ...prev, steps: [...prev.steps, { title: '', description: '' }] } : prev

@@ -8,7 +8,7 @@ import { CreateWindowBrandDto } from './dto/create-window-brand.dto';
 import { UpdateWindowBrandDto } from './dto/update-window-brand.dto';
 import { CreateWindowSystemDto } from './dto/create-window-system.dto';
 import { UpdateWindowSystemDto } from './dto/update-window-system.dto';
-import { UpdateWindowsSettingsDto } from './dto/update-windows-settings.dto';
+import { StepItemDto, UpdateWindowsSettingsDto } from './dto/update-windows-settings.dto';
 import { uploadsBaseUrl } from '../../common/utils/uploads-url';
 import { toHeroNotesJson } from '../../common/utils/hero-notes.util';
 import { WindowCharacteristicItemDto } from './dto/create-window-system.dto';
@@ -19,6 +19,11 @@ function toCharacteristicJson(
 ): Prisma.InputJsonValue | undefined {
   if (!items) return undefined;
   return items.map((item) => ({ label: item.label, value: item.value }));
+}
+
+function toStepsJson(items?: StepItemDto[]): Prisma.InputJsonValue | undefined {
+  if (!items) return undefined;
+  return items.map((item) => ({ title: item.title, description: item.description }));
 }
 
 /**
@@ -254,6 +259,8 @@ export class WindowsService {
         comparisonShowGlass: true,
         comparisonShowThermal: true,
         comparisonShowSound: true,
+        steps: null,
+        stepsShow: true,
         ctaBackgroundColor: null,
         ctaBackgroundImage: null,
         ctaBackgroundFit: 'contain',
@@ -285,6 +292,8 @@ export class WindowsService {
         comparisonShowGlass: dto.comparisonShowGlass ?? true,
         comparisonShowThermal: dto.comparisonShowThermal ?? true,
         comparisonShowSound: dto.comparisonShowSound ?? true,
+        steps: toStepsJson(dto.steps),
+        stepsShow: dto.stepsShow ?? true,
         ctaBackgroundColor: emptyToNull(dto.ctaBackgroundColor) ?? null,
         ctaBackgroundImage: emptyToNull(dto.ctaBackgroundImage) ?? null,
         ctaBackgroundFit: dto.ctaBackgroundFit ?? 'contain',
@@ -324,6 +333,8 @@ export class WindowsService {
         ...(dto.comparisonShowSound !== undefined && {
           comparisonShowSound: dto.comparisonShowSound,
         }),
+        ...(dto.steps !== undefined && { steps: toStepsJson(dto.steps) }),
+        ...(dto.stepsShow !== undefined && { stepsShow: dto.stepsShow }),
         ...(dto.ctaBackgroundColor !== undefined && {
           ctaBackgroundColor: emptyToNull(dto.ctaBackgroundColor),
         }),
