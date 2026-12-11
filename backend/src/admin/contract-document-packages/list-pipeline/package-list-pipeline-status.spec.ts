@@ -3,8 +3,10 @@ import { ContractDocumentPackageKind, ContractDocumentPackageStatus } from '@pri
 import {
   computeAddendumSlotTotalRub,
   computePackageEffectiveManagerUserId,
+  computePackageJournalPaidNetRub,
   computePackageListPipelineStatus,
   computePackagePaidPercent,
+  computePackageSignedAddendaTotalRub,
   explainPackageListPipelineStatus,
   packageMatchesDateRange,
   packageMatchesListSearch,
@@ -553,6 +555,87 @@ describe('computeAddendumSlotTotalRub', () => {
     expect(computeAddendumSlotTotalRub(ContractDocumentPackageKind.DOORS, slotPositive, 10)).toBe(
       3600,
     );
+  });
+});
+
+describe('computePackageSignedAddendaTotalRub / computePackageJournalPaidNetRub', () => {
+  // Слоты Д/с реального договора 1931р-5: 15 696 − 6 400 и 4 500 − 3 346,50.
+  const slots1931r5 = [
+    { status: 'SIGNED', snapshot: { total: 15696 }, excludedSnapshot: { total: 6400 } },
+    { status: 'SIGNED', snapshot: { total: 4500 }, excludedSnapshot: { total: 3346.5 } },
+  ];
+
+  it('сумма подписанных Д/с — как «СД итог.» в списке договоров (договор 1931р-5)', () => {
+    expect(
+      computePackageSignedAddendaTotalRub(ContractDocumentPackageKind.REPAIR, {
+        contract: { totalAmount: '110167' },
+        addendumSlotCount: 2,
+        addendumSlots: slots1931r5,
+      }),
+    ).toBe(10450); // 9296 + 1154
+  });
+
+  it('неподписанный Д/с в сумму к оплате не входит; оплаченный (PAID) — входит', () => {
+    const formData = {
+      contract: { totalAmount: '110167' },
+      addendumSlotCount: 2,
+      addendumSlots: [
+        { ...slots1931r5[0], status: 'OPEN' },
+        { ...slots1931r5[1], status: 'PAID' },
+      ],
+    };
+    expect(computePackageSignedAddendaTotalRub(ContractDocumentPackageKind.REPAIR, formData)).toBe(
+      1154,
+    );
+  });
+
+  it('отрицательный Д/с (уменьшение договора) вычитается из суммы', () => {
+    expect(
+      computePackageSignedAddendaTotalRub(ContractDocumentPackageKind.REPAIR, {
+        contract: { totalAmount: '110167' },
+        addendumSlots: [{ status: 'SIGNED', excludedSnapshot: { total: 3389.6 } }],
+      }),
+    ).toBe(-3390);
+  });
+
+  it('нет пакета или подписанных Д/с — 0', () => {
+    expect(computePackageSignedAddendaTotalRub(ContractDocumentPackageKind.REPAIR, {})).toBe(0);
+    expect(computePackageSignedAddendaTotalRub(ContractDocumentPackageKind.REPAIR, null)).toBe(0);
+    expect(
+      computePackageSignedAddendaTotalRub(ContractDocumentPackageKind.REPAIR, {
+        contract: { totalAmount: '110167' },
+        addendumSlotCount: 2,
+        addendumSlots: [
+          { ...slots1931r5[0], status: 'OPEN' },
+          { ...slots1931r5[1], status: 'OPEN' },
+        ],
+      }),
+    ).toBe(0);
+  });
+
+  it('продуктовое направление: Д/с по строкам спецификации', () => {
+    expect(
+      computePackageSignedAddendaTotalRub(ContractDocumentPackageKind.WINDOWS, {
+        contract: { totalAmount: '100000' },
+        addendumSlots: [
+          {
+            status: 'SIGNED',
+            specificationAddedLines: [{ name: 'Подоконник', quantity: '2', price: '1500' }],
+          },
+        ],
+      }),
+    ).toBe(3000);
+  });
+
+  it('оплачено нетто: возвраты вычитаются из журнала', () => {
+    expect(
+      computePackageJournalPaidNetRub([
+        { amount: '78000', paymentType: 'PREPAYMENT' },
+        { amount: '20000', paymentType: 'REFUND' },
+        { amount: '9296', paymentType: 'AMENDMENT', addendumNumber: 1 },
+      ]),
+    ).toBe(67296);
+    expect(computePackageJournalPaidNetRub([])).toBe(0);
   });
 });
 

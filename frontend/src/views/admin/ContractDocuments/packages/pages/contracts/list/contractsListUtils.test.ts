@@ -1,9 +1,13 @@
-import type { ContractDocumentPackage } from '@/shared/api/admin-contract-document-packages';
+import type {
+  ContractDocumentPackage,
+  ContractDocumentPackageKind,
+} from '@/shared/api/admin-contract-document-packages';
 import { mergePackageFormData } from '@/views/admin/ContractDocuments/packages/platform/form/packageForm';
 
 import {
   aggregateContractsListPackagesMoney,
   compareContractListRows,
+  contractsListAddendumColumnCount,
   contractsListContractAndSignedAddendaTotalRub,
   contractsListContractTotalAmount,
   contractsListMaxSignedAddendumSlotCount,
@@ -49,7 +53,7 @@ type PaymentRow = { amount: string; paymentType: string; addendumNumber?: number
 
 function pkg(input: {
   id: string;
-  kind?: 'REPAIR' | 'WINDOWS';
+  kind?: ContractDocumentPackageKind;
   totalAmount: string;
   addenda?: Array<{ status?: string; total: number; excluded?: number }>;
   payments?: PaymentRow[];
@@ -186,5 +190,56 @@ describe('остаток в списке договоров', () => {
     const cmp = compareContractListRows(paid, debt, 'remaining', 'asc', [], 2);
     // Полностью оплаченный (0) — выше договора с долгом 41 463.
     expect(cmp).toBeLessThan(0);
+  });
+});
+
+describe('колонки Д/с в списке договоров', () => {
+  it('считаются по всем направлениям: окна с подписанным Д/с — и без договора ремонта в выборке', () => {
+    // Раньше колонки искали только у «Ремонта»: без него колонок не было, и остаток
+    // окон считался без Д/с — 0 вместо 5 000.
+    const windows = pkg({
+      id: 'pkg_windows_ds',
+      kind: 'WINDOWS',
+      totalAmount: '100000',
+      addenda: [{ total: 5000 }],
+      payments: [{ amount: '100000', paymentType: 'FINAL' }],
+    });
+    const count = contractsListAddendumColumnCount([windows]);
+    expect(count).toBe(1);
+    const agg = aggregateContractsListPackagesMoney([windows], count);
+    expect(agg.totalWithAddendaRub).toBe(105000);
+    expect(agg.remainingRub).toBe(5000);
+  });
+
+  it('максимальный номер подписанного Д/с на странице — по любому направлению', () => {
+    const repair = pkg({
+      id: 'pkg_repair_ds',
+      totalAmount: '100000',
+      addenda: [{ total: 1000 }, { total: 2000 }],
+    });
+    const doors = pkg({
+      id: 'pkg_doors_ds',
+      kind: 'DOORS',
+      totalAmount: '100000',
+      addenda: [{ status: 'OPEN', total: 1000 }, { total: 3000 }, { total: 4000 }],
+    });
+    expect(contractsListAddendumColumnCount([repair])).toBe(2);
+    expect(contractsListAddendumColumnCount([repair, doors])).toBe(3);
+  });
+
+  it('нет подписанных Д/с — колонок нет; пустой список — 0', () => {
+    expect(
+      contractsListAddendumColumnCount([pkg({ id: 'pkg_no_ds', totalAmount: '100000' })])
+    ).toBe(0);
+    expect(
+      contractsListAddendumColumnCount([
+        pkg({
+          id: 'pkg_draft_ds',
+          totalAmount: '100000',
+          addenda: [{ status: 'OPEN', total: 1000 }],
+        }),
+      ])
+    ).toBe(0);
+    expect(contractsListAddendumColumnCount([])).toBe(0);
   });
 });

@@ -1,16 +1,27 @@
 /** Договоры-пакеты (ContractDocumentPackage), привязанные к карточке клиента:
  *  фронтенд пишет id карточки в formData._linkedCrmCustomerId при сохранении пакета. */
 
+import { ContractDocumentPackageKind } from '@prisma/client';
+
+import {
+  computePackageJournalPaidNetRub,
+  computePackageSignedAddendaTotalRub,
+} from '../contract-document-packages/list-pipeline/package-list-pipeline-status';
+
 export interface CustomerLinkedPackageInfo {
   id: string;
   kind: string;
   status: string;
   contractNumber: string | null;
   contractDate: Date | null;
+  /**
+   * «Всё к оплате» по договору: сумма договора + подписанные Д/с — как «СД итог.»
+   * в списке договоров. null — сумма договора неизвестна.
+   */
   totalAmount: number | null;
-  /** Сумма платежей по пакету (ПКО/оплаты). */
+  /** Оплачено по журналу пакета (ПКО/оплаты), нетто: возвраты вычитаются. */
   paidAmount: number;
-  /** Остаток к оплате: стоимость − оплачено (null, если стоимость неизвестна). */
+  /** Остаток к оплате: всё к оплате − оплачено, не отрицательный (null — стоимость неизвестна). */
   remainingAmount: number | null;
 }
 
@@ -72,13 +83,15 @@ export function parsePackageContractDate(formData: unknown): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+type LinkedPackagePaymentRow = { amount: unknown; paymentType?: string | null };
+
 type LinkedPackageRow = {
   id: string;
   kind: string;
   status: string;
   formData: unknown;
   createdAt: Date;
-  payments?: Array<{ amount: unknown }> | null;
+  payments?: LinkedPackagePaymentRow[] | null;
 };
 
 type PackagesPrisma = {
@@ -87,6 +100,32 @@ type PackagesPrisma = {
     findMany: (args: unknown) => Promise<unknown[]>;
   };
 };
+
+/**
+ * Деньги пакета — та же модель, что «СД итог.» / «Остаток» в списке договоров:
+ * подписанные Д/с входят в сумму к оплате (доп. работы − непроводимые), возвраты
+ * уменьшают оплаченное. Без этого остаток завышался на сумму Д/с и занижался возвратами.
+ */
+function linkedPackageMoney(
+  kind: string,
+  formData: unknown,
+  payments: LinkedPackagePaymentRow[] | null | undefined,
+): Pick<CustomerLinkedPackageInfo, 'totalAmount' | 'paidAmount' | 'remainingAmount'> {
+  const contractTotal = parsePackageContractTotal(formData);
+  const totalAmount =
+    contractTotal != null
+      ? contractTotal +
+        computePackageSignedAddendaTotalRub(kind as ContractDocumentPackageKind, formData)
+      : null;
+  const paidAmount = computePackageJournalPaidNetRub(
+    (payments ?? []).map((p) => ({ amount: Number(p.amount), paymentType: p.paymentType })),
+  );
+  return {
+    totalAmount,
+    paidAmount,
+    remainingAmount: totalAmount != null ? Math.max(0, totalAmount - paidAmount) : null,
+  };
+}
 
 /** Пакеты по клиентам: атрибуция по formData._linkedCrmCustomerId. */
 export async function findPackagesLinkedToCustomers(
@@ -104,7 +143,8 @@ export async function findPackagesLinkedToCustomers(
       status: true,
       formData: true,
       createdAt: true,
-      payments: { select: { amount: true } },
+      // Тип оплаты нужен, чтобы возврат (REFUND) уменьшал оплаченное, а не увеличивал его.
+      payments: { select: { amount: true, paymentType: true } },
     },
     orderBy: { createdAt: 'desc' },
   })) as LinkedPackageRow[];
@@ -113,11 +153,6 @@ export async function findPackagesLinkedToCustomers(
   for (const pkg of packages) {
     const ownerId = parseLinkedCrmCustomerId(pkg.formData);
     if (!ownerId || !idSet.has(ownerId)) continue;
-    const totalAmount = parsePackageContractTotal(pkg.formData);
-    const paidAmount = (pkg.payments ?? []).reduce((sum, p) => {
-      const n = Number(p.amount);
-      return Number.isFinite(n) ? sum + n : sum;
-    }, 0);
     const info: CustomerLinkedPackageInfo = {
       id: pkg.id,
       kind: pkg.kind,
@@ -126,9 +161,7 @@ export async function findPackagesLinkedToCustomers(
       contractDate:
         parsePackageContractDate(pkg.formData) ??
         (parsePackageContractNumber(pkg.formData) ? pkg.createdAt : null),
-      totalAmount,
-      paidAmount,
-      remainingAmount: totalAmount != null ? Math.max(0, totalAmount - paidAmount) : null,
+      ...linkedPackageMoney(pkg.kind, pkg.formData, pkg.payments),
     };
     const list = result.get(ownerId) ?? [];
     list.push(info);

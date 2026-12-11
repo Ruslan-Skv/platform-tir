@@ -468,6 +468,33 @@ export function computeAddendumSlotTotalRub(
   return wholeRubles(specNetTotal + accountNetAfterDiscount);
 }
 
+/**
+ * Сумма подписанных («SIGNED»/«PAID») Д/с пакета — паритет с frontend
+ * `contractsListSignedAddendumRub`: как «СД итог.» в списке договоров и остаток
+ * в карточке клиента. Неподписанный Д/с в сумму к оплате не входит.
+ * Отрицательный итог (уменьшение договора) вычитается.
+ */
+export function computePackageSignedAddendaTotalRub(
+  kind: ContractDocumentPackageKind,
+  formData: unknown,
+): number {
+  const data = asObj(formData) ?? {};
+  const contract = asObj(data.contract);
+  const discountPct = contractDiscountPercent(data, contract);
+  let sum = 0;
+  for (const slot of readAddendumSlots(data)) {
+    if (!slot || (slot.status !== 'SIGNED' && slot.status !== 'PAID')) continue;
+    const totalRub = computeAddendumSlotTotalRub(kind, slot, discountPct);
+    if (totalRub != null) sum += totalRub;
+  }
+  return sum;
+}
+
+/** Оплачено по журналу пакета, нетто: возвраты клиенту (REFUND) вычитаются. */
+export function computePackageJournalPaidNetRub(payments: PackageListPaymentRow[]): number {
+  return computePaymentAllocations(payments).journalTotal;
+}
+
 function isPaidAtLeastPct(paidRub: number, totalRub: number | null, minPct: number): boolean {
   if (totalRub == null || !Number.isFinite(totalRub) || totalRub <= 0) return false;
   return paidRub >= totalRub * (minPct / 100) - PACKAGE_PAYMENT_TOLERANCE_RUB;

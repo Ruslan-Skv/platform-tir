@@ -924,6 +924,7 @@ export interface CrmCustomerContractLink {
   id: string;
   contractNumber: string;
   contractDate: string | null;
+  /** «Всё к оплате» по договору-пакету: сумма договора + подписанные Д/с (как «СД итог.» в списке договоров). */
   totalAmount: number;
   /** Сумма платежей (для договоров-пакетов); null, если неизвестна. */
   paidAmount?: number | null;

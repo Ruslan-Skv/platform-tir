@@ -21,7 +21,7 @@ import {
   CONTRACTS_LIST_STATUS_QUEUE_COUNT_KEY,
 } from '../contractsListScope';
 import type { ContractsListSortBy, ContractsListSortOrder } from '../contractsListSort';
-import { contractsListMaxSignedAddendumSlotCount } from '../contractsListUtils';
+import { contractsListAddendumColumnCount } from '../contractsListUtils';
 
 export type UseContractsListDerivedDataParams = {
   rows: ContractDocumentPackage[];
@@ -51,8 +51,10 @@ export type UseContractsListDerivedDataParams = {
 };
 
 export function useContractsListDerivedData(params: UseContractsListDerivedDataParams) {
+  // Колонки Д/с — по всем направлениям (не только «Ремонт»): у окон, дверей, потолков
+  // и мебели подписанные Д/с тоже входят в «СД итог.» и «Остаток» строки.
   const addendumColumnCount = useMemo(
-    () => contractsListMaxSignedAddendumSlotCount(params.rows.filter((r) => r.kind === 'REPAIR')),
+    () => contractsListAddendumColumnCount(params.rows),
     [params.rows]
   );
 

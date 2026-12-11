@@ -266,6 +266,7 @@ export class CustomersDirectoryService {
       for (const pkg of pkgs) {
         const cur = statsOf(ownerId);
         cur.contractCount += 1;
+        // «Сумма» клиента — сумма «всё к оплате» по его договорам (с подписанными Д/с).
         cur.totalAmount += pkg.totalAmount ?? 0;
         if (
           pkg.contractDate &&
