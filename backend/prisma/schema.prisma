@@ -156,6 +156,7 @@ model User {
   contractDocumentPaymentInvoicesDeleted  ContractDocumentPaymentInvoice[]          @relation("ContractDocumentPaymentInvoiceDeletedBy")
   contractDocumentGlobalTemplatesUpdated  ContractDocumentGlobalTemplate[]          @relation("GlobalContractTemplateUpdatedBy")
   contractDocumentRepairSettingsUpdated   ContractDocumentRepairSettings[]          @relation("ContractDocumentRepairSettingsUpdatedBy")
+  contractCalcSettingsPeriodsChanged      ContractDocumentCalcSettingsPeriod[]      @relation("ContractDocumentCalcSettingsPeriodsChangedBy")
   contractDocumentPackageVersionsSaved    ContractDocumentPackageVersion[]          @relation("ContractDocumentPackageVersionSavedBy")
   contractDocumentEstimatePresetsHistory  ContractDocumentEstimatePresetsHistory[]  @relation("ContractDocumentEstimatePresetsHistoryChangedBy")
   salesCandidatesCreated                  SalesCandidate[]                          @relation("SalesCandidateCreatedBy")
@@ -4972,20 +4973,12 @@ model ContractDocumentGlobalTemplate {
   @@map("contract_document_global_templates")
 }
 
-/// Срок договора по умолчанию (рабочие дни) по направлению: REPAIR, WINDOWS, …
+/// Настройки договоров направления без даты действия: срок по умолчанию (рабочие дни) и поставщики
+/// спецификации «Дверей». Настройки расчётов (наценки, цена угла, порог оплаты Акта начала работ)
+/// датированы — `ContractDocumentCalcSettingsPeriod`.
 model ContractDocumentRepairSettings {
   kind                          ContractDocumentPackageKind @id
   defaultWorkPeriodDays         Int                         @default(60)
-  /// Наценка при расчёте заказ-наряда (WINDOWS/DOORS/BLINDS/CEILINGS; вычитается из цены счёт-заказа), %.
-  windowsWorkOrderMarkupPercent Int                         @default(33)
-  /// Наценка заказ-наряда по ремонту (глобальная), %; null — не задана, берётся из данных пакета.
-  repairWorkOrderMarkupPercent  Int?
-  /// Налог, вычитаемый из заказ-наряда по ремонту (глобальный), %; null — не задан, берётся из данных пакета.
-  repairWorkOrderTaxPercent     Int?
-  /// Стоимость одного угла в заказ-наряде потолков, ₽; null — не задана, строка «Углы» не добавляется.
-  ceilingsWorkOrderCornerPrice  Int?
-  /// Минимальная оплата для Акта начала работ по ремонту, %; null — не задана, берётся 70%.
-  repairWorkStartMinPayPercent  Int?
   /// Поставщики колонки «Поставщик» в Спецификации договоров «Двери» (id из справочника поставщиков); задаёт супер-админ в «Настройках договоров».
   doorsSpecificationSupplierIds String[]                    @default([])
   updatedById                   String?
@@ -4994,6 +4987,35 @@ model ContractDocumentRepairSettings {
   updatedBy User? @relation("ContractDocumentRepairSettingsUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@map("contract_document_repair_settings")
+}
+
+/// Настройки расчётов по договорам направления (наценка и налог заказ-наряда, цена угла, порог
+/// оплаты Акта начала работ) с моментом начала действия. Шкала непрерывная: период действует
+/// с `dateFrom` до начала следующего, первый — «с начала учёта». Подписанный договор считается
+/// по значениям на момент подписания, черновик — по действующим сейчас: смена настроек не
+/// пересчитывает заключённые договоры, оплаты и зарплаты.
+model ContractDocumentCalcSettingsPeriod {
+  id                            String                      @id @default(cuid())
+  kind                          ContractDocumentPackageKind
+  /// Момент, с которого действуют значения (у первого периода — начало учёта).
+  dateFrom                      DateTime                    @db.Timestamp(3)
+  /// Наценка при расчёте заказ-наряда (WINDOWS/DOORS/BLINDS/CEILINGS; вычитается из цены счёт-заказа), %; null — 33.
+  windowsWorkOrderMarkupPercent Int?
+  /// Стоимость одного угла в заказ-наряде потолков, ₽ (CEILINGS); null — строка «Углы» не добавляется.
+  ceilingsWorkOrderCornerPrice  Int?
+  /// Наценка заказ-наряда по ремонту, % (REPAIR); null — не задана, берётся из данных пакета.
+  repairWorkOrderMarkupPercent  Int?
+  /// Налог, вычитаемый из заказ-наряда по ремонту, % (REPAIR); null — не задан, берётся из данных пакета.
+  repairWorkOrderTaxPercent     Int?
+  /// Минимальная оплата для Акта начала работ по ремонту, % (REPAIR); null — берётся 70%.
+  repairWorkStartMinPayPercent  Int?
+  changedById                   String?
+  createdAt                     DateTime                    @default(now())
+
+  changedBy User? @relation("ContractDocumentCalcSettingsPeriodsChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([kind, dateFrom])
+  @@map("contract_document_calc_settings_periods")
 }
 
 enum MeasurementStatus {

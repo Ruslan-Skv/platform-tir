@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { ContractDocumentPackageKind, Prisma } from '@prisma/client';
+import { ContractDocumentPackageKind, ContractDocumentPackageStatus, Prisma } from '@prisma/client';
 
 import { PACKAGE_DIRECTION_REGISTRY } from '../../common/config/package-direction-registry.config';
 import { PrismaService } from '../../database/prisma.service';
+import { contractCalcSettingsAnchor } from '../contract-document-packages/calc-settings/contract-calc-settings.resolver';
+import { loadContractCalcSettingsResolver } from '../contract-document-packages/calc-settings/contract-calc-settings.service';
 import {
   type AccruedInstallerTotal,
   computeInstallerAccrual,
   isProductLikeKind,
-  normalizeProductMarkupPercent,
 } from './installer-accrual';
 import { loadInstallerGradeResolver } from './installer-grade-resolver';
 
@@ -18,13 +19,6 @@ const KIND_TO_DIRECTION_NAME = Object.fromEntries(
 const DIRECTION_NAME_TO_KIND = Object.fromEntries(
   PACKAGE_DIRECTION_REGISTRY.map((d) => [d.name, d.kind]),
 ) as Record<string, ContractDocumentPackageKind>;
-
-const PRODUCT_KINDS: ContractDocumentPackageKind[] = [
-  ContractDocumentPackageKind.WINDOWS,
-  ContractDocumentPackageKind.DOORS,
-  ContractDocumentPackageKind.BLINDS,
-  ContractDocumentPackageKind.CEILINGS,
-];
 
 /** Экранирование спецсимволов ILIKE (% _ \) в поисковом запросе. */
 function escapeLike(value: string): string {
@@ -71,6 +65,9 @@ type JournalRawRow = {
 type CandidateRawRow = {
   id: string;
   kind: ContractDocumentPackageKind;
+  /** Статус и дата создания пакета — момент, на который договор берёт настройки расчётов. */
+  packageStatus: string;
+  packageCreatedAt: Date;
   contractNumber: string | null;
   /** Дата договора из данных пакета — запасная дата разряда (прикрепление и ведомости важнее). */
   contractDate: string | null;
@@ -184,7 +181,7 @@ export class InstallerSettlementsService {
       candidates,
       installersRaw,
       installers,
-      settingsRows,
+      calcSettings,
     ] = await Promise.all([
       this.prisma.$queryRaw<JournalRawRow[]>(Prisma.sql`
           SELECT a."id", a."packageId", a."installerId", a."installerName", a."paidAt",
@@ -210,7 +207,7 @@ export class InstallerSettlementsService {
       // Договоры сводки: с авансами любого мастера или с назначенными мастерами
       // в итоговой смете (нужны и «недоплаты» по договорам без выплат).
       this.prisma.$queryRaw<CandidateRawRow[]>(Prisma.sql`
-          SELECT p."id", p."kind",
+          SELECT p."id", p."kind", p."status" AS "packageStatus", p."createdAt" AS "packageCreatedAt",
             p."formData"->'contract'->>'number' AS "contractNumber",
             p."formData"->'contract'->>'date' AS "contractDate",
             p."formData"->>'contractConcludedAt' AS "contractConcludedAt",
@@ -284,19 +281,10 @@ export class InstallerSettlementsService {
       this.prisma.installerMaster.findMany({
         select: { id: true, fullName: true, grade: true },
       }),
-      this.prisma.contractDocumentRepairSettings.findMany({
-        where: { kind: { in: PRODUCT_KINDS } },
-        select: { kind: true, windowsWorkOrderMarkupPercent: true },
-      }),
+      loadContractCalcSettingsResolver(this.prisma),
     ]);
 
     const installerById = new Map(installers.map((i) => [i.id, i]));
-    const productMarkupByKind = new Map(
-      settingsRows.map((row) => [
-        row.kind as ContractDocumentPackageKind,
-        normalizeProductMarkupPercent(row.windowsWorkOrderMarkupPercent ?? undefined),
-      ]),
-    );
     // Ведомости нужны только по договорам сводки — запасная дата разряда для старых назначений.
     const gradeResolver = await loadInstallerGradeResolver(this.prisma, {
       packageIds: candidates.map((c) => c.id),
@@ -334,13 +322,23 @@ export class InstallerSettlementsService {
         })),
         finalEstimateInstallerAssignments: (pkg.assignments ?? null) as never,
       };
+      // Наценка заказ-наряда — на момент подписания договора: смена настройки не пересчитывает
+      // начисления по заключённым договорам (у черновика — действующая сейчас).
+      const calcMoment = contractCalcSettingsAnchor({
+        status: pkg.packageStatus as ContractDocumentPackageStatus,
+        formData,
+        createdAt: pkg.packageCreatedAt,
+      });
       accruedByPackage.set(
         pkg.id,
         computeInstallerAccrual({
           kind: pkg.kind,
           formData,
           ...(isProductLikeKind(pkg.kind)
-            ? { productMarkupPercent: productMarkupByKind.get(pkg.kind) }
+            ? {
+                productMarkupPercent: calcSettings.at(pkg.kind, calcMoment)
+                  .windowsWorkOrderMarkupPercent,
+              }
             : {}),
           installerGradeById: gradeResolver.gradesForContract(formData, pkg.id),
         }),

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ContractDocumentPackageKind } from '@prisma/client';
+import { ContractDocumentPackageKind, ContractDocumentPackageStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { InstallerSalarySummariesService } from '../installer-settlements/installer-salary-summaries.service';
 import {
@@ -57,18 +57,34 @@ export class RepairScheduleRowEnrichmentService {
   async withSalarySummaries<
     T extends {
       packageId: string | null;
-      package?: { kind?: unknown; formData?: unknown } | null;
+      package?: {
+        kind?: unknown;
+        formData?: unknown;
+        status?: unknown;
+        createdAt?: Date | null;
+      } | null;
     },
   >(rows: T[]): Promise<Array<T & { salary: RepairScheduleSalarySummary | null }>> {
+    type RowWithPackage = T & {
+      packageId: string;
+      package: {
+        kind: unknown;
+        formData?: unknown;
+        status: unknown;
+        createdAt: Date | null;
+      };
+    };
     const withPackage = rows.filter(
-      (row): row is T & { packageId: string; package: { kind: unknown; formData?: unknown } } =>
+      (row): row is RowWithPackage =>
         Boolean(row.packageId) && row.package != null && row.package.kind != null,
     );
     const salaryByPackage = await this.salarySummaries.byPackages(
       withPackage.map((row) => ({
         id: row.packageId,
         kind: row.package.kind as ContractDocumentPackageKind,
+        status: row.package.status as ContractDocumentPackageStatus | null,
         formData: row.package.formData,
+        createdAt: row.package.createdAt ?? null,
       })),
     );
     return rows.map((row) => ({

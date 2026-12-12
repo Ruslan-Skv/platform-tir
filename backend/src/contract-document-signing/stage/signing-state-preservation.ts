@@ -1,6 +1,7 @@
 import { ContractDocumentPackageStatus } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { ESTIMATE_FROZEN_AT_KEY } from './package-estimate-freeze';
 import { loadSignedStageTabIds } from './signing-stage-evidence';
 
 /**
@@ -30,6 +31,16 @@ const ACT_SIGNS: Array<{
       'contractClosed',
     ],
   },
+];
+
+/** Поля блока contract, которые пересчитываются вместе с осн. сметой (зеркало estimateFreeze на фронтенде). */
+const FROZEN_ESTIMATE_CONTRACT_FIELDS = [
+  'totalAmount',
+  'totalAmountWords',
+  'recommendedPrepayment',
+  'discountType',
+  'discountPercent',
+  'discountAmount',
 ];
 
 function plainObject(raw: unknown): Record<string, unknown> | null {
@@ -197,6 +208,8 @@ export function applyRemoteSigningPreservation(
   const conclusionProtected = conclusionOutsideWindow || signedTabs.has('contract');
 
   // Дата заключения договора.
+  /** Форма открыта до подписания и «не знает» о нём — смету подписанного договора ей не доверяем. */
+  let stalePreSigningForm = false;
   if (
     formData &&
     storedConcludedAt &&
@@ -205,6 +218,7 @@ export function applyRemoteSigningPreservation(
   ) {
     formData.contractConcludedAt = storedConcludedAt;
     preserved.push('contractConcludedAt');
+    stalePreSigningForm = true;
   }
 
   // Статус пакета «Договор подписан».
@@ -217,6 +231,30 @@ export function applyRemoteSigningPreservation(
   ) {
     status = ContractDocumentPackageStatus.CONTRACT_CONCLUDED;
     preserved.push('status:CONTRACT_CONCLUDED');
+  }
+
+  // Фиксация осн. сметы подписанного договора: маркер принадлежит серверу, а форма,
+  // открытая до подписания, не может затереть смету и суммы договора, как они подписаны.
+  if (
+    formData &&
+    stored &&
+    (status ?? input.storedStatus) === ContractDocumentPackageStatus.CONTRACT_CONCLUDED
+  ) {
+    const storedFrozenAt = trimmedString(stored, ESTIMATE_FROZEN_AT_KEY);
+    if (storedFrozenAt) {
+      formData[ESTIMATE_FROZEN_AT_KEY] = storedFrozenAt;
+      const storedContract = plainObject(stored.contract);
+      const incomingContract = plainObject(formData.contract);
+      if (stalePreSigningForm) {
+        if (plainObject(stored.estimate)) formData.estimate = stored.estimate;
+        if (storedContract && incomingContract) {
+          for (const field of FROZEN_ESTIMATE_CONTRACT_FIELDS) {
+            if (field in storedContract) incomingContract[field] = storedContract[field];
+          }
+        }
+        preserved.push('estimate');
+      }
+    }
   }
 
   // Слоты Д/с.

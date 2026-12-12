@@ -22,6 +22,7 @@ import {
   readStoredPackageEstimatePreviewGroupMode,
 } from '../estimates/estimatePreviewGrouping';
 import {
+  alignEstimateSectionsToSnapshot,
   buildEstimateDiscountTotalsBlockHtml,
   buildEstimateDocPrintEmbedHtml,
   buildEstimateDocPrintFooterHtml,
@@ -259,6 +260,14 @@ export function packageFormForTemplate(
       : null;
   const addendumSlotForPrint =
     addendumSlotIdx !== null ? form.addendumSlots[addendumSlotIdx] : undefined;
+  // Заказ-наряд: секции расчётов дают только разбивку по категориям — и лишь при совпадении
+  // структуры с сохранённым снимком (суммы всегда считаются из снимка).
+  const addendumSectionsForWorkOrder = addendumSlotSnap
+    ? alignEstimateSectionsToSnapshot(addendumSections, addendumSlotSnap)
+    : [];
+  const addendumExcludedSectionsForWorkOrder = addendumExcludedSnap
+    ? alignEstimateSectionsToSnapshot(addendumExcludedSections, addendumExcludedSnap)
+    : [];
   const resolveEstimateGroupMode = () =>
     options?.packageScopeId
       ? readStoredPackageEstimatePreviewGroupMode(options.packageScopeId)
@@ -417,11 +426,16 @@ export function packageFormForTemplate(
           ceilingsCornerPrice
         )
       : workOrderComputedBase;
-  const workOrderSections = buildEstimateSectionsFromPresetIds(
-    form.estimate.selectedPresetIds,
-    options?.estimatePresets ?? [],
-    estimateGroupsForTpl
-  );
+  const workOrderSections = form.estimate.snapshot
+    ? alignEstimateSectionsToSnapshot(
+        buildEstimateSectionsFromPresetIds(
+          form.estimate.selectedPresetIds,
+          options?.estimatePresets ?? [],
+          estimateGroupsForTpl
+        ),
+        form.estimate.snapshot
+      )
+    : [];
   const workOrderAddendumForTemplate =
     addendumSlot !== null && Number.isFinite(addendumSlot) && addendumSlot >= 1 && addendumSlot <= 5
       ? (() => {
@@ -456,7 +470,7 @@ export function packageFormForTemplate(
               additionalComputed && additionalComputed.rooms.length > 0
                 ? buildWorkOrderRoomsHtmlFromComputed(
                     additionalComputed,
-                    addendumSections,
+                    addendumSectionsForWorkOrder,
                     showLineAmounts
                   )
                 : '';
@@ -464,7 +478,7 @@ export function packageFormForTemplate(
               excludedComputed && excludedComputed.rooms.length > 0
                 ? buildWorkOrderRoomsHtmlFromComputed(
                     excludedComputed,
-                    addendumExcludedSections,
+                    addendumExcludedSectionsForWorkOrder,
                     showLineAmounts
                   )
                 : '';
@@ -494,7 +508,9 @@ export function packageFormForTemplate(
                 form.workOrder.markupPercent,
                 form.workOrder.gradeIncreasePercent,
                 slotDiscountPercentRaw,
-                workOrderAddendumSections,
+                slot?.snapshot
+                  ? alignEstimateSectionsToSnapshot(workOrderAddendumSections, slot.snapshot)
+                  : [],
                 form.workOrder.showLineAmounts,
                 workOrderAddendumComputed
               )

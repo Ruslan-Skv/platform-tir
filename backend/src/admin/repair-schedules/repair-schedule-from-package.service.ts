@@ -10,7 +10,7 @@ import {
   computePackageListPipelineStatus,
   type PackageListPaymentRow,
 } from '../contract-document-packages/list-pipeline/package-list-pipeline-status';
-import { resolveRepairWorkStartMinPayPct } from '../contract-document-packages/contract-document-package-kind-settings.service';
+import { loadContractCalcSettingsResolver } from '../contract-document-packages/calc-settings/contract-calc-settings.service';
 import {
   decimalOrNull,
   emptyToNull,
@@ -26,6 +26,8 @@ const REPAIR_PACKAGE_SYNC_SELECT = {
   kind: true,
   status: true,
   formData: true,
+  // Дата создания пакета — запасной момент, на который договор берёт настройки расчётов.
+  createdAt: true,
   createdById: true,
   responsibleManagerId: true,
   payments: {
@@ -205,8 +207,14 @@ export class RepairScheduleFromPackageService {
       addendumNumber: p.addendumNumber,
       paymentDate: p.paymentDate,
     }));
-    // Порог оплаты «В работе» по ремонту — глобальная настройка супер-админа.
-    const workStartMinPayPct = await resolveRepairWorkStartMinPayPct(this.prisma);
+    // Порог оплаты «В работе» — на момент подписания договора: смена настройки не меняет
+    // статусы заключённых договоров в план-графике.
+    const workStartMinPayPct = (await loadContractCalcSettingsResolver(this.prisma)).forPackage({
+      kind: pkg.kind,
+      status: pkg.status,
+      formData: pkg.formData,
+      createdAt: pkg.createdAt,
+    }).repairWorkStartMinPayPercent;
     const pipeline = computePackageListPipelineStatus({
       kind: pkg.kind,
       status: pkg.status,

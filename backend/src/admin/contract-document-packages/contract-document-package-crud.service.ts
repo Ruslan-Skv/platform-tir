@@ -4,6 +4,7 @@ import { ContractDocumentPackageKind, ContractDocumentPackageStatus, Prisma } fr
 import { PrismaService } from '../../database/prisma.service';
 import { ContractConcludedNotifyService } from '../../contract-concluded-notify/contract-concluded-notify.service';
 import { ContractDocumentSigningService } from '../../contract-document-signing/contract-document-signing.service';
+import { withFrozenPackageEstimate } from '../../contract-document-signing/stage/package-estimate-freeze';
 import { preserveRemoteSigningStateOnUpdate } from '../../contract-document-signing/stage/signing-state-preservation';
 import { MoneyMovementPackageSnapshotService } from '../money-movements/money-movement-package-snapshot.service';
 import { RepairScheduleFromPackageService } from '../repair-schedules/repair-schedule-from-package.service';
@@ -228,6 +229,12 @@ export class ContractDocumentPackageCrudService {
         const message = err instanceof Error ? err.message : String(err);
         this.logger.warn(`Резерв номера при подписании пакета ${id} не выполнен: ${message}`);
         formDataToSave = baseForm as Prisma.InputJsonValue;
+      }
+      // Договор подписан: осн. смета и суммы договора больше не пересчитываются из расчётов.
+      if (formDataToSave && typeof formDataToSave === 'object' && !Array.isArray(formDataToSave)) {
+        formDataToSave = withFrozenPackageEstimate(
+          formDataToSave as Record<string, unknown>,
+        ) as Prisma.InputJsonValue;
       }
     }
 

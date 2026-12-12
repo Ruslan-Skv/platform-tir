@@ -152,13 +152,14 @@ export function ContractListPackageRow({
   const copyBusy = copyingPackageId === pkg.id;
   const deleteBusy = deletingPackageId === pkg.id;
   const canDeleteDraft = isPackageDraftDeletionAllowed(pkg);
-  // Порог оплаты «В работе» по ремонту — глобальная настройка супер-админа.
-  const workStartMinPayPct = useWorkStartMinPayPct();
+  // Действующий порог оплаты «В работе» — запасное значение для строк без своего порога;
+  // у строки списка порог свой — на момент подписания договора.
+  useWorkStartMinPayPct();
   const {
     status: pipelineStatus,
     signedPaymentDue,
     signedPaymentDuePaidPct,
-  } = contractsListPipelineStatusInfo(pkg, workStartMinPayPct);
+  } = contractsListPipelineStatusInfo(pkg);
   const actPhotoItems = contractsListAttachedActPhotosFromForm(form, publicUploadUrl);
   const actPhotosAttach = getContractsListActPhotosAttachInfo(actPhotoItems, pkg.kind);
   const packageHref = adminContractDocumentsContractsPackageHref(pkg.id);

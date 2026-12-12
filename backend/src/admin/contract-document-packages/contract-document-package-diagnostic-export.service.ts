@@ -12,7 +12,7 @@ import {
   selectedInstallerIds,
 } from '../installation-schedules/installation-schedule.shared';
 import { explainPackageListPipelineStatus } from './list-pipeline/package-list-pipeline-status';
-import { resolveRepairWorkStartMinPayPct } from './contract-document-package-kind-settings.service';
+import { loadContractCalcSettingsResolver } from './calc-settings/contract-calc-settings.service';
 
 /** Формат файла диагностической выгрузки пакета (для различения версий при разборе). */
 export const PACKAGE_DIAGNOSTIC_FORMAT = 'tir-contract-package-diagnostic';
@@ -136,8 +136,14 @@ export class ContractDocumentPackageDiagnosticExportService {
       addendumNumber: p.addendumNumber,
       paymentDate: p.paymentDate,
     }));
-    // Порог оплаты «В работе» по ремонту — глобальная настройка супер-админа.
-    const workStartMinPayPct = await resolveRepairWorkStartMinPayPct(this.prisma);
+    // Порог оплаты «В работе» — на момент подписания договора (как в списке договоров):
+    // смена настройки не меняет статус заключённого договора в выгрузке.
+    const workStartMinPayPct = (await loadContractCalcSettingsResolver(this.prisma)).forPackage({
+      kind: pkg.kind,
+      status: pkg.status,
+      formData: pkg.formData,
+      createdAt: pkg.createdAt,
+    }).repairWorkStartMinPayPercent;
     const listPipeline = explainPackageListPipelineStatus({
       kind: pkg.kind,
       status: pkg.status,

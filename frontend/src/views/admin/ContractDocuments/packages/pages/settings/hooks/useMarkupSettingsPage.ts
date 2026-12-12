@@ -3,7 +3,17 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useAdminResourcePermission } from '@/features/admin/contexts/AdminAccessibleResourcesContext';
+import {
+  type ContractCalcSettingsHistoryItem,
+  deleteContractDocumentCalcSettingsPeriod,
+} from '@/shared/api/admin-contract-document-packages';
 
+import type { CalcSettingsHistoryGroup } from '../calcHistory/CalcSettingsHistoryList';
+import { type ApplyFromMode, resolveApplyFromDate } from '../calcHistory/applyFromDate';
+import {
+  calcSettingsHistoryRows,
+  formatCalcSettingsFromLabel,
+} from '../calcHistory/calcSettingsHistory';
 import {
   MARKUP_KIND_CONFIG,
   MARKUP_SETTINGS_KINDS,
@@ -35,6 +45,8 @@ export type MarkupRow = {
   savedTaxPercent: number;
   savedCornerPrice: number | null;
   updatedAt: string | null;
+  /** История значений направления — от новых к старым. */
+  history: ContractCalcSettingsHistoryItem[];
 };
 
 /** Строка из снимка настроек; null — настроек ещё нет, показываем значения по умолчанию. */
@@ -59,6 +71,7 @@ function buildRow(
     savedTaxPercent: taxPercent,
     savedCornerPrice: cornerPrice,
     updatedAt: snapshot?.updatedAt ?? null,
+    history: snapshot?.history ?? [],
   };
 }
 
@@ -73,6 +86,8 @@ function describeSavedRow(row: MarkupRow, res: MarkupKindSettingsSnapshot): stri
   return `${row.title} — наценка ${res.markupPercent ?? 0} %`;
 }
 
+type PersistResult = { res: MarkupKindSettingsSnapshot } | { error: string };
+
 export function useMarkupSettingsPage() {
   // Ресурсная пермиссия: хук используется и в модалке «Настройки договоров»
   // (pathname там — страница договора, секционная пермиссия неприменима).
@@ -83,6 +98,10 @@ export function useMarkupSettingsPage() {
   );
   const [loading, setLoading] = useState(true);
   const [savingKind, setSavingKind] = useState<MarkupSettingsKind | null>(null);
+  /** С какого момента действуют сохраняемые значения: сейчас или с выбранной даты. */
+  const [applyMode, setApplyMode] = useState<ApplyFromMode>('now');
+  const [applyFromDateInput, setApplyFromDateInput] = useState('');
+  const [deletingPeriodId, setDeletingPeriodId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -141,30 +160,39 @@ export function useMarkupSettingsPage() {
   const setCornerPriceInput = useCallback((kind: MarkupSettingsKind, raw: string) => {
     setRows((prev) =>
       prev.map((row) =>
-        row.kind === kind && row.cornerPriceInput !== null ? { ...row, cornerPriceInput: raw } : row
+        row.kind === kind && row.cornerPriceInputId !== null
+          ? { ...row, cornerPriceInput: raw }
+          : row
       )
     );
   }, []);
 
-  /** Сохраняет направление без сообщений; null — ошибка запроса или валидации. */
+  /** Сохраняет направление «с момента» без сообщений; ошибка — с текстом (валидация или запрос). */
   const persistKind = useCallback(
-    async (kind: MarkupSettingsKind): Promise<MarkupKindSettingsSnapshot | null> => {
-      if (!isSuperAdmin) return null;
+    async (kind: MarkupSettingsKind, applyFromDate?: string): Promise<PersistResult> => {
+      if (!isSuperAdmin) return { error: 'Изменять настройки может только суперадмин.' };
       const row = rows.find((r) => r.kind === kind);
-      if (!row) return null;
+      if (!row) return { error: 'Направление не найдено.' };
       const parsed = parseMarkupPercentInput(row.markupInput);
-      if (parsed === null) return null;
+      if (parsed === null) return { error: 'Наценка — целое число от 0 до 100 %.' };
       const parsedTax = row.taxInput !== null ? parseMarkupPercentInput(row.taxInput) : null;
-      if (row.taxInput !== null && parsedTax === null) return null;
+      if (row.taxInput !== null && parsedTax === null) {
+        return { error: 'Налог — целое число от 0 до 100 %.' };
+      }
       const parsedCornerPrice =
         row.cornerPriceInput !== null ? parseCornerPriceInput(row.cornerPriceInput) : null;
-      if (parsedCornerPrice === 'invalid') return null;
+      if (parsedCornerPrice === 'invalid') {
+        return { error: 'Цена угла — целое число рублей (или пусто).' };
+      }
       setSavingKind(kind);
       try {
+        // Ответ — действующие сейчас значения и история: при сохранении с будущей даты
+        // действующие значения не меняются, а будущее появляется в истории.
         const res = await MARKUP_KIND_CONFIG[kind].save({
           markupPercent: parsed,
           taxPercent: parsedTax,
           cornerPrice: parsedCornerPrice,
+          ...(applyFromDate ? { applyFromDate } : {}),
         });
         setRows((prev) =>
           prev.map((r) =>
@@ -175,20 +203,23 @@ export function useMarkupSettingsPage() {
                   taxInput:
                     r.taxInput !== null ? formatMarkupPercentInput(res.taxPercent ?? 0) : null,
                   cornerPriceInput:
-                    r.cornerPriceInput !== null
+                    r.cornerPriceInputId !== null
                       ? formatCornerPriceInput(res.cornerPrice ?? null)
                       : null,
                   savedMarkupPercent: res.markupPercent ?? 0,
                   savedTaxPercent: res.taxPercent ?? 0,
                   savedCornerPrice: res.cornerPrice ?? null,
                   updatedAt: res.updatedAt,
+                  history: res.history ?? [],
                 }
               : r
           )
         );
-        return res;
-      } catch {
-        return null;
+        return { res };
+      } catch (e) {
+        return {
+          error: e instanceof Error ? e.message : 'Не удалось сохранить настройку',
+        };
       } finally {
         setSavingKind(null);
       }
@@ -196,9 +227,14 @@ export function useMarkupSettingsPage() {
     [isSuperAdmin, rows]
   );
 
-  /** Сохраняет только изменённые направления и показывает один итог. */
+  /** Сохраняет только изменённые направления с выбранного момента и показывает один итог. */
   const saveAllMarkups = useCallback(async (): Promise<void> => {
     if (!isSuperAdmin) return;
+    const applyFrom = resolveApplyFromDate(applyMode, applyFromDateInput);
+    if (!applyFrom.ok) {
+      setMessage({ type: 'error', text: applyFrom.error });
+      return;
+    }
     const invalid = rows.find((row) => {
       const markupInvalid = parseMarkupPercentInput(row.markupInput) === null;
       const taxInvalid = row.taxInput !== null && parseMarkupPercentInput(row.taxInput) === null;
@@ -233,35 +269,94 @@ export function useMarkupSettingsPage() {
     }
     const savedParts: string[] = [];
     const failedTitles: string[] = [];
+    let firstError: string | null = null;
     for (const row of dirty) {
-      const res = await persistKind(row.kind);
-      if (res) {
-        savedParts.push(describeSavedRow(row, res));
+      const result = await persistKind(row.kind, applyFrom.applyFromDate);
+      if ('res' in result) {
+        savedParts.push(describeSavedRow(row, result.res));
       } else {
         failedTitles.push(row.title);
+        firstError ??= result.error;
       }
     }
     if (failedTitles.length > 0) {
       setMessage({
         type: 'error',
-        text: `${savedParts.length > 0 ? `Сохранено: ${savedParts.join('; ')}. ` : ''}Не удалось сохранить: ${failedTitles.join(', ')}.`,
+        text: `${savedParts.length > 0 ? `Сохранено: ${savedParts.join('; ')}. ` : ''}Не удалось сохранить: ${failedTitles.join(', ')}.${firstError ? ` ${firstError}` : ''}`,
       });
       return;
     }
-    setMessage({ type: 'success', text: `Сохранено: ${savedParts.join('; ')}.` });
-  }, [isSuperAdmin, rows, persistKind]);
+    // При сохранении с будущей даты в ответе действующие значения — описываем введённые.
+    const savedDescriptions = dirty.map((row) => {
+      const cornerPrice =
+        row.cornerPriceInput !== null ? parseCornerPriceInput(row.cornerPriceInput) : null;
+      return describeSavedRow(row, {
+        markupPercent: parseMarkupPercentInput(row.markupInput),
+        taxPercent: row.taxInput !== null ? parseMarkupPercentInput(row.taxInput) : null,
+        cornerPrice: cornerPrice === 'invalid' ? null : cornerPrice,
+        updatedAt: null,
+        history: [],
+      });
+    });
+    const prefix = applyFrom.applyFromDate
+      ? `Изменения начнут действовать ${formatCalcSettingsFromLabel(applyFrom.applyFromDate)}`
+      : 'Сохранено';
+    setMessage({ type: 'success', text: `${prefix}: ${savedDescriptions.join('; ')}.` });
+    // Каждое следующее сохранение — снова явный выбор момента.
+    setApplyMode('now');
+    setApplyFromDateInput('');
+  }, [applyFromDateInput, applyMode, isSuperAdmin, rows, persistKind]);
+
+  /** Отменяет ещё не начавшийся период: договоры, подписанные раньше, при этом не меняются. */
+  const deleteFuturePeriod = useCallback(
+    async (periodId: string): Promise<void> => {
+      if (!isSuperAdmin) return;
+      setDeletingPeriodId(periodId);
+      try {
+        await deleteContractDocumentCalcSettingsPeriod(periodId);
+        await load();
+        setMessage({ type: 'success', text: 'Запланированные изменения отменены.' });
+      } catch (e) {
+        setMessage({
+          type: 'error',
+          text: e instanceof Error ? e.message : 'Не удалось отменить запланированные изменения',
+        });
+      } finally {
+        setDeletingPeriodId(null);
+      }
+    },
+    [isSuperAdmin, load]
+  );
+
+  /** «История изменений» по направлениям — только моменты, когда значения менялись. */
+  const historyGroups: CalcSettingsHistoryGroup[] = rows.map((row) => ({
+    title: row.title,
+    rows: calcSettingsHistoryRows(row.history, MARKUP_KIND_CONFIG[row.kind].describeHistoryItem),
+  }));
+
+  /** Сохранение «с момента сохранения» заменяет всё запланированное. */
+  const replacesScheduled =
+    applyMode === 'now' && rows.some((row) => row.history.some((item) => item.status === 'FUTURE'));
 
   const busy = loading || savingKind !== null;
 
   return {
+    applyFromDateInput,
+    applyMode,
     busy,
+    deletingPeriodId,
+    deleteFuturePeriod,
+    historyGroups,
     isSuperAdmin,
     loading,
     message,
     refresh: load,
+    replacesScheduled,
     rows,
     saveAllMarkups,
     savingKind,
+    setApplyFromDateInput,
+    setApplyMode,
     setMarkupInput,
     setTaxInput,
     setCornerPriceInput,

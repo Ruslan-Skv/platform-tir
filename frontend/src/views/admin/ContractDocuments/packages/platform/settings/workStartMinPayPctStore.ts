@@ -61,9 +61,19 @@ export function setWorkStartMinPayPct(pct: number) {
   emitChange();
 }
 
-/** Сохранение порога на сервере + обновление кэша. */
-export async function saveWorkStartMinPayPct(pct: number): Promise<number> {
-  const saved = await putContractDocumentRepairSettings({ workStartMinPayPercent: clampPct(pct) });
+/**
+ * Сохранение порога на сервере + обновление кэша. Действует с момента: сейчас либо с начала
+ * будущего дня (`applyFromDate`, «ГГГГ-ММ-ДД»); в ответе — действующее сейчас значение, поэтому
+ * при сохранении с будущей даты кэш (и статусы договоров) не меняются.
+ */
+export async function saveWorkStartMinPayPct(
+  pct: number,
+  options: { applyFromDate?: string } = {}
+): Promise<number> {
+  const saved = await putContractDocumentRepairSettings({
+    workStartMinPayPercent: clampPct(pct),
+    ...(options.applyFromDate ? { applyFromDate: options.applyFromDate } : {}),
+  });
   const next = clampPct(saved.workStartMinPayPercent);
   setWorkStartMinPayPct(next);
   return next;

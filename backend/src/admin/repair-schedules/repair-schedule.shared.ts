@@ -35,6 +35,8 @@ export const PROJECT_INCLUDE: Prisma.RepairScheduleProjectInclude = {
       title: true,
       status: true,
       formData: true,
+      // Дата создания пакета — запасной момент, на который договор берёт настройки расчётов.
+      createdAt: true,
       payments: {
         select: { amount: true, paymentType: true, addendumNumber: true, paymentDate: true },
       },

@@ -7,7 +7,7 @@ import {
   packagePaidPercentFromExplain,
   type PackageListPaymentRow,
 } from '../contract-document-packages/list-pipeline/package-list-pipeline-status';
-import { resolveRepairWorkStartMinPayPct } from '../contract-document-packages/contract-document-package-kind-settings.service';
+import { loadContractCalcSettingsResolver } from '../contract-document-packages/calc-settings/contract-calc-settings.service';
 import {
   type InstallerSalarySummary,
   installerSalaryOverpaid,
@@ -426,11 +426,16 @@ export class OdpzhSchedulesService {
     }
 
     const rows: OdpzhScheduleRow[] = [];
-    // Порог оплаты «В работе» по ремонту — глобальная настройка супер-админа.
-    const workStartMinPayPct = await resolveRepairWorkStartMinPayPct(this.prisma);
+    // Порог оплаты «В работе» — на момент подписания договора: смена настройки не меняет
+    // статусы заключённых договоров в план-графике.
+    const calcSettings = await loadContractCalcSettingsResolver(this.prisma);
     for (const pkg of packages) {
       if (searchNorm && !packageMatchesListSearch(pkg.formData, searchNorm)) continue;
-      const row = buildOdpzhScheduleRow(pkg, installerNamesById, workStartMinPayPct);
+      const row = buildOdpzhScheduleRow(
+        pkg,
+        installerNamesById,
+        calcSettings.forPackage(pkg).repairWorkStartMinPayPercent,
+      );
       if (params.status && params.status !== row.status) continue;
       if (params.direction && params.direction !== row.kind) continue;
       rows.push(row);
@@ -444,7 +449,13 @@ export class OdpzhSchedulesService {
         : await this.salarySummaries.byPackages(
             packages
               .filter((pkg) => rowIds.has(pkg.id))
-              .map((pkg) => ({ id: pkg.id, kind: pkg.kind, formData: pkg.formData })),
+              .map((pkg) => ({
+                id: pkg.id,
+                kind: pkg.kind,
+                status: pkg.status,
+                formData: pkg.formData,
+                createdAt: pkg.createdAt,
+              })),
           );
     const rowsWithSalary: OdpzhScheduleRow[] = rows.map((row) => ({
       ...row,

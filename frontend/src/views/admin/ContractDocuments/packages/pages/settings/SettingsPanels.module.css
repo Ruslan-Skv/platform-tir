@@ -193,3 +193,150 @@
 .panelLink:hover {
   text-decoration: underline;
 }
+
+/* «Применять: с момента сохранения / с даты» и история изменений настроек расчётов. */
+
+.applyFrom {
+  display: grid;
+  gap: 6px;
+}
+
+.applyFromOptions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.875rem;
+  gap: 6px 14px;
+}
+
+.applyFromLabel {
+  color: var(--admin-text-secondary, #334155);
+  font-weight: 600;
+}
+
+.applyFromOption {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 6px;
+  user-select: none;
+}
+
+.applyFromOption input {
+  margin: 0;
+}
+
+.applyFromDate {
+  border: 1px solid var(--admin-border, #cbd5e1);
+  border-radius: var(--admin-radius-md, 8px);
+  font-size: 0.9375rem;
+  padding: 6px 10px;
+}
+
+.applyFromDate:disabled {
+  background: var(--admin-surface-soft, #f1f5f9);
+  color: var(--admin-text-tertiary, #64748b);
+}
+
+.applyFromDate:focus-visible {
+  outline: 2px solid var(--admin-primary, #2563eb);
+  outline-offset: 1px;
+}
+
+.applyFromNotice {
+  color: var(--admin-warning-text, #b45309);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.historyBlock {
+  display: grid;
+  gap: 8px;
+}
+
+.historyTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.historyGroup {
+  display: grid;
+  gap: 4px;
+}
+
+.historyGroupTitle {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.historyList {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.historyItem {
+  align-items: center;
+  background: var(--admin-surface, #fff);
+  border: 1px solid var(--admin-border, #cbd5e1);
+  border-radius: var(--admin-radius-md, 8px);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  gap: 4px 10px;
+  padding: 6px 10px;
+}
+
+.historyItem[data-status='active'] {
+  border-color: var(--admin-primary, #2563eb);
+}
+
+.historyFrom {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.historyValue {
+  color: var(--admin-text-primary, #0f172a);
+}
+
+.historyBadge {
+  background: var(--admin-surface-soft, #f1f5f9);
+  border-radius: 12px;
+  color: var(--admin-text-tertiary, #64748b);
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 10px;
+}
+
+.historyBadgeFuture {
+  background: var(--admin-info-bg-soft, #eff6ff);
+  color: var(--admin-link, #2563eb);
+}
+
+.historyMeta {
+  color: var(--admin-text-tertiary, #64748b);
+  flex: 1 1 auto;
+}
+
+.historyDeleteBtn {
+  background: transparent;
+  border: none;
+  color: var(--admin-link, #2563eb);
+  cursor: pointer;
+  font-size: inherit;
+  padding: 0;
+}
+
+.historyDeleteBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.historyDeleteBtn:hover:not(:disabled) {
+  text-decoration: underline;
+}

@@ -15,6 +15,7 @@ import {
   syncPackageDiscountDerivedFields,
 } from '../form/packageContractDiscount';
 import type { PackageFormData } from '../form/packageForm';
+import { isPackageEstimateFrozen } from './estimateFreeze';
 
 /**
  * Пересчёт блока estimate + сумм договора по списку id пресетов (как в редакторе пакета).
@@ -463,23 +464,32 @@ export function applyEstimatePresetIdsToPackageForm(
   };
 }
 
+export type RecomputePackageEstimateSnapshotsOptions = {
+  /**
+   * Осн. смета и суммы договора зафиксированы (договор подписан): не пересобираются
+   * из расчётов — смена расчёта не меняет подписанный договор. Слоты Д/с считаются как раньше.
+   */
+  mainEstimateLocked?: boolean;
+};
+
 /**
  * Пересчёт снимков сметы пакета после изменения самих расчётов (например, наценки):
  * осн. смета — если среди изменённых есть её расчёт, слоты Д/с — если затронуты их расчёты.
- * Подписанные Д/с не пересчитываются (guard внутри `applyEstimatePresetIdsToAddendumSlot`).
+ * Подписанные и оплаченные Д/с не пересчитываются (guard внутри `applyEstimatePresetIdsToAddendumSlot`).
  */
 export function recomputePackageEstimateSnapshots(
   form: PackageFormData,
   changedPresetIds: string[],
   presets: ContractEstimatePreset[],
   estimateGroups: ContractEstimateGroup[] = [],
-  productDirection?: boolean
+  productDirection?: boolean,
+  options?: RecomputePackageEstimateSnapshotsOptions
 ): PackageFormData {
   const changed = new Set(changedPresetIds.filter(Boolean));
   if (changed.size === 0) return form;
   let next = form;
   const mainIds = next.estimate.selectedPresetIds ?? [];
-  if (mainIds.some((id) => changed.has(id))) {
+  if (!options?.mainEstimateLocked && mainIds.some((id) => changed.has(id))) {
     next = applyEstimatePresetIdsToPackageForm(next, mainIds, presets, estimateGroups, {
       productDirection,
     });
@@ -513,6 +523,34 @@ export function recomputePackageEstimateSnapshots(
   return next;
 }
 
+/**
+ * Смета пакета к показу и печати вне редактора (отправка документов заказчику, заказ-наряд
+ * к монтажу): осн. смета зафиксированного подписанного договора не пересобирается, иначе —
+ * из расчётов, как в редакторе; открытые Д/с — из расчётов, подписанные и оплаченные — как сохранены.
+ */
+export function refreshPackageEstimateSnapshotsForRead(
+  form: PackageFormData,
+  presetIds: string[],
+  presets: ContractEstimatePreset[],
+  estimateGroups: ContractEstimateGroup[] = [],
+  productDirection?: boolean
+): PackageFormData {
+  const mainEstimateLocked = isPackageEstimateFrozen(form);
+  if (!mainEstimateLocked && (form.estimate.selectedPresetIds ?? []).length === 0) {
+    return applyEstimatePresetIdsToPackageForm(form, [], presets, estimateGroups, {
+      productDirection,
+    });
+  }
+  return recomputePackageEstimateSnapshots(
+    form,
+    presetIds,
+    presets,
+    estimateGroups,
+    productDirection,
+    { mainEstimateLocked }
+  );
+}
+
 /** Прикрепление расчётов к слоту Д/с №1…5 (без изменения сумм основного договора). */
 export function applyEstimatePresetIdsToAddendumSlot(
   previous: PackageFormData,
@@ -532,7 +570,8 @@ export function applyEstimatePresetIdsToAddendumSlot(
 ): PackageFormData {
   if (slotIndex0 < 0 || slotIndex0 > 4) return previous;
   const slot = previous.addendumSlots[slotIndex0];
-  if (!slot || (!force && slot.status === 'SIGNED')) return previous;
+  // Оплаченное Д/с тем более подписано: его снимок тоже не пересчитывается.
+  if (!slot || (!force && (slot.status === 'SIGNED' || slot.status === 'PAID'))) return previous;
 
   const formObjectKey = getContractEstimateObjectGroupKey(previous, presets);
   const objectKey = formObjectKey || objectKeyOverride.trim();

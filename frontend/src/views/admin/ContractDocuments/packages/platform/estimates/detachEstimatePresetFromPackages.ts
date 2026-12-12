@@ -13,6 +13,7 @@ import {
   applyEstimatePresetIdsToAddendumSlot,
   applyEstimatePresetIdsToPackageForm,
 } from './applyEstimatePresetIds';
+import { isPackageEstimateFrozen } from './estimateFreeze';
 
 function normalizedEstimateIdsFromForm(form: {
   estimate: { selectedPresetIds?: string[]; selectedPresetId?: string };
@@ -39,9 +40,13 @@ export async function persistPackageAfterRemovingEstimatePreset(
   const row = await getContractDocumentPackage(packageId);
   const { form, templateOverrides, templatePresetIds } = mergeFormDataFromStorage(row.formData);
   const nextIds = normalizedEstimateIdsFromForm(form).filter((id) => id !== presetIdToRemove);
-  let nextForm = applyEstimatePresetIdsToPackageForm(form, nextIds, presets, estimateGroups, {
-    productDirection: isProductDirectionPackageKind(row.kind),
-  });
+  // Осн. смета зафиксированного подписанного договора не пересобирается из расчётов:
+  // расчёт убирается только из неподписанных Д/с.
+  let nextForm = isPackageEstimateFrozen(form)
+    ? form
+    : applyEstimatePresetIdsToPackageForm(form, nextIds, presets, estimateGroups, {
+        productDirection: isProductDirectionPackageKind(row.kind),
+      });
   for (let i = 0; i < 5; i++) {
     const slot = nextForm.addendumSlots[i];
     const add = [...(slot.selectedPresetIds ?? [])].filter((id) => id !== presetIdToRemove);

@@ -11,6 +11,7 @@ type PackageRow = {
   kind: ContractDocumentPackageKind;
   status: ContractDocumentPackageStatus;
   formData: Record<string, unknown>;
+  createdAt: Date | null;
   createdById: string | null;
   responsibleManagerId: string | null;
   payments: Array<{
@@ -21,6 +22,19 @@ type PackageRow = {
   }>;
   repairScheduleProjects: Array<{ id: string; status: RepairScheduleProjectStatus }>;
 };
+
+/** Период настроек расчётов направления «Ремонт» (история порога оплаты Акта начала работ). */
+function minPayPeriod(dateFrom: string, repairWorkStartMinPayPercent: number) {
+  return {
+    kind: ContractDocumentPackageKind.REPAIR,
+    dateFrom: new Date(dateFrom),
+    windowsWorkOrderMarkupPercent: null,
+    ceilingsWorkOrderCornerPrice: null,
+    repairWorkOrderMarkupPercent: null,
+    repairWorkOrderTaxPercent: null,
+    repairWorkStartMinPayPercent,
+  };
+}
 
 /** Заключённый договор с актом начала работ и оплатой ≥70% — pipeline «В работе». */
 const WORK_IN_PROGRESS_FORM: Record<string, unknown> = {
@@ -44,6 +58,7 @@ function makePackage(overrides: Partial<PackageRow> = {}): PackageRow {
     kind: ContractDocumentPackageKind.REPAIR,
     status: ContractDocumentPackageStatus.CONTRACT_CONCLUDED,
     formData: { contract: { totalAmount: 100000 } },
+    createdAt: null,
     createdById: 'creator1',
     responsibleManagerId: null,
     payments: [],
@@ -52,7 +67,8 @@ function makePackage(overrides: Partial<PackageRow> = {}): PackageRow {
   };
 }
 
-function makeService(packages: PackageRow[]) {
+/** calcSettingsPeriods — история настроек расчётов (по умолчанию значений не сохраняли). */
+function makeService(packages: PackageRow[], calcSettingsPeriods: unknown[] = []) {
   const createdProjects: Array<{ dto: unknown; createdById: string | null; options?: unknown }> =
     [];
   const statusCalls: Array<{
@@ -62,6 +78,9 @@ function makeService(packages: PackageRow[]) {
     options?: unknown;
   }> = [];
   const prisma = {
+    contractDocumentCalcSettingsPeriod: {
+      findMany: jest.fn().mockResolvedValue(calcSettingsPeriods),
+    },
     contractDocumentPackage: {
       findMany: jest.fn().mockResolvedValue(packages.map((p) => ({ ...p }))),
       findFirst: jest.fn(
@@ -260,6 +279,57 @@ describe('RepairScheduleFromPackageService.syncProjectStatusFromPackage', () => 
       projectId: 'proj-back',
       status: 'IN_PROGRESS',
     });
+    expect(statusCalls).toHaveLength(0);
+  });
+
+  it('порог оплаты «В работе» — на момент подписания: смена настройки не меняет статус старого договора', async () => {
+    // Подписан 15.09 (порог был 50%), с 01.10 порог 80%. Оплачено 60% и есть акт начала работ.
+    const { service, statusCalls } = makeService(
+      [
+        makePackage({
+          id: 'pkg-old',
+          formData: {
+            ...WORK_IN_PROGRESS_FORM,
+            contractConcludedAt: '2026-09-15T10:00:00.000Z',
+          },
+          payments: [payment('60000')],
+          repairScheduleProjects: [{ id: 'proj-old', status: 'NEW' }],
+        }),
+      ],
+      [minPayPeriod('1970-01-01T00:00:00.000Z', 50), minPayPeriod('2026-10-01T00:00:00.000Z', 80)],
+    );
+
+    const res = await service.syncProjectStatusFromPackage('pkg-old', 'user1');
+
+    expect(res).toEqual({
+      changed: true,
+      changedCount: 1,
+      projectId: 'proj-old',
+      status: 'IN_PROGRESS',
+    });
+    expect(statusCalls).toHaveLength(1);
+  });
+
+  it('договор, подписанный после смены порога, считается уже по новому порогу', async () => {
+    const { service, statusCalls } = makeService(
+      [
+        makePackage({
+          id: 'pkg-new',
+          formData: {
+            ...WORK_IN_PROGRESS_FORM,
+            contractConcludedAt: '2026-10-15T10:00:00.000Z',
+          },
+          payments: [payment('60000')],
+          repairScheduleProjects: [{ id: 'proj-new', status: 'NEW' }],
+        }),
+      ],
+      [minPayPeriod('1970-01-01T00:00:00.000Z', 50), minPayPeriod('2026-10-01T00:00:00.000Z', 80)],
+    );
+
+    const res = await service.syncProjectStatusFromPackage('pkg-new', 'user1');
+
+    // 60% меньше нового порога 80% — работы ещё не начаты, проект остаётся «Новым».
+    expect(res).toMatchObject({ changed: false, status: 'NEW' });
     expect(statusCalls).toHaveLength(0);
   });
 

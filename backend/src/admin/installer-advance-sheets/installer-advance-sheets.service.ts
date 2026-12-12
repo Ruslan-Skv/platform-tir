@@ -6,12 +6,12 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { loadContractCalcSettingsResolver } from '../contract-document-packages/calc-settings/contract-calc-settings.service';
 import { InstallerAdvanceSheetNotifyService } from './installer-advance-sheet-notify.service';
 import { InstallerAdvanceSheetPaymentsService } from './installer-advance-sheet-payments.service';
 import {
   computeInstallerAccrual,
   isProductLikeKind,
-  normalizeProductMarkupPercent,
 } from '../installer-settlements/installer-accrual';
 import { loadInstallerGradeResolver } from '../installer-settlements/installer-grade-resolver';
 import { CreateInstallerAdvanceSheetDto } from './dto/create-installer-advance-sheet.dto';
@@ -166,30 +166,26 @@ export class InstallerAdvanceSheetsService {
   async getPackageInstallerBalance(packageId: string, installerId: string) {
     const pkg = await this.prisma.contractDocumentPackage.findFirst({
       where: { id: packageId, deletedAt: null },
-      select: { id: true, kind: true, formData: true },
+      select: { id: true, kind: true, status: true, formData: true, createdAt: true },
     });
     if (!pkg) {
       throw new NotFoundException('Договор не найден');
     }
 
-    const [installer, gradeResolver] = await Promise.all([
+    const [installer, gradeResolver, calcSettings] = await Promise.all([
       this.prisma.installerMaster.findUnique({ where: { id: installerId }, select: { id: true } }),
       loadInstallerGradeResolver(this.prisma, { packageIds: [packageId] }),
+      loadContractCalcSettingsResolver(this.prisma),
     ]);
     if (!installer) {
       throw new BadRequestException('Мастер не найден в справочнике');
     }
 
-    // Товарные направления: наценка заказ-наряда из настроек направления.
+    // Товарные направления: наценка заказ-наряда на момент подписания договора — смена
+    // настройки не меняет начисления по заключённому договору.
     let productMarkupPercent: number | undefined;
     if (isProductLikeKind(pkg.kind)) {
-      const settings = await this.prisma.contractDocumentRepairSettings.findFirst({
-        where: { kind: pkg.kind },
-        select: { windowsWorkOrderMarkupPercent: true },
-      });
-      productMarkupPercent = normalizeProductMarkupPercent(
-        settings?.windowsWorkOrderMarkupPercent ?? undefined,
-      );
+      productMarkupPercent = calcSettings.forPackage(pkg).windowsWorkOrderMarkupPercent;
     }
 
     const accruedByInstaller = computeInstallerAccrual({

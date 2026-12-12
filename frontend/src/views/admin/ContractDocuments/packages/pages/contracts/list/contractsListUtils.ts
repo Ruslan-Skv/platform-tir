@@ -452,10 +452,21 @@ export function formatSigningDateOnly(r: ContractDocumentPackage): string {
   })}`;
 }
 
+/**
+ * Порог оплаты «В работе» договора: из строки списка — на момент подписания (смена настройки
+ * не меняет статусы заключённых договоров); в строке нет — действующий сейчас.
+ */
+function contractsListWorkStartMinPayPct(pkg: ContractDocumentPackage): number {
+  const own = pkg.workStartMinPayPct;
+  return typeof own === 'number' && Number.isFinite(own) && own >= 1 && own <= 100
+    ? Math.trunc(own)
+    : getWorkStartMinPayPctSync();
+}
+
 /** Статус для фильтра и колонки: «Ремонт» и «Окна» — полный конвейер, прочие — упрощённо. */
 export function contractsListPipelineStatus(
   pkg: ContractDocumentPackage,
-  workStartMinPayPct: number = getWorkStartMinPayPctSync()
+  workStartMinPayPct: number = contractsListWorkStartMinPayPct(pkg)
 ): PackageListPipelineStatus {
   return contractsListPipelineStatusInfo(pkg, workStartMinPayPct).status;
 }
@@ -466,7 +477,7 @@ export function contractsListPipelineStatus(
  */
 export function contractsListPipelineStatusInfo(
   pkg: ContractDocumentPackage,
-  workStartMinPayPct: number = getWorkStartMinPayPctSync()
+  workStartMinPayPct: number = contractsListWorkStartMinPayPct(pkg)
 ): {
   status: PackageListPipelineStatus;
   signedPaymentDue: boolean;

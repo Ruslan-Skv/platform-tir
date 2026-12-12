@@ -12,6 +12,8 @@ export function revertContractConclusionForm(previous: PackageFormData): Package
     ...previous,
     contractConcludedAt: '',
     contractPaidAt: '',
+    // Договор снова черновик: осн. смета считается по расчётам.
+    estimateFrozenAt: '',
     addendumSlots,
   };
 }

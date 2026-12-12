@@ -260,7 +260,12 @@ export class ContractDocumentPackagesService {
 
   setWorkOrderMarkupSettings(
     kind: ContractDocumentPackageKind,
-    dto: SetWindowsWorkOrderMarkupDto,
+    dto: {
+      windowsWorkOrderMarkupPercent: number;
+      ceilingsWorkOrderCornerPrice?: number | null;
+      /** «ГГГГ-ММ-ДД» — с начала будущего дня по Москве; нет — с момента сохранения. */
+      applyFromDate?: string | null;
+    },
     updatedById?: string,
   ) {
     return this.kindSettings.setWorkOrderMarkupSettings(kind, dto, updatedById);
@@ -280,6 +285,16 @@ export class ContractDocumentPackagesService {
 
   setRepairWorkOrderSettings(dto: SetRepairWorkOrderSettingsDto, updatedById?: string) {
     return this.kindSettings.setRepairWorkOrderSettings(dto, updatedById);
+  }
+
+  /** Настройки расчётов конкретного договора: подписанный — на момент подписания, черновик — сейчас. */
+  getEffectiveSettings(packageId: string) {
+    return this.kindSettings.getEffectiveSettings(packageId);
+  }
+
+  /** Отменяет ещё не начавшийся период настроек расчётов. */
+  deleteScheduledCalcSettingsPeriod(periodId: string) {
+    return this.kindSettings.deleteScheduledCalcSettingsPeriod(periodId);
   }
 
   listDoorsSpecificationSuppliers() {

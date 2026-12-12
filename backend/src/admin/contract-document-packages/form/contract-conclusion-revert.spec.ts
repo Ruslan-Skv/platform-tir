@@ -45,6 +45,16 @@ describe('revertContractConclusionForm', () => {
     expect('addendumSlots' in result).toBe(false);
   });
 
+  it('снимает фиксацию осн. сметы: договор снова черновик и считается по расчётам', () => {
+    const result = revertContractConclusionForm({
+      contractConcludedAt: '2026-10-21T14:32:49.933Z',
+      estimateFrozenAt: '2026-10-21T14:32:49.933Z',
+      estimate: { selectedPresetIds: ['p1'] },
+    });
+    expect('estimateFrozenAt' in result).toBe(false);
+    expect(result.estimate).toEqual({ selectedPresetIds: ['p1'] });
+  });
+
   it('терпим к пустой и не-объектной форме', () => {
     expect(revertContractConclusionForm({})).toEqual({
       contractConcludedAt: '',

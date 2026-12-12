@@ -150,9 +150,10 @@ function PackageMobileCard({
   );
   const paymentBaseRub = addendumColumnCount > 0 ? totalWithAddendaRub : totalRub;
   const remainingRub = contractsListRemainingToPayRub(paymentBaseRub, paidRub);
-  // Порог оплаты «В работе» по ремонту — глобальная настройка супер-админа.
-  const workStartMinPayPct = useWorkStartMinPayPct();
-  const pipelineStatus = contractsListPipelineStatus(pkg, workStartMinPayPct);
+  // Действующий порог оплаты «В работе» — запасное значение для строк без своего порога;
+  // у строки списка порог свой — на момент подписания договора.
+  useWorkStartMinPayPct();
+  const pipelineStatus = contractsListPipelineStatus(pkg);
   const customer = contractsListCustomerName(fd);
   const address = contractsListObjectAddress(fd);
   const manager = contractsListManagerDisplayLabel(form, crmUsers, pkg);

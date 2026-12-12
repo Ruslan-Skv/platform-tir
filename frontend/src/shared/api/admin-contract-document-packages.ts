@@ -100,6 +100,11 @@ export interface ContractDocumentPackage {
   _count?: { versions: number };
   /** В списке пакетов: есть подписанные (SIGNED) сессии дистанционного подписания ЭП. */
   hasSignedSigningSessions?: boolean;
+  /**
+   * В списке пакетов: порог оплаты Акта начала работ этого договора, % — на момент подписания
+   * (у черновика — действующий сейчас). Статус в интерфейсе считается по нему же.
+   */
+  workStartMinPayPct?: number;
 }
 
 export type ContractDocumentPackagePaymentForm =
@@ -1251,6 +1256,44 @@ export async function allocateContractDocumentNumber(body: {
   return res.json();
 }
 
+/**
+ * Настройки расчётов по договорам (влияют на заказ-наряды, оплаты и зарплаты): действуют
+ * с момента времени. Подписанный договор берёт значения на момент подписания, черновик —
+ * действующие сейчас, поэтому смена настроек не меняет заключённые договоры.
+ */
+export type ContractCalcSettings = {
+  /** Наценка заказ-наряда товарного направления (Окна/Двери/Жалюзи/Потолки), %. */
+  windowsWorkOrderMarkupPercent: number;
+  /** Стоимость одного угла в заказ-наряде потолков, ₽; null — строка «Углы» не добавляется. */
+  ceilingsWorkOrderCornerPrice: number | null;
+  /** Наценка заказ-наряда по ремонту, %; null — берётся из данных пакета. */
+  repairWorkOrderMarkupPercent: number | null;
+  /** Налог заказ-наряда по ремонту, %; null — берётся из данных пакета. */
+  repairWorkOrderTaxPercent: number | null;
+  /** Минимальная оплата для Акта начала работ по ремонту, % (1–100). */
+  repairWorkStartMinPayPercent: number;
+};
+
+/** Строка истории настроек расчётов направления. */
+export type ContractCalcSettingsHistoryItem = {
+  id: string;
+  /** Момент начала действия, ISO. */
+  dateFrom: string;
+  /** PAST — уже заменён следующим; ACTIVE — действует сейчас; FUTURE — запланирован и ещё не начался. */
+  status: 'PAST' | 'ACTIVE' | 'FUTURE';
+  /** Когда и кто сохранил период. */
+  createdAt: string | null;
+  changedByName: string | null;
+} & ContractCalcSettings;
+
+/** Настройки расчётов конкретного договора: подписанный — на момент подписания, черновик — сейчас. */
+export type ContractDocumentPackageEffectiveSettings = ContractCalcSettings & {
+  packageId: string;
+  kind: ContractDocumentPackageKind;
+  /** Момент, на который взяты значения: подписание договора или сейчас. */
+  anchor: string;
+};
+
 export type RepairContractSettings = {
   defaultWorkPeriodDays: number;
   updatedAt: string | null;
@@ -1260,6 +1303,8 @@ export type RepairContractSettings = {
   workOrderTaxPercent?: number | null;
   /** Минимальная оплата для Акта начала работ по ремонту, % (1–100). */
   workStartMinPayPercent?: number | null;
+  /** История порога оплаты, налога и наценки заказ-наряда — от новых к старым. */
+  history?: ContractCalcSettingsHistoryItem[];
 };
 
 export type WindowsContractSettings = RepairContractSettings & {
@@ -1343,6 +1388,8 @@ export async function putContractDocumentRepairSettings(body: {
   defaultWorkPeriodDays?: number;
   /** Минимальная оплата для Акта начала работ по ремонту, % (1–100). */
   workStartMinPayPercent?: number;
+  /** С какого дня действует порог оплаты: «ГГГГ-ММ-ДД», сегодняшний или будущий; нет — с момента сохранения. */
+  applyFromDate?: string;
 }): Promise<RepairContractSettings> {
   const res = await apiFetch(
     `${getApiBaseUrl()}/admin/contract-document-packages/repair-settings`,
@@ -1389,6 +1436,8 @@ export async function getContractDocumentWindowsSettings(): Promise<WindowsContr
 export async function putContractDocumentWindowsSettings(body: {
   defaultWorkPeriodDays?: number;
   windowsWorkOrderMarkupPercent?: number;
+  /** С какого дня действует наценка: «ГГГГ-ММ-ДД», сегодняшний или будущий; нет — с момента сохранения. */
+  applyFromDate?: string;
 }): Promise<WindowsContractSettings> {
   const res = await apiFetch(
     `${getApiBaseUrl()}/admin/contract-document-packages/windows-settings`,
@@ -1474,6 +1523,8 @@ export type WindowsWorkOrderMarkupSettings = {
   /** Стоимость одного угла в заказ-наряде потолков, ₽ (только CEILINGS); null — не задана. */
   ceilingsWorkOrderCornerPrice?: number | null;
   updatedAt: string | null;
+  /** История наценки и цены угла — от новых к старым. */
+  history?: ContractCalcSettingsHistoryItem[];
 };
 
 export async function getContractDocumentWorkOrderMarkupSettings(
@@ -1492,6 +1543,8 @@ export async function putContractDocumentWorkOrderMarkupSettings(body: {
   windowsWorkOrderMarkupPercent: number;
   /** Только CEILINGS: стоимость одного угла, ₽; null — сбросить (строка «Углы» не добавляется). */
   ceilingsWorkOrderCornerPrice?: number | null;
+  /** С какого дня действуют значения: «ГГГГ-ММ-ДД», сегодняшний или будущий; нет — с момента сохранения. */
+  applyFromDate?: string;
 }): Promise<WindowsWorkOrderMarkupSettings> {
   const res = await apiFetch(
     `${getApiBaseUrl()}/admin/contract-document-packages/work-order-markup-settings`,
@@ -1516,6 +1569,8 @@ export type RepairWorkOrderSettings = {
   markupPercent: number | null;
   taxPercent: number | null;
   updatedAt: string | null;
+  /** История налога и наценки заказ-наряда — от новых к старым. */
+  history?: ContractCalcSettingsHistoryItem[];
 };
 
 export async function getContractDocumentRepairWorkOrderSettings(): Promise<RepairWorkOrderSettings> {
@@ -1530,6 +1585,8 @@ export async function getContractDocumentRepairWorkOrderSettings(): Promise<Repa
 export async function putContractDocumentRepairWorkOrderSettings(body: {
   markupPercent: number;
   taxPercent: number;
+  /** С какого дня действуют значения: «ГГГГ-ММ-ДД», сегодняшний или будущий; нет — с момента сохранения. */
+  applyFromDate?: string;
 }): Promise<RepairWorkOrderSettings> {
   const res = await apiFetch(
     `${getApiBaseUrl()}/admin/contract-document-packages/repair-work-order-settings`,
@@ -1543,6 +1600,33 @@ export async function putContractDocumentRepairWorkOrderSettings(body: {
     const err = (await res.json().catch(() => ({}))) as { message?: string };
     throw new Error(err.message || 'Не удалось сохранить налог и наценку заказ-наряда ремонта');
   }
+  return res.json();
+}
+
+/**
+ * Настройки расчётов конкретного договора: подписанный — на момент подписания, черновик —
+ * действующие сейчас. По ним строится форма договора и заказ-наряды.
+ */
+export async function getContractDocumentPackageEffectiveSettings(
+  packageId: string
+): Promise<ContractDocumentPackageEffectiveSettings> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/admin/contract-document-packages/${encodeURIComponent(packageId)}/effective-settings`,
+    { headers: getAdminAuthHeaders(), cache: 'no-store' }
+  );
+  if (!res.ok) throw new Error('Не удалось загрузить настройки расчётов договора');
+  return res.json();
+}
+
+/** Отменяет ещё не начавшийся период настроек расчётов (только супер-админ). */
+export async function deleteContractDocumentCalcSettingsPeriod(
+  periodId: string
+): Promise<{ id: string }> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/admin/contract-document-packages/calc-settings-history/${encodeURIComponent(periodId)}`,
+    { method: 'DELETE', headers: getAdminAuthHeaders() }
+  );
+  if (!res.ok) throw new Error(await readAdminContractPackagesError(res));
   return res.json();
 }
 

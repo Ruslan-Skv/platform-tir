@@ -1,6 +1,7 @@
 import type { ContractEstimatePreset } from '@/shared/api/admin-contract-document-packages';
 
 import {
+  alignEstimateSectionsToSnapshot,
   buildEstimateDocPrintEmbedHtml,
   buildEstimateSectionsFromPresetIds,
 } from './packageEstimateDocPrintEmbedHtml';
@@ -122,5 +123,98 @@ describe('buildEstimateDocPrintEmbedHtml: вариант отображения'
     expect(html).toContain('estimateA4RoomHeader estimateA4SecondaryRoomHeader');
     // Итог помещения — сумма трёх категорий по 100.
     expect(html).toContain('<span>Гостиная</span><strong>300 руб.</strong>');
+  });
+});
+
+describe('buildEstimateDocPrintEmbedHtml: строки из сохранённого снимка пакета', () => {
+  /** Расчёт изменили после прикрепления: те же помещения, но цена и сумма выросли. */
+  function presetWithLinePrice(linePrice: number): ContractEstimatePreset {
+    const preset = multiCategoryPreset();
+    return {
+      ...preset,
+      snapshot: {
+        total: 900,
+        rooms: preset.snapshot!.rooms.map((room) => ({
+          ...room,
+          total: linePrice,
+          lines: room.lines.map((line) => ({
+            ...line,
+            price: linePrice,
+            amount: linePrice,
+          })),
+        })),
+      },
+    };
+  }
+
+  const embedOptions = (
+    preset: ContractEstimatePreset,
+    snapshot: NonNullable<ContractEstimatePreset['snapshot']>
+  ) => ({
+    sections: buildEstimateSectionsFromPresetIds([preset.id], [preset], []),
+    snapshot,
+    directorName: 'Иванов И.И.',
+    customerFullName: 'Петров П.П.',
+    includeFooter: false,
+  });
+
+  it('цены и суммы — из снимка пакета, а не из актуального состояния расчёта', () => {
+    const html = buildEstimateDocPrintEmbedHtml(
+      embedOptions(presetWithLinePrice(150), multiCategoryPreset().snapshot!)
+    );
+    expect(html).toContain('<td>100</td>');
+    expect(html).not.toContain('150');
+    // Разбивка по категориям при совпадающей структуре сохраняется.
+    expect(html).toContain('Категория работ: <strong>Работы по полам</strong>');
+  });
+
+  it('при несовпадающей структуре расчёта печатается один раздел из снимка', () => {
+    const edited = multiCategoryPreset();
+    edited.snapshot = {
+      total: 600,
+      rooms: edited.snapshot!.rooms.slice(0, 6),
+    };
+    const html = buildEstimateDocPrintEmbedHtml(
+      embedOptions(edited, multiCategoryPreset().snapshot!)
+    );
+    // Все 9 помещений снимка на месте.
+    expect(html.match(/estimateA4Room"/g)?.length).toBe(9);
+    // Один раздел из снимка — разбивка по категориям расчёта не используется.
+    expect(html.match(/Категория работ: <strong>/g)?.length).toBe(1);
+    expect(html).toContain('Категория работ: <strong>—</strong>');
+    expect(html).not.toContain('Категория работ: <strong>Работы по полам</strong>');
+  });
+
+  describe('alignEstimateSectionsToSnapshot', () => {
+    it('при совпадающей структуре возвращает категории с помещениями снимка', () => {
+      const preset = multiCategoryPreset();
+      const sections = buildEstimateSectionsFromPresetIds([preset.id], [preset], []);
+      const snapshot = multiCategoryPreset().snapshot!;
+
+      const aligned = alignEstimateSectionsToSnapshot(sections, snapshot);
+      expect(aligned.map((s) => s.categoryName)).toEqual(CATEGORY_DEFS.map((c) => c.name));
+      // Помещения — объекты снимка, а не расчёта.
+      expect(aligned.flatMap((s) => s.rooms).every((room) => snapshot.rooms.includes(room))).toBe(
+        true
+      );
+    });
+
+    it('другое число помещений или позиций — пусто', () => {
+      const preset = multiCategoryPreset();
+      const sections = buildEstimateSectionsFromPresetIds([preset.id], [preset], []);
+      const snapshot = multiCategoryPreset().snapshot!;
+
+      expect(alignEstimateSectionsToSnapshot(sections, { rooms: snapshot.rooms.slice(1) })).toEqual(
+        []
+      );
+      expect(alignEstimateSectionsToSnapshot([], snapshot)).toEqual([]);
+      expect(
+        alignEstimateSectionsToSnapshot(sections, {
+          rooms: snapshot.rooms.map((room, index) =>
+            index === 0 ? { ...room, lines: [...room.lines, ...room.lines] } : room
+          ),
+        })
+      ).toEqual([]);
+    });
   });
 });

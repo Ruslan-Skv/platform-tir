@@ -7,34 +7,28 @@ import type {
 import {
   getContractDocumentEstimatePresets,
   getContractDocumentPackage,
-  getContractDocumentRepairSettings,
+  getContractDocumentPackageEffectiveSettings,
   getContractDocumentTemplatePresets,
-  getContractDocumentWorkPeriodSettings,
 } from '@/shared/api/admin-contract-document-packages';
 import type { InstallationSchedule } from '@/shared/api/crm/admin-installation-schedules';
 
 import { buildDocumentPdfBlob, downloadDocumentPdf } from '../../../core/printDocument';
 import { isProductDirectionPackageKind } from '../../config/productDirectionPackageKind';
 import { pickWindowsPackagePrintDocumentOptions } from '../../families/product-like/print/productPackagePrint';
-import {
-  DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT,
-  normalizeWindowsWorkOrderMarkupPercent,
-} from '../../families/product-like/print/productWorkOrder';
+import { normalizeWindowsWorkOrderMarkupPercent } from '../../families/product-like/print/productWorkOrder';
 import { packageDocumentTemplateFallbackHtml } from '../../templates';
 import { libraryTemplateFallbackHtml } from '../../templates';
 import { packageTemplatePresetsKind } from '../catalogKinds';
 import { buildPackageTemplatePreviewHtml } from '../editor/template/buildPackageTemplatePreviewHtml';
 import { PACKAGE_TEMPLATE_TAB_IDS } from '../editor/template/packageTemplateTabUtils';
-import { applyEstimatePresetIdsToPackageForm } from '../estimates/applyEstimatePresetIds';
+import { refreshPackageEstimateSnapshotsForRead } from '../estimates/applyEstimatePresetIds';
 import { estimatePresetsCatalogKind } from '../estimates/estimatePresetsCatalogKind';
 import {
   type PackageDocumentTemplateTabId,
   mergeFormDataFromStorage,
 } from '../form/formDataTemplateStorage';
-import {
-  type RepairWorkOrderGlobalPercents,
-  applyRepairWorkOrderGlobalDefaults,
-} from '../form/repairWorkOrderPercents';
+import { collectEstimatePresetIdsFromPackageFormData } from '../form/packageEstimatePresetIds';
+import { applyRepairWorkOrderGlobalDefaults } from '../form/repairWorkOrderPercents';
 import { isPackageLibraryTemplateTabId } from '../tabs/packageLibraryTemplateTabs';
 import { packageTemplatePresetEditorTabId } from '../tabs/packageTemplatePresetTab';
 import { buildWorkOrderInstallationMetaLines } from './workOrderInstallationMeta';
@@ -152,7 +146,7 @@ export async function buildWorkOrderHtmlForInstallationSchedule(
   const estimatePresetsKind = estimatePresetsCatalogKind(packageKind);
   const templatePresetsKind = packageTemplatePresetsKind(packageKind);
 
-  const [estimateCatalog, templatePresetsRes, settingsRes] = await Promise.all([
+  const [estimateCatalog, templatePresetsRes, effectiveSettings] = await Promise.all([
     getContractDocumentEstimatePresets(estimatePresetsKind).catch(() => ({
       items: [] as ContractEstimatePreset[],
       groups: [] as ContractEstimateGroup[],
@@ -162,59 +156,36 @@ export async function buildWorkOrderHtmlForInstallationSchedule(
       items: [] as ContractTemplatePreset[],
       updatedAt: null as string | null,
     })),
-    // Настройки заказ-наряда берём своего направления (у потолков — ещё и цена угла).
-    isProductDirectionPackageKind(packageKind)
-      ? getContractDocumentWorkPeriodSettings(packageKind).catch(() => ({
-          windowsWorkOrderMarkupPercent: DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT,
-          ceilingsWorkOrderCornerPrice: null as number | null,
-        }))
-      : packageKind === 'REPAIR'
-        ? getContractDocumentRepairSettings().catch(() => ({
-            windowsWorkOrderMarkupPercent: DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT,
-            workOrderMarkupPercent: null,
-            workOrderTaxPercent: null,
-          }))
-        : Promise.resolve({
-            windowsWorkOrderMarkupPercent: DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT,
-          }),
+    // Настройки расчётов этого договора: подписанный — на момент подписания, черновик —
+    // действующие сейчас (у потолков — ещё и цена угла).
+    getContractDocumentPackageEffectiveSettings(packageId).catch(() => null),
   ]);
 
   const estimatePresets = estimateCatalog.items ?? [];
   const estimateGroups = estimateCatalog.groups ?? [];
-  const normalizedEstimateIds = [
-    ...new Set([
-      ...(Array.isArray(mergedForm.estimate.selectedPresetIds)
-        ? mergedForm.estimate.selectedPresetIds.filter(
-            (x): x is string => typeof x === 'string' && x.trim().length > 0
-          )
-        : []),
-      ...(mergedForm.estimate.selectedPresetId?.trim()
-        ? [mergedForm.estimate.selectedPresetId.trim()]
-        : []),
-    ]),
-  ];
-  let form = applyEstimatePresetIdsToPackageForm(
+  // Осн. смета зафиксированного подписанного договора не пересобирается из каталога расчётов;
+  // иначе — пересчёт, как в редакторе. Итог договора продуктовых направлений = работы + изделия.
+  let form = refreshPackageEstimateSnapshotsForRead(
     mergedForm,
-    normalizedEstimateIds,
+    collectEstimatePresetIdsFromPackageFormData(mergedForm as unknown as Record<string, unknown>),
     estimatePresets,
     estimateGroups,
-    { productDirection: isProductDirectionPackageKind(packageKind) }
+    isProductDirectionPackageKind(packageKind)
   );
-  /** Налог/наценку заказ-наряда ремонта добираем из глобальных настроек, если в пакете пусто. */
+  /** Налог/наценку заказ-наряда ремонта добираем из настроек этого договора, если в пакете пусто. */
   if (packageKind === 'REPAIR') {
-    form = applyRepairWorkOrderGlobalDefaults(
-      form,
-      settingsRes as RepairWorkOrderGlobalPercents
-    ).form;
+    form = applyRepairWorkOrderGlobalDefaults(form, {
+      workOrderMarkupPercent: effectiveSettings?.repairWorkOrderMarkupPercent ?? null,
+      workOrderTaxPercent: effectiveSettings?.repairWorkOrderTaxPercent ?? null,
+    }).form;
   }
 
   const windowsWorkOrderMarkupPercent = normalizeWindowsWorkOrderMarkupPercent(
-    (settingsRes as { windowsWorkOrderMarkupPercent?: number }).windowsWorkOrderMarkupPercent
+    effectiveSettings?.windowsWorkOrderMarkupPercent
   );
 
   /** Цена одного угла для заказ-наряда потолков; null — не задана, блок «Углы» не добавляется. */
-  const ceilingsCornerPriceRaw = (settingsRes as { ceilingsWorkOrderCornerPrice?: number | null })
-    .ceilingsWorkOrderCornerPrice;
+  const ceilingsCornerPriceRaw = effectiveSettings?.ceilingsWorkOrderCornerPrice;
   const ceilingsWorkOrderCornerPrice =
     typeof ceilingsCornerPriceRaw === 'number' && ceilingsCornerPriceRaw > 0
       ? ceilingsCornerPriceRaw

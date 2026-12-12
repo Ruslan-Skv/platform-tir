@@ -820,6 +820,7 @@ export class ContractDocumentPackagesController {
         ...(dto.ceilingsWorkOrderCornerPrice !== undefined
           ? { ceilingsWorkOrderCornerPrice: dto.ceilingsWorkOrderCornerPrice }
           : {}),
+        applyFromDate: dto.applyFromDate,
       },
       req.user?.id,
     );
@@ -839,6 +840,13 @@ export class ContractDocumentPackagesController {
     return this.service.setRepairWorkOrderSettings(dto, req.user?.id);
   }
 
+  /** Отменяет запланированный период настроек расчётов — только супер-админ. */
+  @Delete('calc-settings-history/:periodId')
+  @Roles('SUPER_ADMIN')
+  deleteScheduledCalcSettingsPeriod(@Param('periodId') periodId: string) {
+    return this.service.deleteScheduledCalcSettingsPeriod(periodId);
+  }
+
   /** @deprecated Используйте GET work-order-markup-settings?kind=WINDOWS. */
   @Get('windows-settings/work-order-markup')
   getWindowsWorkOrderMarkupSettings() {
@@ -853,6 +861,15 @@ export class ContractDocumentPackagesController {
     @Req() req: RequestWithUser,
   ) {
     return this.service.setWindowsWorkOrderMarkupSettings(dto, req.user?.id);
+  }
+
+  /**
+   * Настройки расчётов конкретного договора: подписанный — на момент подписания, черновик —
+   * действующие сейчас. По ним строится форма договора и заказ-наряды.
+   */
+  @Get(':id/effective-settings')
+  getEffectiveSettings(@Param('id') id: string) {
+    return this.service.getEffectiveSettings(id);
   }
 
   @Get(':id/versions')

@@ -20,6 +20,8 @@ export function buildFormDataForPackageCopy(raw: unknown): Record<string, unknow
   const next: PackageFormData = {
     ...form,
     contractConcludedAt: '',
+    // Копия — новый черновик: осн. смета считается по расчётам.
+    estimateFrozenAt: '',
     contractRefusalReason: '',
     contractRefusedAt: '',
     contractPaidAt: '',

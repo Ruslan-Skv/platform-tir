@@ -1,4 +1,7 @@
-import type { ContractDocumentPackageKind } from '@/shared/api/admin-contract-document-packages';
+import type {
+  ContractCalcSettingsHistoryItem,
+  ContractDocumentPackageKind,
+} from '@/shared/api/admin-contract-document-packages';
 import {
   getContractDocumentRepairWorkOrderSettings,
   getContractDocumentWorkOrderMarkupSettings,
@@ -21,13 +24,19 @@ export const MARKUP_SETTINGS_KINDS: MarkupSettingsKind[] = [
   'CEILINGS',
 ];
 
-/** Снимок глобальных настроек заказ-наряда направления (null — не задано). */
+/**
+ * Снимок настроек заказ-наряда направления (null — не задано): действующие сейчас значения
+ * и история периодов. Значения действуют с момента: подписанный договор считается по значениям
+ * на момент подписания, поэтому смена настроек не меняет заключённые договоры и зарплаты.
+ */
 export type MarkupKindSettingsSnapshot = {
   markupPercent: number | null;
   taxPercent: number | null;
   /** Стоимость одного угла в заказ-наряде потолков, ₽ (только CEILINGS); null — не задана. */
   cornerPrice: number | null;
   updatedAt: string | null;
+  /** От новых к старым. */
+  history: ContractCalcSettingsHistoryItem[];
 };
 
 type MarkupKindConfigEntry = {
@@ -43,9 +52,15 @@ type MarkupKindConfigEntry = {
     markupPercent: number;
     taxPercent: number | null;
     cornerPrice: number | null;
+    /** «ГГГГ-ММ-ДД» — с начала будущего дня по Москве; нет — с момента сохранения. */
+    applyFromDate?: string;
   }) => Promise<MarkupKindSettingsSnapshot>;
   saveOk: (res: MarkupKindSettingsSnapshot) => string;
+  /** Значения периода текстом — для «Истории изменений». */
+  describeHistoryItem: (item: ContractCalcSettingsHistoryItem) => string;
 };
+
+const EMPTY_HISTORY: ContractCalcSettingsHistoryItem[] = [];
 
 function productKindConfig(
   kind: Exclude<MarkupSettingsKind, 'REPAIR'>,
@@ -53,6 +68,12 @@ function productKindConfig(
   options?: { cornerPrice?: boolean }
 ): MarkupKindConfigEntry {
   const withCornerPrice = options?.cornerPrice === true;
+  const describeValues = (markupPercent: number, cornerPrice: number | null) =>
+    withCornerPrice
+      ? `наценка ${markupPercent} %, углы ${
+          cornerPrice != null ? `${cornerPrice} ₽` : 'не добавляются'
+        }`
+      : `наценка ${markupPercent} %`;
   return {
     title,
     inputId: `package_${kind.toLowerCase()}_work_order_markup`,
@@ -65,6 +86,7 @@ function productKindConfig(
         taxPercent: null,
         cornerPrice: withCornerPrice ? (res.ceilingsWorkOrderCornerPrice ?? null) : null,
         updatedAt: res.updatedAt,
+        history: res.history ?? EMPTY_HISTORY,
       };
     },
     save: async (body) => {
@@ -72,12 +94,14 @@ function productKindConfig(
         kind,
         windowsWorkOrderMarkupPercent: body.markupPercent,
         ...(withCornerPrice ? { ceilingsWorkOrderCornerPrice: body.cornerPrice } : {}),
+        ...(body.applyFromDate ? { applyFromDate: body.applyFromDate } : {}),
       });
       return {
         markupPercent: res.windowsWorkOrderMarkupPercent,
         taxPercent: null,
         cornerPrice: withCornerPrice ? (res.ceilingsWorkOrderCornerPrice ?? null) : null,
         updatedAt: res.updatedAt,
+        history: res.history ?? EMPTY_HISTORY,
       };
     },
     saveOk: (res) =>
@@ -86,6 +110,8 @@ function productKindConfig(
             res.cornerPrice != null ? `${res.cornerPrice} ₽ за шт.` : 'строка не добавляется.'
           }`
         : `Наценка для «${title}» сохранена (${res.markupPercent} %).`,
+    describeHistoryItem: (item) =>
+      describeValues(item.windowsWorkOrderMarkupPercent, item.ceilingsWorkOrderCornerPrice),
   };
 }
 
@@ -102,22 +128,29 @@ export const MARKUP_KIND_CONFIG: Record<MarkupSettingsKind, MarkupKindConfigEntr
         taxPercent: res.taxPercent,
         cornerPrice: null,
         updatedAt: res.updatedAt,
+        history: res.history ?? EMPTY_HISTORY,
       };
     },
     save: async (body) => {
       const res = await putContractDocumentRepairWorkOrderSettings({
         markupPercent: body.markupPercent,
         taxPercent: body.taxPercent ?? 0,
+        ...(body.applyFromDate ? { applyFromDate: body.applyFromDate } : {}),
       });
       return {
         markupPercent: res.markupPercent,
         taxPercent: res.taxPercent,
         cornerPrice: null,
         updatedAt: res.updatedAt,
+        history: res.history ?? EMPTY_HISTORY,
       };
     },
     saveOk: (res) =>
       `Наценка ${res.markupPercent} % и налог ${res.taxPercent ?? 0} % для «Ремонт» сохранены.`,
+    describeHistoryItem: (item) =>
+      `наценка ${item.repairWorkOrderMarkupPercent ?? 'из договора'} %, налог ${
+        item.repairWorkOrderTaxPercent ?? 'из договора'
+      } %`,
   },
   WINDOWS: productKindConfig('WINDOWS', 'Окна'),
   DOORS: productKindConfig('DOORS', 'Двери'),

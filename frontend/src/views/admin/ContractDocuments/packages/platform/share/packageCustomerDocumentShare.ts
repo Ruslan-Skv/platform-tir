@@ -8,8 +8,9 @@ import type {
 import {
   getContractDocumentEstimatePresets,
   getContractDocumentPackage,
+  getContractDocumentPackageEffectiveSettings,
   getContractDocumentTemplatePresets,
-  getContractDocumentWorkPeriodSettings,
+  updateContractDocumentPackage,
 } from '@/shared/api/admin-contract-document-packages';
 import { publicUploadUrl } from '@/shared/lib/public-upload-url';
 import type { MessengerShareChannel } from '@/views/admin/CRM/InstallationSchedules/shared/installationScheduleShare';
@@ -31,10 +32,7 @@ import {
   pickWindowsPackagePrintDocumentOptions,
   resolvePackageEditorPrintOptions,
 } from '@/views/admin/ContractDocuments/packages/families/product-like/print/productPackagePrint';
-import {
-  DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT,
-  normalizeWindowsWorkOrderMarkupPercent,
-} from '@/views/admin/ContractDocuments/packages/families/product-like/print/productWorkOrder';
+import { normalizeWindowsWorkOrderMarkupPercent } from '@/views/admin/ContractDocuments/packages/families/product-like/print/productWorkOrder';
 import {
   buildDoorsSpecificationSheetHtml,
   normalizeDoorsSpecificationLines,
@@ -44,7 +42,7 @@ import { formatPackageMoneyValue } from '@/views/admin/ContractDocuments/package
 import { buildFinalEstimateSummary } from '@/views/admin/ContractDocuments/packages/platform/editor/shared/finalEstimateSummary';
 import { buildPackageTemplatePreviewHtml } from '@/views/admin/ContractDocuments/packages/platform/editor/template/buildPackageTemplatePreviewHtml';
 import { PACKAGE_TEMPLATE_TAB_IDS } from '@/views/admin/ContractDocuments/packages/platform/editor/template/packageTemplateTabUtils';
-import { applyEstimatePresetIdsToPackageForm } from '@/views/admin/ContractDocuments/packages/platform/estimates/applyEstimatePresetIds';
+import { refreshPackageEstimateSnapshotsForRead } from '@/views/admin/ContractDocuments/packages/platform/estimates/applyEstimatePresetIds';
 import { estimatePresetsCatalogKind } from '@/views/admin/ContractDocuments/packages/platform/estimates/estimatePresetsCatalogKind';
 import { readStoredPackageEstimatePreviewGroupMode } from '@/views/admin/ContractDocuments/packages/platform/estimates/estimatePreviewGrouping';
 import {
@@ -53,6 +51,7 @@ import {
 } from '@/views/admin/ContractDocuments/packages/platform/estimates/packageEstimateDocPrintEmbedHtml';
 import {
   type PackageDocumentTemplateTabId,
+  buildPersistedFormData,
   mergeFormDataFromStorage,
 } from '@/views/admin/ContractDocuments/packages/platform/form/formDataTemplateStorage';
 import {
@@ -61,7 +60,9 @@ import {
   resolveContractDiscount,
 } from '@/views/admin/ContractDocuments/packages/platform/form/packageContractDiscount';
 import { getPackageContractNumberDisplayForForm } from '@/views/admin/ContractDocuments/packages/platform/form/packageContractDisplay';
+import { collectEstimatePresetIdsFromPackageFormData } from '@/views/admin/ContractDocuments/packages/platform/form/packageEstimatePresetIds';
 import type { PackageFormData } from '@/views/admin/ContractDocuments/packages/platform/form/packageForm';
+import { parseLinkedCrmCustomerIdFromFormData } from '@/views/admin/ContractDocuments/packages/platform/questionnaires/crmManagerQuestionnaire1';
 import {
   isPackageActTwinOneSheetTab,
   wrapPackageActTwinCopiesOnOnePageHtml,
@@ -184,7 +185,30 @@ export type PackageCustomerShareContext = {
   customerEmail: string;
   contractNumberLabel: string;
   contractDateLabel: string;
+  /**
+   * Служебные ключи сохранённой формы — только у контекста, загруженного с сервера: по ним
+   * форму, из которой собраны документы, можно сохранить без потери выбора шаблонов и связи с CRM.
+   */
+  templatePresetIds?: Partial<Record<PackageDocumentTemplateTabId, string>>;
+  linkedCrmCustomerId?: string | null;
 };
+
+/**
+ * Сохраняет форму, из которой собраны документы пакета (отправка черновика на ЭП): подписав её,
+ * клиент фиксирует договор ровно в том виде, в каком подписал. Только для контекста,
+ * загруженного с сервера (у контекста открытого редактора сохраняет сам редактор).
+ */
+export async function persistPackageShareContextForm(
+  ctx: PackageCustomerShareContext
+): Promise<void> {
+  if (!ctx.templatePresetIds) return;
+  await updateContractDocumentPackage(ctx.packageId, {
+    formData: buildPersistedFormData(ctx.form, ctx.templateOverrides, ctx.templatePresetIds, {
+      linkedCrmCustomerId: ctx.linkedCrmCustomerId,
+    }),
+    recordVersion: false,
+  });
+}
 
 function buildFinalEstimateSheetHtml(ctx: PackageCustomerShareContext): string {
   const summary = buildFinalEstimateSummary(ctx.form);
@@ -480,6 +504,8 @@ function buildContextFromParts(input: {
   ceilingsWorkOrderCornerPrice?: number | null;
   templateOverrides: Partial<Record<PackageDocumentTemplateTabId, string>>;
   resolveTemplateHtml: (tab: PackageDocumentTemplateTabId) => string;
+  templatePresetIds?: Partial<Record<PackageDocumentTemplateTabId, string>>;
+  linkedCrmCustomerId?: string | null;
 }): PackageCustomerShareContext {
   const contractNumberLabel = getPackageContractNumberDisplayForForm(input.form);
   const rawDate = input.form.contract.date.trim();
@@ -501,6 +527,8 @@ function buildContextFromParts(input: {
     customerEmail: input.form.customer.email?.trim() ?? '',
     contractNumberLabel,
     contractDateLabel,
+    templatePresetIds: input.templatePresetIds,
+    linkedCrmCustomerId: input.linkedCrmCustomerId,
   };
 }
 
@@ -519,7 +547,7 @@ export async function loadPackageCustomerShareContext(
   const estimatePresetsKind = estimatePresetsCatalogKind(packageKind);
   const templatePresetsKind = packageTemplatePresetsKind(packageKind);
 
-  const [estimateCatalog, templatePresetsRes, windowsSettings] = await Promise.all([
+  const [estimateCatalog, templatePresetsRes, effectiveSettings] = await Promise.all([
     getContractDocumentEstimatePresets(estimatePresetsKind).catch(() => ({
       items: [] as ContractEstimatePreset[],
       groups: [] as ContractEstimateGroup[],
@@ -529,49 +557,30 @@ export async function loadPackageCustomerShareContext(
       items: [] as ContractTemplatePreset[],
       updatedAt: null as string | null,
     })),
-    // Настройки заказ-наряда берём своего направления (у потолков — ещё и цена угла).
-    isProductDirectionPackageKind(packageKind)
-      ? getContractDocumentWorkPeriodSettings(packageKind).catch(() => ({
-          windowsWorkOrderMarkupPercent: DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT,
-          ceilingsWorkOrderCornerPrice: null as number | null,
-        }))
-      : Promise.resolve({
-          windowsWorkOrderMarkupPercent: DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT,
-        }),
+    // Настройки расчётов этого договора: подписанный — на момент подписания, черновик —
+    // действующие сейчас (у потолков — ещё и цена угла).
+    getContractDocumentPackageEffectiveSettings(packageId).catch(() => null),
   ]);
 
   const estimatePresets = estimateCatalog.items ?? [];
   const estimateGroups = estimateCatalog.groups ?? [];
-  const normalizedEstimateIds = [
-    ...new Set([
-      ...(Array.isArray(mergedForm.estimate.selectedPresetIds)
-        ? mergedForm.estimate.selectedPresetIds.filter(
-            (x): x is string => typeof x === 'string' && x.trim().length > 0
-          )
-        : []),
-      ...(mergedForm.estimate.selectedPresetId?.trim()
-        ? [mergedForm.estimate.selectedPresetId.trim()]
-        : []),
-    ]),
-  ];
-  const form = applyEstimatePresetIdsToPackageForm(
+  // Осн. смета зафиксированного подписанного договора не пересобирается из каталога расчётов;
+  // иначе — пересчёт, как в редакторе. Итог договора продуктовых направлений = работы + изделия:
+  // пересчёт сметы не должен затирать стоимость изделий (баг ЭП-комплекта №3742о-2).
+  const form = refreshPackageEstimateSnapshotsForRead(
     mergedForm,
-    normalizedEstimateIds,
+    collectEstimatePresetIdsFromPackageFormData(mergedForm as unknown as Record<string, unknown>),
     estimatePresets,
     estimateGroups,
-    // Итог договора продуктовых направлений = работы + изделия: пересчёт сметы
-    // из каталога не должен затирать стоимость изделий (баг ЭП-комплекта №3742о-2).
-    { productDirection: isProductDirectionPackageKind(packageKind) }
+    isProductDirectionPackageKind(packageKind)
   );
 
   const windowsWorkOrderMarkupPercent = normalizeWindowsWorkOrderMarkupPercent(
-    windowsSettings.windowsWorkOrderMarkupPercent
+    effectiveSettings?.windowsWorkOrderMarkupPercent
   );
 
   /** Цена одного угла для заказ-наряда потолков; null — не задана, блок «Углы» не добавляется. */
-  const ceilingsCornerPriceRaw = (
-    windowsSettings as { ceilingsWorkOrderCornerPrice?: number | null }
-  ).ceilingsWorkOrderCornerPrice;
+  const ceilingsCornerPriceRaw = effectiveSettings?.ceilingsWorkOrderCornerPrice;
   const ceilingsWorkOrderCornerPrice =
     typeof ceilingsCornerPriceRaw === 'number' && ceilingsCornerPriceRaw > 0
       ? ceilingsCornerPriceRaw
@@ -596,6 +605,8 @@ export async function loadPackageCustomerShareContext(
     ceilingsWorkOrderCornerPrice,
     templateOverrides,
     resolveTemplateHtml,
+    templatePresetIds,
+    linkedCrmCustomerId: parseLinkedCrmCustomerIdFromFormData(row.formData),
   });
 }
 

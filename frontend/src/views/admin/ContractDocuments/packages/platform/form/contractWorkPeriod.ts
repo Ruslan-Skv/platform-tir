@@ -116,7 +116,13 @@ export function resolvePackageWorkPeriodForForm(
   stored: string | undefined | null,
   defaultDays: number,
   packageKind: 'REPAIR' | 'WINDOWS' | 'DOORS' | 'BLINDS' | 'CEILINGS' = 'REPAIR',
-  workPeriodIsManual = false
+  workPeriodIsManual = false,
+  /**
+   * Договор подписан или отказ: сохранённый срок не заменяется актуальным значением
+   * настроек — смена настроек не меняет заключённые договоры. Если срока совсем нет,
+   * подставляется значение по умолчанию только для показа.
+   */
+  keepStored = false
 ): { value: string; autofill: boolean } {
   const trimmed = (stored ?? '').trim();
   if (workPeriodIsManual) {
@@ -131,7 +137,11 @@ export function resolvePackageWorkPeriodForForm(
   }
   const parsed = parsePackageWorkPeriodInput(trimmed);
   if (parsed !== null) {
-    if (parsed !== defaultDays && isLegacyDefaultWorkPeriodDays(parsed, packageKind)) {
+    if (
+      !keepStored &&
+      parsed !== defaultDays &&
+      isLegacyDefaultWorkPeriodDays(parsed, packageKind)
+    ) {
       return {
         value: formatPackageWorkPeriodDays(defaultDays),
         autofill: true,

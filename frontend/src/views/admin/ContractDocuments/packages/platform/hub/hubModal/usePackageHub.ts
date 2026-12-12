@@ -10,6 +10,7 @@ import {
   type ContractTemplatePreset,
   getContractDocumentExecutorProfiles,
   getContractDocumentPackage,
+  getContractDocumentPackageEffectiveSettings,
   getContractDocumentPackagePayments,
   getContractDocumentTemplatePresets,
   revertContractDocumentPackageAddendumSigning,
@@ -88,8 +89,13 @@ export function usePackageHub({
 }: UsePackageHubOptions) {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
-  // Порог оплаты «В работе» по ремонту — глобальная настройка супер-админа.
-  const workStartMinPayPct = useWorkStartMinPayPct();
+  // Порог оплаты «В работе» по ремонту — глобальная настройка супер-админа: запасное значение,
+  // пока не загрузились настройки самого договора.
+  const globalWorkStartMinPayPct = useWorkStartMinPayPct();
+  // Порог этого договора: подписанный — на момент подписания (смена настройки не меняет
+  // статус заключённых договоров), черновик — действующий сейчас.
+  const [packageWorkStartMinPayPct, setPackageWorkStartMinPayPct] = useState<number | null>(null);
+  const workStartMinPayPct = packageWorkStartMinPayPct ?? globalWorkStartMinPayPct;
   const [loading, setLoading] = useState(false);
   const [contentReady, setContentReady] = useState(false);
   const hubContentReadyRef = useRef(false);
@@ -231,19 +237,22 @@ export function usePackageHub({
     try {
       const row = await getContractDocumentPackage(packageId);
       const presetsKind = packageTemplatePresetsKind(row.kind);
-      const [paymentsRes, presetsRes, executorProfilesRes] = await Promise.all([
-        getContractDocumentPackagePayments(packageId).catch(
-          () => [] as ContractDocumentPackagePayment[]
-        ),
-        getContractDocumentTemplatePresets(presetsKind).catch(() => ({
-          items: [] as ContractTemplatePreset[],
-          updatedAt: null,
-        })),
-        // Реквизиты исполнителя для печати из хаба: дефолтный вариант из справочника.
-        getContractDocumentExecutorProfiles(packageExecutorProfilesKind(row.kind)).catch(() => ({
-          items: [],
-        })),
-      ]);
+      const [paymentsRes, presetsRes, executorProfilesRes, effectiveSettingsRes] =
+        await Promise.all([
+          getContractDocumentPackagePayments(packageId).catch(
+            () => [] as ContractDocumentPackagePayment[]
+          ),
+          getContractDocumentTemplatePresets(presetsKind).catch(() => ({
+            items: [] as ContractTemplatePreset[],
+            updatedAt: null,
+          })),
+          // Реквизиты исполнителя для печати из хаба: дефолтный вариант из справочника.
+          getContractDocumentExecutorProfiles(packageExecutorProfilesKind(row.kind)).catch(() => ({
+            items: [],
+          })),
+          getContractDocumentPackageEffectiveSettings(packageId).catch(() => null),
+        ]);
+      setPackageWorkStartMinPayPct(effectiveSettingsRes?.repairWorkStartMinPayPercent ?? null);
       let templateItems = presetsRes.items ?? [];
       if (row.kind === 'CEILINGS') {
         const ensured = await ensureCeilingsContractTemplatePresets(templateItems);

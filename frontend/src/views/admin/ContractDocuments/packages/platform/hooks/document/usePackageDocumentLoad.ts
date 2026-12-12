@@ -14,6 +14,7 @@ import {
   getContractDocumentEstimatePresets,
   getContractDocumentExecutorProfiles,
   getContractDocumentPackage,
+  getContractDocumentPackageEffectiveSettings,
   getContractDocumentPackages,
   getContractDocumentRepairSettings,
   getContractDocumentSignatoryProfiles,
@@ -55,6 +56,11 @@ import {
   normalizePackageTemplateTabId as normalizeTemplateTabId,
 } from '../../editor/template/packageTemplateTabUtils';
 import { recomputePackageEstimateSnapshots } from '../../estimates/applyEstimatePresetIds';
+import {
+  isPackageEstimateFrozen,
+  markPackageEstimateFrozen,
+  packageEstimateRecomputeChangesNothing,
+} from '../../estimates/estimateFreeze';
 import { estimatePresetsCatalogKind } from '../../estimates/estimatePresetsCatalogKind';
 import {
   DEFAULT_PACKAGE_CONTRACT_WORK_PERIOD_DAYS,
@@ -68,7 +74,6 @@ import {
 } from '../../form/formDataTemplateStorage';
 import {
   type PackageFormData,
-  type RepairWorkOrderGlobalPercents,
   applyOpenAddendumDocumentDateAutofill,
   applyRepairWorkOrderGlobalDefaults,
 } from '../../form/packageForm';
@@ -206,6 +211,7 @@ export function usePackageDocumentLoad({
           packagesRes,
           installersRes,
           packageSettingsRes,
+          effectiveSettingsRes,
           paymentInvoicesRes,
           signingSessionsRes,
         ] = await Promise.all([
@@ -232,6 +238,7 @@ export function usePackageDocumentLoad({
             () => []
           ),
           getInstallers().catch(() => [] as InstallerMaster[]),
+          // Срок по умолчанию — общий для направления; берётся для новых договоров.
           (() => {
             const settingsKind = packageContractSettingsKind(currentKind);
             if (settingsKind === 'REPAIR') {
@@ -256,23 +263,24 @@ export function usePackageDocumentLoad({
               updatedAt: null as string | null,
             }));
           })(),
+          // Настройки расчётов этого договора: подписанный — на момент подписания, черновик —
+          // действующие сейчас. По ним считаются заказ-наряды и начисления мастерам.
+          getContractDocumentPackageEffectiveSettings(packageId).catch(() => null),
           listPackagePaymentInvoices(packageId).catch(() => []),
           // Сессии ЭП — для золотой тонировки кнопки «ЭП» в шапке (как в списке договоров).
           listPackageSigningSessions(packageId).catch(() => []),
         ]);
         setPackageKind(currentKind);
         if (isProductDirectionPackageKind(currentKind)) {
-          const windowsSettings = packageSettingsRes as {
-            windowsWorkOrderMarkupPercent?: number;
-            ceilingsWorkOrderCornerPrice?: number | null;
-          };
           setWindowsWorkOrderMarkupPercent(
-            normalizeWindowsWorkOrderMarkupPercent(windowsSettings.windowsWorkOrderMarkupPercent)
+            normalizeWindowsWorkOrderMarkupPercent(
+              effectiveSettingsRes?.windowsWorkOrderMarkupPercent
+            )
           );
           setCeilingsWorkOrderCornerPrice(
-            typeof windowsSettings.ceilingsWorkOrderCornerPrice === 'number' &&
-              windowsSettings.ceilingsWorkOrderCornerPrice > 0
-              ? windowsSettings.ceilingsWorkOrderCornerPrice
+            typeof effectiveSettingsRes?.ceilingsWorkOrderCornerPrice === 'number' &&
+              effectiveSettingsRes.ceilingsWorkOrderCornerPrice > 0
+              ? effectiveSettingsRes.ceilingsWorkOrderCornerPrice
               : null
           );
         } else {
@@ -325,16 +333,21 @@ export function usePackageDocumentLoad({
         const workPeriodPackageKind: 'REPAIR' | 'WINDOWS' | 'DOORS' | 'BLINDS' | 'CEILINGS' =
           isProductDirectionPackageKind(currentKind) ? currentKind : 'REPAIR';
         const workPeriodIsManualStored = mergedForm.contract.workPeriodIsManual === true;
+        // Подписанный (или отказ) договор хранит свой срок: смена настройки «Сроки» не меняет
+        // заключённые договоры, поэтому сохранённое значение не переносится на новое.
+        const flowLocked = row.status === 'CONTRACT_CONCLUDED' || row.status === 'REFUSED';
         const { value: workPeriod, autofill: workPeriodAutofill } = resolvePackageWorkPeriodForForm(
           mergedForm.contract.workPeriod,
           packageSettingsRes.defaultWorkPeriodDays,
           workPeriodPackageKind,
-          workPeriodIsManualStored
+          workPeriodIsManualStored,
+          flowLocked
         );
 
         const mergedContractNumber = mergedForm.contract.number?.trim() ?? '';
         const contractNumber = mergedContractNumber;
-        const persistContractMeta = persistContractDate || workPeriodAutofill;
+        // Срок, подставленный для показа в подписанном договоре, в договор не записывается.
+        const persistContractMeta = persistContractDate || (workPeriodAutofill && !flowLocked);
 
         const formPayload: PackageFormData = {
           ...mergedForm,
@@ -353,29 +366,46 @@ export function usePackageDocumentLoad({
         };
         const presetsList = estimateRes.items ?? [];
         const estGroupsList = estimateRes.groups ?? [];
-        /** Налог/наценка заказ-наряда ремонта: пустые значения берём из глобальных настроек. */
+        /** Налог/наценка заказ-наряда ремонта: пустые значения берём из настроек этого договора. */
         const repairWorkOrderDefaults =
           packageContractSettingsKind(currentKind) === 'REPAIR'
-            ? applyRepairWorkOrderGlobalDefaults(
-                formPayload,
-                packageSettingsRes as RepairWorkOrderGlobalPercents
-              )
+            ? applyRepairWorkOrderGlobalDefaults(formPayload, {
+                workOrderMarkupPercent: effectiveSettingsRes?.repairWorkOrderMarkupPercent ?? null,
+                workOrderTaxPercent: effectiveSettingsRes?.repairWorkOrderTaxPercent ?? null,
+              })
             : { form: formPayload, changed: false };
         const persistRepairWorkOrderPercents = repairWorkOrderDefaults.changed;
-        let finalForm: PackageFormData = repairWorkOrderDefaults.form;
-        finalForm = recomputePackageEstimateSnapshots(
-          finalForm,
+        const formBeforeRecompute: PackageFormData = repairWorkOrderDefaults.form;
+        /** Осн. смета зафиксированного подписанного договора не пересобирается из расчётов. */
+        const estimateFrozen = isPackageEstimateFrozen(formBeforeRecompute);
+        let finalForm: PackageFormData = recomputePackageEstimateSnapshots(
+          formBeforeRecompute,
           [
             ...normalizedEstimateIds,
-            ...finalForm.addendumSlots.flatMap((slot) => [
+            ...formBeforeRecompute.addendumSlots.flatMap((slot) => [
               ...(slot?.selectedPresetIds ?? []),
               ...(slot?.excludedSelectedPresetIds ?? []),
             ]),
           ],
           presetsList,
           estGroupsList,
-          isProductDirectionPackageKind(currentKind)
+          isProductDirectionPackageKind(currentKind),
+          { mainEstimateLocked: estimateFrozen }
         );
+        /**
+         * Договор подписан до появления фиксации сметы: если пересчёт из расчётов ничего
+         * не меняет — фиксируем (меняется только маркер, значения прежние). Если меняет —
+         * договор работает как раньше, ничего в нём не перезаписываем.
+         */
+        let persistEstimateFreeze = false;
+        if (
+          row.status === 'CONTRACT_CONCLUDED' &&
+          !estimateFrozen &&
+          packageEstimateRecomputeChangesNothing(formBeforeRecompute, finalForm)
+        ) {
+          finalForm = markPackageEstimateFrozen(finalForm, new Date().toISOString());
+          persistEstimateFreeze = true;
+        }
         const linkedId = parseLinkedCrmCustomerIdFromFormData(row.formData);
         setLinkedCrmCustomerId(linkedId);
         let formToApply = finalForm;
@@ -451,7 +481,12 @@ export function usePackageDocumentLoad({
         setTemplateDraftTitle(initialTpl?.title ?? '');
         setTemplateDraftHtml(initialTpl?.html ?? '');
         setExcelMessage(null);
-        if (persistContractMeta || persistAddendumDocumentDates || persistRepairWorkOrderPercents) {
+        if (
+          persistContractMeta ||
+          persistAddendumDocumentDates ||
+          persistRepairWorkOrderPercents ||
+          persistEstimateFreeze
+        ) {
           try {
             await updateContractDocumentPackage(packageId, {
               title: row.title?.trim() || null,

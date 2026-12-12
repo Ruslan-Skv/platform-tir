@@ -1,16 +1,26 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-import { getContractDocumentRepairSettings } from '@/shared/api/admin-contract-document-packages';
+import { useAdminResourcePermission } from '@/features/admin/contexts/AdminAccessibleResourcesContext';
+import {
+  type ContractCalcSettingsHistoryItem,
+  deleteContractDocumentCalcSettingsPeriod,
+  getContractDocumentRepairSettings,
+} from '@/shared/api/admin-contract-document-packages';
 import { AdminSaveNotice } from '@/shared/ui/admin/AdminSaveNotice';
 import { PACKAGE_WORK_START_MIN_CONTRACT_PAY_PCT } from '@/views/admin/ContractDocuments/packages/platform/hub/pipeline/packagePipeline';
 import {
+  getWorkStartMinPayPctSync,
   saveWorkStartMinPayPct,
   useWorkStartMinPayPct,
 } from '@/views/admin/ContractDocuments/packages/platform/settings/workStartMinPayPctStore';
 
 import panelStyles from './SettingsPanels.module.css';
+import { ApplyFromControl } from './calcHistory/ApplyFromControl';
+import { CalcSettingsHistoryList } from './calcHistory/CalcSettingsHistoryList';
+import { type ApplyFromMode, resolveApplyFromDate } from './calcHistory/applyFromDate';
+import { calcSettingsHistoryRows } from './calcHistory/calcSettingsHistory';
 
 function parsePct(raw: string): number | null {
   const t = raw.trim();
@@ -23,42 +33,44 @@ function parsePct(raw: string): number | null {
 /**
  * Настройка порога оплаты для Акта начала работ по «Ремонту»
  * (активность кнопки «Зафиксировать „В работе“» и статус «В работе»).
+ * Порог действует с момента: у подписанных договоров он не меняется.
  */
 export function WorkStartMinPaySettingsPanel() {
   const currentPct = useWorkStartMinPayPct();
+  // Право менять настройки расчётов договоров — то же, что у вкладки «Наценки».
+  const { canEdit } = useAdminResourcePermission('admin.contract-documents.markups');
   const [input, setInput] = useState('');
+  const [history, setHistory] = useState<ContractCalcSettingsHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successVisible, setSuccessVisible] = useState(false);
+  const [applyMode, setApplyMode] = useState<ApplyFromMode>('now');
+  const [applyFromDateInput, setApplyFromDateInput] = useState('');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const load = useCallback(async () => {
     setLoading(true);
-    getContractDocumentRepairSettings()
-      .then((settings) => {
-        if (cancelled) return;
-        const pct =
-          typeof settings.workStartMinPayPercent === 'number'
-            ? settings.workStartMinPayPercent
-            : PACKAGE_WORK_START_MIN_CONTRACT_PAY_PCT;
-        setInput(String(pct));
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : 'Не удалось загрузить настройку');
-          setInput(String(currentPct));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-    // Загружаем один раз при монтировании вкладки.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    try {
+      const settings = await getContractDocumentRepairSettings();
+      const pct =
+        typeof settings.workStartMinPayPercent === 'number'
+          ? settings.workStartMinPayPercent
+          : PACKAGE_WORK_START_MIN_CONTRACT_PAY_PCT;
+      setInput(String(pct));
+      setHistory(settings.history ?? []);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось загрузить настройку');
+      setInput(String(getWorkStartMinPayPctSync()));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  // Загружаем один раз при монтировании вкладки.
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const parsed = parsePct(input);
   const dirty = parsed !== null && parsed !== currentPct;
@@ -68,11 +80,19 @@ export function WorkStartMinPaySettingsPanel() {
       setError('Укажите целое число от 1 до 100.');
       return;
     }
+    const applyFrom = resolveApplyFromDate(applyMode, applyFromDateInput);
+    if (!applyFrom.ok) {
+      setError(applyFrom.error);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      const saved = await saveWorkStartMinPayPct(parsed);
-      setInput(String(saved));
+      await saveWorkStartMinPayPct(parsed, { applyFromDate: applyFrom.applyFromDate });
+      await load();
+      // Каждое следующее сохранение — снова явный выбор момента.
+      setApplyMode('now');
+      setApplyFromDateInput('');
       setSuccessVisible(true);
       window.setTimeout(() => setSuccessVisible(false), 2800);
     } catch (e) {
@@ -81,6 +101,27 @@ export function WorkStartMinPaySettingsPanel() {
       setSaving(false);
     }
   };
+
+  /** Отменяет ещё не начавшийся период: подписанные договоры при этом не меняются. */
+  const handleDeletePeriod = async (periodId: string) => {
+    setDeletingId(periodId);
+    setError(null);
+    try {
+      await deleteContractDocumentCalcSettingsPeriod(periodId);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось отменить запланированные изменения');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const historyRows = calcSettingsHistoryRows(
+    history,
+    (item) => `${item.repairWorkStartMinPayPercent} %`
+  );
+  // Сохранение «с момента сохранения» заменяет всё запланированное.
+  const replacesScheduled = applyMode === 'now' && history.some((item) => item.status === 'FUTURE');
 
   return (
     <div className={panelStyles.panelRoot}>
@@ -121,8 +162,29 @@ export function WorkStartMinPaySettingsPanel() {
         По договорам «Ремонта»: кнопка «Зафиксировать „В работе“» (прикрепление подписанного Акта
         начала работ) и статус «В работе» доступны, когда оплата по журналу достигает этого порога
         от суммы договора. На продуктовые направления (окна, двери, жалюзи, потолки) настройка не
-        влияет — у них предоплата фиксирована на {PACKAGE_WORK_START_MIN_CONTRACT_PAY_PCT}%.
+        влияет — у них предоплата фиксирована на {PACKAGE_WORK_START_MIN_CONTRACT_PAY_PCT}%. Порог
+        берётся на момент подписания договора: смена настройки не меняет статусы заключённых
+        договоров.
       </p>
+
+      {canEdit ? (
+        <ApplyFromControl
+          name="work_start_apply_from"
+          mode={applyMode}
+          dateInput={applyFromDateInput}
+          disabled={saving || loading}
+          notice={
+            replacesScheduled ? (
+              <p className={panelStyles.applyFromNotice}>
+                Сохранение с момента сохранения заменит запланированное изменение (в истории
+                отмечено «будущий»).
+              </p>
+            ) : null
+          }
+          onModeChange={setApplyMode}
+          onDateChange={setApplyFromDateInput}
+        />
+      ) : null}
 
       <div className={panelStyles.panelActions}>
         <button
@@ -135,6 +197,13 @@ export function WorkStartMinPaySettingsPanel() {
           {saving ? 'Сохранение…' : 'Сохранить'}
         </button>
       </div>
+
+      <CalcSettingsHistoryList
+        groups={[{ title: 'Минимальная оплата', rows: historyRows }]}
+        canDelete={canEdit}
+        deletingId={deletingId}
+        onDelete={(periodId) => void handleDeletePeriod(periodId)}
+      />
     </div>
   );
 }

@@ -32,6 +32,7 @@ import {
   fetchPackageShareExternalFiles,
   loadPackageCustomerShareContext,
   openPackageCustomerMessenger,
+  persistPackageShareContextForm,
 } from './packageCustomerDocumentShare';
 import { buildContractorLabel, buildContractorSignatory } from './remoteSigningContractor';
 import { remoteSigningStageProblem } from './remoteSigningStage';
@@ -196,6 +197,14 @@ export function PackageRemoteSigningModal({ isOpen, onClose, packageId, onCreate
     setBusy(true);
     setError(null);
     try {
+      /**
+       * Черновик уходит на подписание: сохраняем форму, из которой собраны PDF. Подписав документы,
+       * клиент фиксирует договор ровно в том виде, в каком подписал (смета подписанного договора
+       * больше не пересчитывается из расчётов).
+       */
+      if (ctx.packageStatus !== 'CONTRACT_CONCLUDED' && selectedTabs.includes('contract')) {
+        await persistPackageShareContextForm(ctx);
+      }
       const docs: Array<{
         tabId: string;
         label: string;

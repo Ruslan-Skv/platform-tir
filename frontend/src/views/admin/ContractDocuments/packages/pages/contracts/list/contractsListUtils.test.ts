@@ -11,6 +11,8 @@ import {
   contractsListContractAndSignedAddendaTotalRub,
   contractsListContractTotalAmount,
   contractsListMaxSignedAddendumSlotCount,
+  contractsListPipelineStatus,
+  contractsListPipelineStatusInfo,
   contractsListRemainingToPayRub,
   contractsListSignedAddendumRub,
   sumPackagePaymentsRub,
@@ -241,5 +243,43 @@ describe('колонки Д/с в списке договоров', () => {
       ])
     ).toBe(0);
     expect(contractsListAddendumColumnCount([])).toBe(0);
+  });
+});
+
+describe('порог оплаты «В работе» конкретного договора в списке', () => {
+  /** Подписанный договор ремонта на 100 000 ₽: акт начала работ есть, оплачено 60 000 ₽ (60%). */
+  const signedRepair = (): ContractDocumentPackage => ({
+    id: 'pkg_repair',
+    kind: 'REPAIR',
+    title: null,
+    status: 'CONTRACT_CONCLUDED',
+    createdById: null,
+    createdAt: '2026-10-01T00:00:00.000Z',
+    updatedAt: '2026-10-01T00:00:00.000Z',
+    formData: {
+      contract: { totalAmount: '100000' },
+      repairWorkStartActSignedAt: '2026-10-02',
+      repairWorkStartActPhotoUrl: 'act-start.png',
+    },
+    payments: [{ amount: '60000' }],
+  });
+
+  it('договор, подписанный до снижения порога, считается по своему порогу из строки списка', () => {
+    expect(contractsListPipelineStatus({ ...signedRepair(), workStartMinPayPct: 50 })).toBe(
+      'WORK_IN_PROGRESS'
+    );
+  });
+
+  it('договор, подписанный после повышения порога, — по новому порогу', () => {
+    const info = contractsListPipelineStatusInfo({ ...signedRepair(), workStartMinPayPct: 80 });
+    expect(info.status).toBe('SIGNED');
+    expect(info.signedPaymentDue).toBe(true);
+  });
+
+  it('в строке нет своего порога — берётся действующий (в тестах 70%)', () => {
+    expect(contractsListPipelineStatus(signedRepair())).toBe('SIGNED');
+    expect(contractsListPipelineStatus({ ...signedRepair(), workStartMinPayPct: 60 })).toBe(
+      'WORK_IN_PROGRESS'
+    );
   });
 });

@@ -209,6 +209,97 @@ describe('applyRemoteSigningPreservation: акты', () => {
   });
 });
 
+describe('applyRemoteSigningPreservation: фиксация осн. сметы подписанного договора', () => {
+  const frozenAt = '2026-10-01T10:05:00.000Z';
+  const signedEstimate = {
+    selectedPresetIds: ['p1'],
+    snapshot: { total: 1000, rooms: [] },
+    notes: 'Итого: 1 000',
+  };
+  const signedContract = {
+    number: '100р-1',
+    totalAmount: '1000',
+    totalAmountWords: 'одна тысяча',
+    recommendedPrepayment: '700',
+    discountType: 'PERCENT',
+    discountPercent: '',
+    discountAmount: '',
+  };
+  const storedForm = {
+    contractConcludedAt: OLD_CONCLUDED_AT,
+    estimateFrozenAt: frozenAt,
+    estimate: signedEstimate,
+    contract: signedContract,
+  };
+
+  it('восстанавливает маркер фиксации, потерянный формой', () => {
+    const result = preserve({
+      storedFormData: storedForm,
+      incomingFormData: { contractConcludedAt: OLD_CONCLUDED_AT, contract: signedContract },
+      storedStatus: CONCLUDED,
+    });
+    expect(result.formData?.estimateFrozenAt).toBe(frozenAt);
+    expect(result.preserved).toEqual([]);
+  });
+
+  it('форма, открытая до подписания, не затирает смету и суммы договора', () => {
+    const addendumSlots = [{ status: 'OPEN', notes: 'новое Д/с' }];
+    const result = preserve({
+      storedFormData: storedForm,
+      incomingFormData: {
+        contractConcludedAt: '',
+        estimate: {
+          selectedPresetIds: ['p2'],
+          snapshot: { total: 2000, rooms: [] },
+          notes: 'Итого: 2 000',
+        },
+        contract: {
+          ...signedContract,
+          totalAmount: '2000',
+          totalAmountWords: 'две тысячи',
+          recommendedPrepayment: '1400',
+        },
+        addendumSlots,
+      },
+      storedStatus: CONCLUDED,
+    });
+    expect(result.formData?.contractConcludedAt).toBe(OLD_CONCLUDED_AT);
+    expect(result.formData?.estimate).toEqual(signedEstimate);
+    expect(result.formData?.contract).toEqual(signedContract);
+    // Правки прочих данных формы (например, новое Д/с) сохраняются.
+    expect(result.formData?.addendumSlots).toEqual(addendumSlots);
+    expect(result.preserved).toContain('estimate');
+  });
+
+  it('без маркера фиксации смета не защищается (договор подписан до появления фиксации)', () => {
+    const unfrozen: Record<string, unknown> = { ...storedForm };
+    delete unfrozen.estimateFrozenAt;
+    const changedEstimate = { ...signedEstimate, snapshot: { total: 2000, rooms: [] } };
+    const result = preserve({
+      storedFormData: unfrozen,
+      incomingFormData: {
+        contractConcludedAt: '',
+        estimate: changedEstimate,
+        contract: signedContract,
+      },
+      storedStatus: CONCLUDED,
+    });
+    expect(result.formData?.estimate).toEqual(changedEstimate);
+    expect(result.preserved).toEqual(['contractConcludedAt']);
+  });
+
+  it('отмена подписания в окне отката не возвращает маркер', () => {
+    const result = preserve({
+      storedFormData: { ...storedForm, contractConcludedAt: FRESH_CONCLUDED_AT },
+      incomingFormData: { contractConcludedAt: '', estimateFrozenAt: '' },
+      incomingStatus: IN_PROGRESS,
+      storedStatus: CONCLUDED,
+    });
+    expect(result.status).toBe(IN_PROGRESS);
+    expect(result.formData?.estimateFrozenAt).toBe('');
+  });
+});
+
 describe('remoteSigningPreservationEvidenceTabs', () => {
   it('вне окна отката запрос к сессиям не нужен', () => {
     expect(

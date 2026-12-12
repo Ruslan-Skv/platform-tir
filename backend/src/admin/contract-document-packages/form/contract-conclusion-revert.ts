@@ -1,3 +1,5 @@
+import { ESTIMATE_FROZEN_AT_KEY } from '../../../contract-document-signing/stage/package-estimate-freeze';
+
 /**
  * Отмена подписания договора (супер-админ): сбрасывает дату заключения и
  * дату оплаты договора, а подписанные/оплаченные д/с возвращает в состояние
@@ -15,6 +17,8 @@ export function revertContractConclusionForm(storedFormData: unknown): Record<st
     contractConcludedAt: '',
     contractPaidAt: '',
   };
+  // Договор снова черновик: осн. смета считается по расчётам.
+  delete result[ESTIMATE_FROZEN_AT_KEY];
   if (Array.isArray(stored.addendumSlots)) {
     result.addendumSlots = stored.addendumSlots.map((slot) => {
       if (!slot || typeof slot !== 'object' || Array.isArray(slot)) return slot;

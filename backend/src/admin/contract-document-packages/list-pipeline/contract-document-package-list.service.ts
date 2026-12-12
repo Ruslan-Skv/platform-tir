@@ -7,7 +7,7 @@ import {
 
 import { PrismaService } from '../../../database/prisma.service';
 import { contractDocumentPackageInclude } from '../contract-package.include';
-import { resolveRepairWorkStartMinPayPct } from '../contract-document-package-kind-settings.service';
+import { loadContractCalcSettingsResolver } from '../calc-settings/contract-calc-settings.service';
 import {
   type PackageListPipelineStatus,
   computePackageEffectiveManagerUserId,
@@ -144,8 +144,7 @@ export class ContractDocumentPackageListService {
     });
 
     type Row = (typeof rows)[number];
-    // Порог оплаты «В работе» по ремонту — глобальная настройка супер-админа.
-    const workStartMinPayPct = await resolveRepairWorkStartMinPayPct(this.prisma);
+    const calcSettings = await loadContractCalcSettingsResolver(this.prisma);
     const annotate = (pkg: Row) => {
       const payments = (pkg.payments ?? []).map((p) => ({
         amount:
@@ -156,6 +155,9 @@ export class ContractDocumentPackageListService {
         addendumNumber: p.addendumNumber,
         paymentDate: p.paymentDate,
       }));
+      // Порог оплаты «В работе» — на момент подписания договора: смена настройки не меняет
+      // статусы заключённых договоров (у черновика — действующий сейчас).
+      const workStartMinPayPct = calcSettings.forPackage(pkg).repairWorkStartMinPayPercent;
       const pipelineStatus = computePackageListPipelineStatus({
         kind: pkg.kind,
         status: pkg.status,
@@ -168,7 +170,7 @@ export class ContractDocumentPackageListService {
         createdById: pkg.createdById,
         formData: pkg.formData,
       });
-      return { pkg, pipelineStatus, effectiveManagerId };
+      return { pkg, pipelineStatus, effectiveManagerId, workStartMinPayPct };
     };
 
     const annotated = rows.map(annotate);
@@ -242,9 +244,11 @@ export class ContractDocumentPackageListService {
         })
       ).map((row) => row.packageId),
     );
-    const withSigningFlag = (pkg: Row) => ({
-      ...pkg,
-      hasSignedSigningSessions: signedSigningPackageIds.has(pkg.id),
+    const withSigningFlag = (x: ReturnType<typeof annotate>) => ({
+      ...x.pkg,
+      hasSignedSigningSessions: signedSigningPackageIds.has(x.pkg.id),
+      /** Порог оплаты Акта начала работ этого договора — статус в интерфейсе считается по нему же. */
+      workStartMinPayPct: x.workStartMinPayPct,
     });
 
     let filtered = annotated.filter((item) => matchesExact(item, rowsOpts));
@@ -273,12 +277,12 @@ export class ContractDocumentPackageListService {
       : undefined;
 
     if (!paginated) {
-      return filtered.map((x) => withSigningFlag(x.pkg));
+      return filtered.map(withSigningFlag);
     }
 
     const total = filtered.length;
     const skip = (page - 1) * limit;
-    const data = filtered.slice(skip, skip + limit).map((x) => withSigningFlag(x.pkg));
+    const data = filtered.slice(skip, skip + limit).map(withSigningFlag);
 
     return {
       data,

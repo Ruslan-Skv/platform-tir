@@ -4,6 +4,7 @@ import { ContractDocumentPackageStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { ContractDocumentNumberingService } from '../contract-document-numbering/contract-document-numbering.service';
 import { ContractConcludedNotifyService } from '../contract-concluded-notify/contract-concluded-notify.service';
+import { withFrozenPackageEstimate } from './stage/package-estimate-freeze';
 
 /**
  * Маркер `_remoteSigning` в formData пакета + закрепление номера, снимок версии
@@ -45,6 +46,8 @@ export class SigningPackageMarkerService {
           ? formData.contractConcludedAt
           : new Date().toISOString();
       if (pkg.status === ContractDocumentPackageStatus.IN_PROGRESS) {
+        // Договор подписан: осн. смета и суммы договора больше не пересчитываются из расчётов.
+        formData = withFrozenPackageEstimate(formData);
         try {
           formData = await this.contractNumbering.finalizeFormDataNumbersOnConclude(
             pkg.kind,

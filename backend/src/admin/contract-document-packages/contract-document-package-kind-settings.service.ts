@@ -1,7 +1,17 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ContractDocumentPackageKind, ContractDocumentPackageStatus, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import {
+  applyContractCalcSettingsFrom,
+  deleteScheduledContractCalcSettingsPeriod,
+  getContractCalcSettingsView,
+  loadContractCalcSettingsResolver,
+} from './calc-settings/contract-calc-settings.service';
+import {
+  type ContractCalcSettingsHistoryItem,
+  contractCalcSettingsAnchor,
+} from './calc-settings/contract-calc-settings.resolver';
 import {
   ApplyRepairWorkPeriodToAllDto,
   SetRepairContractSettingsDto,
@@ -9,6 +19,7 @@ import {
 import { SetRepairWorkOrderSettingsDto } from './dto/settings/set-repair-work-order-settings.dto';
 import { SetDoorsContractSettingsDto } from './dto/settings/set-doors-settings.dto';
 import { SetWindowsWorkOrderMarkupDto } from './dto/settings/set-windows-work-order-markup.dto';
+import { SetWindowsContractSettingsDto } from './dto/settings/set-windows-settings.dto';
 import {
   DEFAULT_REPAIR_CONTRACT_WORK_PERIOD_DAYS,
   DEFAULT_WINDOWS_CONTRACT_WORK_PERIOD_DAYS,
@@ -16,30 +27,6 @@ import {
   isWorkPeriodManualInFormData,
   setWorkPeriodInFormData,
 } from './repair-contract-work-period';
-import { PACKAGE_WORK_START_MIN_CONTRACT_PAY_PCT } from './list-pipeline/package-list-pipeline-status';
-
-/** Нормализация порога оплаты Акта начала работ (1–100; null/некорректное — 70). */
-export function clampRepairWorkStartMinPayPct(raw: number | null | undefined): number {
-  if (raw == null || !Number.isFinite(raw)) return PACKAGE_WORK_START_MIN_CONTRACT_PAY_PCT;
-  const t = Math.trunc(raw);
-  return t >= 1 && t <= 100 ? t : PACKAGE_WORK_START_MIN_CONTRACT_PAY_PCT;
-}
-
-/**
- * Порог оплаты Акта начала работ по ремонту из глобальных настроек —
- * для любых сервисов с PrismaService, без DI-зависимости от модуля настроек.
- */
-export async function resolveRepairWorkStartMinPayPct(prisma: PrismaService): Promise<number> {
-  try {
-    const row = await prisma.contractDocumentRepairSettings.findUnique({
-      where: { kind: ContractDocumentPackageKind.REPAIR },
-      select: { repairWorkStartMinPayPercent: true },
-    });
-    return clampRepairWorkStartMinPayPct(row?.repairWorkStartMinPayPercent);
-  } catch {
-    return PACKAGE_WORK_START_MIN_CONTRACT_PAY_PCT;
-  }
-}
 
 type DoorsSupplierRecord = {
   id: string;
@@ -72,6 +59,15 @@ function sortDoorsSuppliers(suppliers: DoorsSupplierRecord[]): DoorsSupplierReco
     );
 }
 
+/**
+ * Настройки договоров по направлениям. Срок договора и поставщики спецификации — общие
+ * значения («применить ко всем» пропускает подписанные договоры). Наценка и налог заказ-наряда,
+ * цена угла и порог оплаты Акта начала работ влияют на расчёты по договору, поэтому хранятся
+ * периодами с моментом начала действия: подписанный договор считается по значениям на момент
+ * подписания, и смена настроек не меняет заключённые договоры, оплаты и зарплаты. Значения
+ * для конкретного договора вне этого сервиса — `loadContractCalcSettingsResolver(prisma)
+ * .forPackage(pkg)` из calc-settings.
+ */
 @Injectable()
 export class ContractDocumentPackageKindSettingsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -115,38 +111,36 @@ export class ContractDocumentPackageKindSettingsService {
       where: { kind },
       select: { updatedAt: true },
     });
-    const base = {
-      kind,
-      defaultWorkPeriodDays: days,
-      updatedAt: row?.updatedAt?.toISOString() ?? null,
-    };
-    if (this.supportsWorkOrderMarkup(kind)) {
+    if (!this.supportsWorkOrderMarkup(kind)) {
       return {
-        ...base,
-        windowsWorkOrderMarkupPercent: await this.resolveWorkOrderMarkupPercent(kind),
-        ...(kind === ContractDocumentPackageKind.CEILINGS
-          ? { ceilingsWorkOrderCornerPrice: await this.resolveCeilingsWorkOrderCornerPrice() }
-          : {}),
+        kind,
+        defaultWorkPeriodDays: days,
+        updatedAt: row?.updatedAt?.toISOString() ?? null,
       };
     }
-    return base;
+    // Наценка и цена угла — действующие сейчас: значения для новых (ещё не подписанных) договоров.
+    const view = await getContractCalcSettingsView(this.prisma, kind);
+    return {
+      kind,
+      defaultWorkPeriodDays: days,
+      windowsWorkOrderMarkupPercent: view.values.windowsWorkOrderMarkupPercent,
+      ...(kind === ContractDocumentPackageKind.CEILINGS
+        ? { ceilingsWorkOrderCornerPrice: view.values.ceilingsWorkOrderCornerPrice }
+        : {}),
+      updatedAt: row?.updatedAt?.toISOString() ?? view.updatedAt,
+    };
   }
 
   async getRepairSettings() {
     const base = await this.getWorkPeriodSettings(ContractDocumentPackageKind.REPAIR);
-    const row = await this.prisma.contractDocumentRepairSettings.findUnique({
-      where: { kind: ContractDocumentPackageKind.REPAIR },
-      select: {
-        repairWorkOrderMarkupPercent: true,
-        repairWorkOrderTaxPercent: true,
-        repairWorkStartMinPayPercent: true,
-      },
-    });
+    const view = await getContractCalcSettingsView(this.prisma, ContractDocumentPackageKind.REPAIR);
     return {
       ...base,
-      workOrderMarkupPercent: row?.repairWorkOrderMarkupPercent ?? null,
-      workOrderTaxPercent: row?.repairWorkOrderTaxPercent ?? null,
-      workStartMinPayPercent: clampRepairWorkStartMinPayPct(row?.repairWorkStartMinPayPercent),
+      workOrderMarkupPercent: view.values.repairWorkOrderMarkupPercent,
+      workOrderTaxPercent: view.values.repairWorkOrderTaxPercent,
+      workStartMinPayPercent: view.values.repairWorkStartMinPayPercent,
+      updatedAt: base.updatedAt ?? view.updatedAt,
+      history: view.history,
     };
   }
 
@@ -162,45 +156,51 @@ export class ContractDocumentPackageKindSettingsService {
     // Частичное обновление: незаданные поля сохраняют текущие значения.
     const existing = await this.prisma.contractDocumentRepairSettings.findUnique({
       where: { kind },
-      select: { defaultWorkPeriodDays: true },
+      select: { defaultWorkPeriodDays: true, updatedAt: true },
     });
     const nextDays =
       dto.defaultWorkPeriodDays ??
       existing?.defaultWorkPeriodDays ??
       this.fallbackWorkPeriodDays(kind);
-    // Порог оплаты Акта начала работ — только у направления «Ремонт».
-    const repairPct =
-      kind === ContractDocumentPackageKind.REPAIR && dto.workStartMinPayPercent !== undefined
-        ? { repairWorkStartMinPayPercent: dto.workStartMinPayPercent }
-        : {};
-    const row = await this.prisma.contractDocumentRepairSettings.upsert({
-      where: { kind },
-      create: {
+    // Срок договора меняют только явные сохранения поля «срок».
+    const row =
+      dto.defaultWorkPeriodDays !== undefined
+        ? await this.prisma.contractDocumentRepairSettings.upsert({
+            where: { kind },
+            create: {
+              kind,
+              defaultWorkPeriodDays: nextDays,
+              updatedById: updatedById ?? null,
+            },
+            update: {
+              defaultWorkPeriodDays: nextDays,
+              updatedById: updatedById ?? null,
+            },
+            select: { defaultWorkPeriodDays: true, updatedAt: true },
+          })
+        : existing;
+    if (kind !== ContractDocumentPackageKind.REPAIR) {
+      return {
         kind,
-        defaultWorkPeriodDays: nextDays,
-        ...repairPct,
-        updatedById: updatedById ?? null,
-      },
-      update: {
-        defaultWorkPeriodDays: nextDays,
-        ...repairPct,
-        updatedById: updatedById ?? null,
-      },
-      select: {
-        defaultWorkPeriodDays: true,
-        repairWorkStartMinPayPercent: true,
-        updatedAt: true,
-      },
-    });
+        defaultWorkPeriodDays: row?.defaultWorkPeriodDays ?? nextDays,
+        updatedAt: row?.updatedAt?.toISOString() ?? null,
+      };
+    }
+    // Порог оплаты Акта начала работ — с момента; подписанные договоры остаются по прежнему.
+    if (dto.workStartMinPayPercent !== undefined) {
+      await applyContractCalcSettingsFrom(this.prisma, {
+        kind,
+        patch: { repairWorkStartMinPayPercent: dto.workStartMinPayPercent },
+        applyFromDate: dto.applyFromDate,
+        changedById: updatedById,
+      });
+    }
+    const view = await getContractCalcSettingsView(this.prisma, kind);
     return {
       kind,
-      defaultWorkPeriodDays: row.defaultWorkPeriodDays,
-      ...(kind === ContractDocumentPackageKind.REPAIR
-        ? {
-            workStartMinPayPercent: clampRepairWorkStartMinPayPct(row.repairWorkStartMinPayPercent),
-          }
-        : {}),
-      updatedAt: row.updatedAt.toISOString(),
+      defaultWorkPeriodDays: row?.defaultWorkPeriodDays ?? nextDays,
+      workStartMinPayPercent: view.values.repairWorkStartMinPayPercent,
+      updatedAt: row?.updatedAt?.toISOString() ?? view.updatedAt,
     };
   }
 
@@ -208,10 +208,7 @@ export class ContractDocumentPackageKindSettingsService {
     return this.setWorkPeriodSettings(ContractDocumentPackageKind.REPAIR, dto, updatedById);
   }
 
-  async setWindowsSettings(
-    dto: { defaultWorkPeriodDays?: number; windowsWorkOrderMarkupPercent?: number },
-    updatedById?: string,
-  ) {
+  async setWindowsSettings(dto: SetWindowsContractSettingsDto, updatedById?: string) {
     const kind = ContractDocumentPackageKind.WINDOWS;
     const fallbackDays = this.fallbackWorkPeriodDays(kind);
     const currentDays = await this.resolveDefaultWorkPeriodDays(kind);
@@ -220,25 +217,29 @@ export class ContractDocumentPackageKindSettingsService {
       create: {
         kind,
         defaultWorkPeriodDays: dto.defaultWorkPeriodDays ?? fallbackDays,
-        windowsWorkOrderMarkupPercent:
-          dto.windowsWorkOrderMarkupPercent ?? DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT,
         updatedById: updatedById ?? null,
       },
       update: {
         ...(dto.defaultWorkPeriodDays !== undefined
           ? { defaultWorkPeriodDays: dto.defaultWorkPeriodDays }
           : {}),
-        ...(dto.windowsWorkOrderMarkupPercent !== undefined
-          ? { windowsWorkOrderMarkupPercent: dto.windowsWorkOrderMarkupPercent }
-          : {}),
         updatedById: updatedById ?? null,
       },
       select: { defaultWorkPeriodDays: true, updatedAt: true },
     });
+    if (dto.windowsWorkOrderMarkupPercent !== undefined) {
+      await applyContractCalcSettingsFrom(this.prisma, {
+        kind,
+        patch: { windowsWorkOrderMarkupPercent: dto.windowsWorkOrderMarkupPercent },
+        applyFromDate: dto.applyFromDate,
+        changedById: updatedById,
+      });
+    }
+    const view = await getContractCalcSettingsView(this.prisma, kind);
     return {
       kind,
       defaultWorkPeriodDays: row.defaultWorkPeriodDays ?? currentDays,
-      windowsWorkOrderMarkupPercent: await this.resolveWorkOrderMarkupPercent(kind),
+      windowsWorkOrderMarkupPercent: view.values.windowsWorkOrderMarkupPercent,
       updatedAt: row.updatedAt.toISOString(),
     };
   }
@@ -293,41 +294,18 @@ export class ContractDocumentPackageKindSettingsService {
     return this.applyWorkPeriodToAllPackages(ContractDocumentPackageKind.WINDOWS, dto);
   }
 
+  /** Наценка заказ-наряда, действующая сейчас (для новых договоров); значение договора — на момент подписания. */
   async resolveWorkOrderMarkupPercent(kind: ContractDocumentPackageKind): Promise<number> {
     if (!this.supportsWorkOrderMarkup(kind)) {
       return DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT;
     }
-    try {
-      const row = await this.prisma.contractDocumentRepairSettings.findUnique({
-        where: { kind },
-        select: { windowsWorkOrderMarkupPercent: true },
-      });
-      const raw = row?.windowsWorkOrderMarkupPercent ?? DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT;
-      return Number.isFinite(raw) && raw >= 0 && raw <= 100
-        ? Math.trunc(raw)
-        : DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT;
-    } catch {
-      return DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT;
-    }
+    const resolver = await loadContractCalcSettingsResolver(this.prisma);
+    return resolver.at(kind, new Date()).windowsWorkOrderMarkupPercent;
   }
 
   /** @deprecated Используйте {@link resolveWorkOrderMarkupPercent} */
   async resolveWindowsWorkOrderMarkupPercent(): Promise<number> {
     return this.resolveWorkOrderMarkupPercent(ContractDocumentPackageKind.WINDOWS);
-  }
-
-  /** Стоимость одного угла в заказ-наряде потолков, ₽; null — не задана, строка «Углы» не добавляется. */
-  private async resolveCeilingsWorkOrderCornerPrice(): Promise<number | null> {
-    try {
-      const row = await this.prisma.contractDocumentRepairSettings.findUnique({
-        where: { kind: ContractDocumentPackageKind.CEILINGS },
-        select: { ceilingsWorkOrderCornerPrice: true },
-      });
-      const raw = row?.ceilingsWorkOrderCornerPrice ?? null;
-      return raw !== null && Number.isFinite(raw) && raw >= 0 ? Math.trunc(raw) : null;
-    } catch {
-      return null;
-    }
   }
 
   async getWorkOrderMarkupSettings(kind: ContractDocumentPackageKind) {
@@ -336,19 +314,16 @@ export class ContractDocumentPackageKindSettingsService {
         `Наценка заказ-наряда не поддерживается для направления ${kind}`,
       );
     }
-    const windowsWorkOrderMarkupPercent = await this.resolveWorkOrderMarkupPercent(kind);
-    const row = await this.prisma.contractDocumentRepairSettings.findUnique({
-      where: { kind },
-      select: { updatedAt: true },
-    });
+    const view = await getContractCalcSettingsView(this.prisma, kind);
     return {
       kind,
-      windowsWorkOrderMarkupPercent,
+      windowsWorkOrderMarkupPercent: view.values.windowsWorkOrderMarkupPercent,
       ceilingsWorkOrderCornerPrice:
         kind === ContractDocumentPackageKind.CEILINGS
-          ? await this.resolveCeilingsWorkOrderCornerPrice()
+          ? view.values.ceilingsWorkOrderCornerPrice
           : null,
-      updatedAt: row?.updatedAt?.toISOString() ?? null,
+      updatedAt: view.updatedAt,
+      history: view.history,
     };
   }
 
@@ -358,6 +333,8 @@ export class ContractDocumentPackageKindSettingsService {
       windowsWorkOrderMarkupPercent: number;
       /** Только CEILINGS: null — сбросить (строка «Углы» не добавляется). */
       ceilingsWorkOrderCornerPrice?: number | null;
+      /** «ГГГГ-ММ-ДД» — с начала будущего дня по Москве; нет — с момента сохранения. */
+      applyFromDate?: string | null;
     },
     updatedById?: string,
   ) {
@@ -375,34 +352,16 @@ export class ContractDocumentPackageKindSettingsService {
       );
     }
     const cornerPrice = dto.ceilingsWorkOrderCornerPrice;
-    const fallbackDays = this.fallbackWorkPeriodDays(kind);
-    const row = await this.prisma.contractDocumentRepairSettings.upsert({
-      where: { kind },
-      create: {
-        kind,
-        defaultWorkPeriodDays: fallbackDays,
-        windowsWorkOrderMarkupPercent: dto.windowsWorkOrderMarkupPercent,
-        ...(cornerPrice !== undefined ? { ceilingsWorkOrderCornerPrice: cornerPrice } : {}),
-        updatedById: updatedById ?? null,
-      },
-      update: {
-        windowsWorkOrderMarkupPercent: dto.windowsWorkOrderMarkupPercent,
-        ...(cornerPrice !== undefined ? { ceilingsWorkOrderCornerPrice: cornerPrice } : {}),
-        updatedById: updatedById ?? null,
-      },
-      select: {
-        windowsWorkOrderMarkupPercent: true,
-        ceilingsWorkOrderCornerPrice: true,
-        updatedAt: true,
-      },
-    });
-    return {
+    await applyContractCalcSettingsFrom(this.prisma, {
       kind,
-      windowsWorkOrderMarkupPercent: row.windowsWorkOrderMarkupPercent,
-      ceilingsWorkOrderCornerPrice:
-        kind === ContractDocumentPackageKind.CEILINGS ? row.ceilingsWorkOrderCornerPrice : null,
-      updatedAt: row.updatedAt.toISOString(),
-    };
+      patch: {
+        windowsWorkOrderMarkupPercent: dto.windowsWorkOrderMarkupPercent,
+        ...(cornerPrice !== undefined ? { ceilingsWorkOrderCornerPrice: cornerPrice } : {}),
+      },
+      applyFromDate: dto.applyFromDate,
+      changedById: updatedById,
+    });
+    return this.getWorkOrderMarkupSettings(kind);
   }
 
   async getWindowsWorkOrderMarkupSettings() {
@@ -410,54 +369,68 @@ export class ContractDocumentPackageKindSettingsService {
   }
 
   async setWindowsWorkOrderMarkupSettings(dto: SetWindowsWorkOrderMarkupDto, updatedById?: string) {
-    return this.setWorkOrderMarkupSettings(ContractDocumentPackageKind.WINDOWS, dto, updatedById);
+    return this.setWorkOrderMarkupSettings(
+      ContractDocumentPackageKind.WINDOWS,
+      { windowsWorkOrderMarkupPercent: dto.windowsWorkOrderMarkupPercent },
+      updatedById,
+    );
   }
 
   /** Глобальные налог и наценка заказ-наряда по ремонту (null — не заданы, берутся из данных пакета). */
-  async getRepairWorkOrderSettings() {
-    const row = await this.prisma.contractDocumentRepairSettings.findUnique({
-      where: { kind: ContractDocumentPackageKind.REPAIR },
-      select: {
-        repairWorkOrderMarkupPercent: true,
-        repairWorkOrderTaxPercent: true,
-        updatedAt: true,
-      },
-    });
+  async getRepairWorkOrderSettings(): Promise<{
+    markupPercent: number | null;
+    taxPercent: number | null;
+    updatedAt: string | null;
+    history: ContractCalcSettingsHistoryItem[];
+  }> {
+    const view = await getContractCalcSettingsView(this.prisma, ContractDocumentPackageKind.REPAIR);
     return {
-      markupPercent: row?.repairWorkOrderMarkupPercent ?? null,
-      taxPercent: row?.repairWorkOrderTaxPercent ?? null,
-      updatedAt: row?.updatedAt?.toISOString() ?? null,
+      markupPercent: view.values.repairWorkOrderMarkupPercent,
+      taxPercent: view.values.repairWorkOrderTaxPercent,
+      updatedAt: view.updatedAt,
+      history: view.history,
     };
   }
 
   async setRepairWorkOrderSettings(dto: SetRepairWorkOrderSettingsDto, updatedById?: string) {
-    const kind = ContractDocumentPackageKind.REPAIR;
-    const fallbackDays = this.fallbackWorkPeriodDays(kind);
-    const row = await this.prisma.contractDocumentRepairSettings.upsert({
-      where: { kind },
-      create: {
-        kind,
-        defaultWorkPeriodDays: fallbackDays,
+    await applyContractCalcSettingsFrom(this.prisma, {
+      kind: ContractDocumentPackageKind.REPAIR,
+      patch: {
         repairWorkOrderMarkupPercent: dto.markupPercent,
         repairWorkOrderTaxPercent: dto.taxPercent,
-        updatedById: updatedById ?? null,
       },
-      update: {
-        repairWorkOrderMarkupPercent: dto.markupPercent,
-        repairWorkOrderTaxPercent: dto.taxPercent,
-        updatedById: updatedById ?? null,
-      },
-      select: {
-        repairWorkOrderMarkupPercent: true,
-        repairWorkOrderTaxPercent: true,
-        updatedAt: true,
-      },
+      applyFromDate: dto.applyFromDate,
+      changedById: updatedById,
     });
+    return this.getRepairWorkOrderSettings();
+  }
+
+  /**
+   * Настройки расчётов конкретного договора: подписанный — на момент подписания, черновик —
+   * действующие сейчас. По ним считаются заказ-наряды и оплаты в форме договора.
+   */
+  async getEffectiveSettings(packageId: string) {
+    const pkg = await this.prisma.contractDocumentPackage.findUnique({
+      where: { id: packageId },
+      select: { kind: true, status: true, formData: true, createdAt: true },
+    });
+    if (!pkg) {
+      throw new NotFoundException('Пакет документов не найден');
+    }
+    const anchor = contractCalcSettingsAnchor(pkg);
+    const resolver = await loadContractCalcSettingsResolver(this.prisma);
     return {
-      markupPercent: row.repairWorkOrderMarkupPercent,
-      taxPercent: row.repairWorkOrderTaxPercent,
-      updatedAt: row.updatedAt.toISOString(),
+      packageId,
+      kind: pkg.kind,
+      /** Момент, на который взяты значения: подписание договора или сейчас. */
+      anchor: anchor.toISOString(),
+      ...resolver.at(pkg.kind, anchor),
     };
+  }
+
+  /** Отменяет ещё не начавшийся период настроек расчётов; действующие и прошлые не меняются. */
+  async deleteScheduledCalcSettingsPeriod(periodId: string) {
+    return deleteScheduledContractCalcSettingsPeriod(this.prisma, periodId);
   }
 
   // ---------- Поставщики спецификации «Дверей» ----------

@@ -4,6 +4,7 @@ import type {
 } from '@/shared/api/admin-contract-document-packages';
 
 import { defaultPackageFormData } from '../form/defaults';
+import type { PackageAddendumSlotsTuple } from '../form/types';
 import {
   applyEstimatePresetIdsToAddendumSlot,
   applyEstimatePresetIdsToPackageForm,
@@ -101,7 +102,7 @@ describe('recomputePackageEstimateSnapshots (смена наценки расч�
       ...withAddendum,
       addendumSlots: withAddendum.addendumSlots.map((slot, i) =>
         i === 0 ? { ...slot, status: 'SIGNED' as const } : slot
-      ),
+      ) as PackageAddendumSlotsTuple,
     };
 
     const next = recomputePackageEstimateSnapshots(
@@ -111,6 +112,64 @@ describe('recomputePackageEstimateSnapshots (смена наценки расч�
       []
     );
     expect(next.addendumSlots[0].snapshot?.total).toBe(500);
+  });
+
+  it('оплаченное Д/с не пересчитывается (снимок сохраняется как подписан)', () => {
+    const base = defaultPackageFormData();
+    const presets = [preset('p1', 1000), preset('p2', 500)];
+    const withMain = applyEstimatePresetIdsToPackageForm(base, ['p1'], presets);
+    const withAddendum = applyEstimatePresetIdsToAddendumSlot(withMain, 0, ['p2'], presets);
+    const paid = {
+      ...withAddendum,
+      addendumSlots: withAddendum.addendumSlots.map((slot, i) =>
+        i === 0 ? { ...slot, status: 'PAID' as const } : slot
+      ) as PackageAddendumSlotsTuple,
+    };
+
+    const next = recomputePackageEstimateSnapshots(
+      paid,
+      ['p2'],
+      [preset('p1', 1000), preset('p2', 500, 20)],
+      []
+    );
+    expect(next.addendumSlots[0].snapshot?.total).toBe(500);
+  });
+
+  describe('основная смета зафиксирована (mainEstimateLocked — договор подписан)', () => {
+    const buildSignedPackage = () => {
+      const base = defaultPackageFormData();
+      const presets = [preset('p1', 1000), preset('p2', 500)];
+      const withMain = applyEstimatePresetIdsToPackageForm(base, ['p1'], presets);
+      return applyEstimatePresetIdsToAddendumSlot(withMain, 0, ['p2'], presets);
+    };
+
+    it('осн. смета и суммы договора не пересчитываются по изменившемуся расчёту', () => {
+      const signed = buildSignedPackage();
+      const next = recomputePackageEstimateSnapshots(
+        signed,
+        ['p1'],
+        [preset('p1', 1000, 10)],
+        [],
+        false,
+        { mainEstimateLocked: true }
+      );
+      expect(next.estimate.snapshot?.total).toBe(1000);
+      expect(next.estimate.snapshot?.rooms[0].lines[0].price).toBe(1000);
+      expect(next.contract.totalAmount).toBe(signed.contract.totalAmount);
+    });
+
+    it('неподписанное Д/с подписанного договора пересчитывается как раньше', () => {
+      const signed = buildSignedPackage();
+      const next = recomputePackageEstimateSnapshots(
+        signed,
+        ['p2'],
+        [preset('p1', 1000), preset('p2', 500, 20)],
+        [],
+        false,
+        { mainEstimateLocked: true }
+      );
+      expect(next.addendumSlots[0].snapshot?.total).toBe(600);
+    });
   });
 
   it('наценка объекта применяется при пересчёте, если у расчёта своей нет', () => {

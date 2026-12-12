@@ -9,6 +9,8 @@ import { DataTable } from '@/shared/ui/admin/DataTable';
 import { DEFAULT_WINDOWS_WORK_ORDER_MARKUP_PERCENT } from '../../families/product-like/print/productWorkOrder';
 import styles from './PackageSettingsPage.module.css';
 import panelStyles from './SettingsPanels.module.css';
+import { ApplyFromControl } from './calcHistory/ApplyFromControl';
+import { CalcSettingsHistoryList } from './calcHistory/CalcSettingsHistoryList';
 import type { MarkupRow } from './hooks/useMarkupSettingsPage';
 import { useMarkupSettingsPage } from './hooks/useMarkupSettingsPage';
 
@@ -20,14 +22,22 @@ function formatUpdatedAt(updatedAt: string | null): string {
 /** Тело раздела «Наценки договоров» для модалки «Настройки договоров». */
 export function MarkupSettingsPanel() {
   const {
+    applyFromDateInput,
+    applyMode,
     busy,
+    deletingPeriodId,
+    deleteFuturePeriod,
+    historyGroups,
     isSuperAdmin,
     loading,
     message,
     refresh,
+    replacesScheduled,
     rows,
     saveAllMarkups,
     savingKind,
+    setApplyFromDateInput,
+    setApplyMode,
     setMarkupInput,
     setTaxInput,
     setCornerPriceInput,
@@ -189,9 +199,28 @@ export function MarkupSettingsPanel() {
 
       <p className={styles.sectionHint}>
         {isSuperAdmin
-          ? 'Укажите целое число от 0 до 100 и сохраните наценку для нужного направления. Цена угла — целое число рублей (пусто — не добавлять строку «Углы»).'
+          ? 'Укажите целое число от 0 до 100 и сохраните наценку для нужного направления. Цена угла — целое число рублей (пусто — не добавлять строку «Углы»). Изменения действуют для договоров, подписанных после выбранного момента.'
           : 'Изменить наценку может только суперадмин. Сейчас доступен только просмотр.'}
       </p>
+
+      {isSuperAdmin ? (
+        <ApplyFromControl
+          name="markup_apply_from"
+          mode={applyMode}
+          dateInput={applyFromDateInput}
+          disabled={busy}
+          notice={
+            replacesScheduled ? (
+              <p className={panelStyles.applyFromNotice}>
+                Сохранение с момента сохранения заменит запланированные изменения (в истории
+                отмечены «будущий»).
+              </p>
+            ) : null
+          }
+          onModeChange={setApplyMode}
+          onDateChange={setApplyFromDateInput}
+        />
+      ) : null}
 
       <div className={styles.mobileCards} aria-label="Наценки по направлениям">
         {loading && rows.length === 0 ? (
@@ -250,6 +279,13 @@ export function MarkupSettingsPanel() {
         keyExtractor={(row) => row.kind}
         loading={loading}
         emptyMessage="Направления не найдены"
+      />
+
+      <CalcSettingsHistoryList
+        groups={historyGroups}
+        canDelete={isSuperAdmin}
+        deletingId={deletingPeriodId}
+        onDelete={(periodId) => void deleteFuturePeriod(periodId)}
       />
     </div>
   );

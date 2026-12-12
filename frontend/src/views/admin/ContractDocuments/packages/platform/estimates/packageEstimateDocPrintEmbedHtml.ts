@@ -182,6 +182,35 @@ export function buildEstimateSectionsFromPresetIds(
   return [...sectionMap.values()];
 }
 
+/**
+ * Строки, цены и суммы в печати — всегда из сохранённого снимка пакета: подписанный договор
+ * не меняется вслед за правкой расчёта. Секции расчётов дают только разбивку по категориям
+ * и подходят, если их структура (помещения и число позиций) совпадает со снимком; иначе —
+ * пусто, и вызывающий код печатает один раздел из снимка.
+ */
+export function alignEstimateSectionsToSnapshot(
+  sections: EstimateEmbedSection[],
+  snapshot: Pick<EstimateSnapshot, 'rooms'>
+): EstimateEmbedSection[] {
+  const sectionRooms = sections.flatMap((section) => section.rooms);
+  if (sectionRooms.length === 0 || sectionRooms.length !== snapshot.rooms.length) return [];
+  const structureMatches = sectionRooms.every((room, index) => {
+    const storedRoom = snapshot.rooms[index];
+    return (
+      storedRoom !== undefined &&
+      room.name === storedRoom.name &&
+      room.lines.length === storedRoom.lines.length
+    );
+  });
+  if (!structureMatches) return [];
+  let cursor = 0;
+  return sections.map((section) => {
+    const rooms = snapshot.rooms.slice(cursor, cursor + section.rooms.length);
+    cursor += section.rooms.length;
+    return { categoryName: section.categoryName, rooms };
+  });
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -384,7 +413,9 @@ export function buildEstimateDocPrintEmbedHtml(options: {
   } = options;
   if (!snapshot?.rooms?.length) return '';
 
-  let sections = options.sections.filter((s) => s.rooms.length > 0);
+  let sections = alignEstimateSectionsToSnapshot(options.sections, snapshot).filter(
+    (s) => s.rooms.length > 0
+  );
   if (sections.length === 0) {
     sections = [{ categoryName: '—', rooms: snapshot.rooms }];
   }
