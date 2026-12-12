@@ -98,11 +98,6 @@
   color: #fff;
 }
 
-/* Бургер оставлен в разметке на будущее; на мобильной шапке не показываем */
-.mobileHeaderIconBurgerHidden {
-  display: none !important;
-}
-
 .mobileHeaderProfileAvatar {
   border-radius: 50%;
   display: block;

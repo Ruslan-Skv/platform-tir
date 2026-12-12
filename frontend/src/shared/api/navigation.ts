@@ -1,3 +1,4 @@
+import { apiFetch } from '@/shared/lib/api-fetch';
 import { serverFetch } from '@/shared/lib/fetch-with-timeout';
 import type { NavigationItem } from '@/shared/types/navigation';
 
@@ -29,6 +30,19 @@ export function mapApiItemToNavItem(item: NavItemFromApi): NavigationItem {
 
 /** Тег кэша навигации: его сбрасывает админка меню через POST /api/revalidate. */
 export const NAVIGATION_CACHE_TAG = 'navigation';
+
+/**
+ * Сбрасывает SSR-кэш навигации и мобильного меню (тег fetchNavigation и fetchMobileNavLayout
+ * в layout), чтобы правки сразу попали в HTML всех страниц. Ответа не ждём: на сохранение
+ * он не влияет.
+ */
+export function revalidateNavigationCache(): void {
+  apiFetch('/api/revalidate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tags: [NAVIGATION_CACHE_TAG] }),
+  }).catch((e) => console.warn('Revalidate navigation failed:', e));
+}
 
 /**
  * Загружает навигацию с бэкенда для SSR (layout). При ошибке или пустом ответе возвращает null.

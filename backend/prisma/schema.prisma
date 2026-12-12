@@ -855,8 +855,29 @@ model NavigationItem {
   isActive            Boolean                  @default(true)
   dropdownItems       NavigationDropdownItem[]
   homeDirectionImages HomeDirectionImage[]
+  mobileNavItem       MobileNavItem?
 
   @@map("navigation_items")
+}
+
+/// Кнопка мобильного меню публичного сайта (нижняя панель и блок «Прочее», ширина ≤768px).
+/// kind = 'nav' — кнопка-ссылка на пункт меню навигации (navigationItemId);
+/// kind = 'system' — служебная кнопка (systemCode: корзина, избранное, замер и т.п.; состав — в реестре бэкенда).
+/// placement = 'bottom' (нижняя панель) | 'more' («Прочее»). Кнопки без строки получают размещение
+/// по умолчанию (см. mobile-nav-layout.ts): новая кнопка меню сама попадает в «Прочее».
+model MobileNavItem {
+  id               String          @id @default(cuid())
+  kind             String
+  navigationItemId String?         @unique
+  systemCode       String?         @unique
+  placement        String
+  sortOrder        Int             @default(0)
+  label            String? // Подпись на мобильном; null = название пункта меню (для kind = 'nav')
+  icon             String? // Иконка кнопки-ссылки: имя heroicons или URL; null = иконка по умолчанию
+  navigationItem   NavigationItem? @relation(fields: [navigationItemId], references: [id], onDelete: Cascade)
+
+  @@index([placement, sortOrder])
+  @@map("mobile_nav_items")
 }
 
 model NavigationDropdownItem {
@@ -3321,6 +3342,9 @@ model SitePublicConfig {
   id                 String   @id @default("main")
   rolesShowAdminLink Json?
   headerVariant      String   @default("classic") // Вариант шапки публичного сайта: classic | sticky
+  /// Вариант мобильного меню: bottom-more — «Прочее» кнопкой в нижней панели; header-burger — списком «Прочее»
+  /// под кнопкой-бургером в шапке (тогда «Прочее» нет в панели и в неё входит ещё одна кнопка). Меняется через admin/navigation/mobile-nav.
+  mobileNavVariant   String   @default("bottom-more")
   updatedAt          DateTime @updatedAt
 
   @@map("site_public_config")

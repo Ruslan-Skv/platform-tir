@@ -2,7 +2,6 @@
 
 import {
   ArrowLeftIcon,
-  Bars3Icon,
   MagnifyingGlassIcon,
   MoonIcon,
   PhoneIcon,
@@ -23,6 +22,7 @@ import { Logo } from '@/shared/ui/Logo';
 import { ActionButtons } from '../ActionButtons';
 import { CatalogSearchField } from '../CatalogSearchField';
 import headerStyles from '../Header/Header.module.css';
+import { MobileMoreButton } from '../MobileMoreButton';
 import { Navigation } from '../Navigation';
 import { TopBar } from '../TopBar';
 import { type CatalogHeaderSearchState, useCatalogHeaderSearch } from '../useCatalogHeaderSearch';
@@ -314,14 +314,8 @@ function StickyHeaderChrome({
                       <UserIcon className={headerStyles.mobileHeaderIconSvg} />
                     )}
                   </Link>
-                  <button
-                    type="button"
-                    className={`${headerStyles.mobileHeaderIcon} ${headerStyles.mobileHeaderIconBurger} ${headerStyles.mobileHeaderIconBurgerHidden}`}
-                    onClick={() => setMobileMenuOpen((prev) => !prev)}
-                    aria-label="Открыть меню"
-                  >
-                    <Bars3Icon className={headerStyles.mobileHeaderIconSvg} />
-                  </button>
+                  {/* Бургер — только во втором варианте мобильного меню («Прочее» в шапке) */}
+                  <MobileMoreButton />
                 </div>
                 <div className={headerStyles.mobileSearchRow}>
                   <button

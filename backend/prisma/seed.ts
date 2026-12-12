@@ -3,6 +3,7 @@ import { seedRemontKvartirCatalog } from './seed-remont-kvartir-catalog';
 import { seedProductCardBadges } from './seed-product-card-badges';
 import { seedQuizMebel } from './seed-quiz-mebel';
 import { seedQuizRemont } from './seed-quiz-remont';
+import { seedMobileNav } from './seed-mobile-nav';
 import { hashPassword } from '../src/auth/password-crypto';
 import { config } from 'dotenv';
 import * as path from 'path';
@@ -834,6 +835,15 @@ async function main() {
   }
   if (seededDropdowns > 0) {
     console.log(`✅ Navigation: создано пунктов выпадающего меню: ${seededDropdowns}`);
+  }
+
+  // ============================================
+  // МОБИЛЬНОЕ МЕНЮ: кнопки нижней панели и блока «Прочее» (телефон).
+  // Только для пустой таблицы — раскладку из админки не трогаем.
+  // ============================================
+  const seededMobileNav = await seedMobileNav(prisma);
+  if (seededMobileNav > 0) {
+    console.log(`✅ Мобильное меню: создано кнопок по умолчанию: ${seededMobileNav}`);
   }
 
   // ============================================

@@ -1,0 +1,27 @@
+/* Кнопка-бургер в мобильной шапке и окошко «Прочее» под ней — вариант мобильного меню
+   с бургером. Сам вид кнопки — mobileHeaderIcon/mobileHeaderIconBurger из Header.module.css. */
+
+/* Без position у корня и у рядов шапки (mobileHeader, mobileHeaderRow) окошко
+   позиционируется от ближайшего позиционированного предка — корня шапки (header,
+   в липком варианте — .toolbar). Так оно открывается под всей шапкой, а не под
+   кнопкой, где его накрывало бы поле поиска. */
+.root {
+  display: flex;
+}
+
+/* Открытое меню: кнопка остаётся подсвеченной, как при наведении */
+.triggerOpen {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+  color: #fff;
+}
+
+/* Окошко — под всей шапкой (ниже поля поиска), с тем же зазором от неё, что у «Прочее»
+   над нижним меню; прижато к правому краю экрана */
+.panel {
+  max-height: min(70vh, 26rem);
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--mobile-nav-popup-gap));
+  z-index: 30;
+}

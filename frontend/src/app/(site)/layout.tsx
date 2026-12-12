@@ -1,5 +1,7 @@
+import { fetchMobileNavLayout } from '@/shared/api/mobile-nav';
 import { fetchNavigation } from '@/shared/api/navigation';
 import { CartProvider } from '@/shared/lib/contexts/CartContext';
+import { MobileNavProvider } from '@/shared/lib/contexts/MobileNavContext';
 import { NavigationProvider } from '@/shared/lib/contexts/NavigationContext';
 import { WishlistProvider } from '@/shared/lib/contexts/WishlistContext';
 import { QueryProvider } from '@/shared/lib/react-query/QueryProvider';
@@ -9,19 +11,25 @@ import { CompareLimitToastHost } from '@/shared/ui/CompareLimitToast';
 import { SiteLayout } from '@/widgets/site-layout';
 
 export default async function SiteRootLayout({ children }: { children: React.ReactNode }) {
-  const initialNavigation = await fetchNavigation(getServerApiBaseUrl());
+  const apiBaseUrl = getServerApiBaseUrl();
+  const [initialNavigation, initialMobileNav] = await Promise.all([
+    fetchNavigation(apiBaseUrl),
+    fetchMobileNavLayout(apiBaseUrl),
+  ]);
 
   return (
     <QueryProvider>
-      <NavigationProvider initialItems={initialNavigation}>
-        <CartProvider>
-          <CartAuthRequiredModalHost />
-          <CompareLimitToastHost />
-          <WishlistProvider>
-            <SiteLayout>{children}</SiteLayout>
-          </WishlistProvider>
-        </CartProvider>
-      </NavigationProvider>
+      <MobileNavProvider initialLayout={initialMobileNav}>
+        <NavigationProvider initialItems={initialNavigation}>
+          <CartProvider>
+            <CartAuthRequiredModalHost />
+            <CompareLimitToastHost />
+            <WishlistProvider>
+              <SiteLayout>{children}</SiteLayout>
+            </WishlistProvider>
+          </CartProvider>
+        </NavigationProvider>
+      </MobileNavProvider>
     </QueryProvider>
   );
 }

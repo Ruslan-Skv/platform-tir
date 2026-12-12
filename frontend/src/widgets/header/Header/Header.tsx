@@ -2,7 +2,6 @@
 
 import {
   ArrowLeftIcon,
-  Bars3Icon,
   MagnifyingGlassIcon,
   MoonIcon,
   PhoneIcon,
@@ -21,6 +20,7 @@ import { getAvatarUrl, getInitials } from '@/shared/lib/avatar';
 import { Logo } from '@/shared/ui/Logo';
 
 import { ActionButtons } from '../ActionButtons';
+import { MobileMoreButton } from '../MobileMoreButton';
 import { Navigation } from '../Navigation';
 import { TopBar } from '../TopBar';
 import { type CatalogHeaderSearchState, useCatalogHeaderSearch } from '../useCatalogHeaderSearch';
@@ -224,14 +224,8 @@ function HeaderChrome({
                     <UserIcon className={styles.mobileHeaderIconSvg} />
                   )}
                 </Link>
-                <button
-                  type="button"
-                  className={`${styles.mobileHeaderIcon} ${styles.mobileHeaderIconBurger} ${styles.mobileHeaderIconBurgerHidden}`}
-                  onClick={() => setMobileMenuOpen((prev) => !prev)}
-                  aria-label="Открыть меню"
-                >
-                  <Bars3Icon className={styles.mobileHeaderIconSvg} />
-                </button>
+                {/* Бургер — только во втором варианте мобильного меню («Прочее» в шапке) */}
+                <MobileMoreButton />
               </div>
               <div className={styles.mobileSearchRow}>
                 <button

@@ -4,6 +4,7 @@ import Link from 'next/link';
 
 import styles from './NavigationSectionPage.module.css';
 import type { NavigationSectionPageModel } from './hooks/useNavigationSectionPage';
+import { MobileNavSection } from './mobile-nav/MobileNavSection';
 import {
   EMPTY_DROPDOWN_ITEM_FORM,
   EMPTY_NAV_ITEM_FORM,
@@ -82,7 +83,8 @@ export function NavigationSectionPageView({ model }: NavigationSectionPageViewPr
         <h1 className={styles.title}>Меню навигации</h1>
         <p className={styles.subtitle}>
           Управление кнопками в шапке сайта и вложенным выпадающим меню: добавление, редактирование,
-          ссылки и иконки.
+          ссылки и иконки. Ниже — мобильное меню: какие кнопки в нижней панели телефона, какие в
+          блоке «Прочее».
         </p>
       </header>
 
@@ -724,6 +726,8 @@ export function NavigationSectionPageView({ model }: NavigationSectionPageViewPr
           </button>
         )}
       </section>
+
+      <MobileNavSection />
     </div>
   );
 }

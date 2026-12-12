@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { useAuth } from '@/features/auth';
-import { NAVIGATION_CACHE_TAG } from '@/shared/api/navigation';
+import { revalidateNavigationCache } from '@/shared/api/navigation';
 import { apiFetch } from '@/shared/lib/api-fetch';
 
 import {
@@ -21,18 +21,6 @@ import type {
   NavItem,
   PageMessage,
 } from '../navigation-section-page.types';
-
-/**
- * Сбрасывает SSR-кэш навигации (тег fetchNavigation в layout), чтобы правки меню сразу
- * попали в HTML всех страниц. Ответа не ждём: на сохранение он не влияет.
- */
-function revalidateNavigationCache(): void {
-  apiFetch('/api/revalidate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ tags: [NAVIGATION_CACHE_TAG] }),
-  }).catch((e) => console.warn('Revalidate navigation failed:', e));
-}
 
 export function useNavigationSectionPage() {
   const { getAuthHeaders } = useAuth();
