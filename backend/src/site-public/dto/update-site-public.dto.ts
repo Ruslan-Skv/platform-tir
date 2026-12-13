@@ -56,4 +56,15 @@ export class UpdateSitePublicDto {
   @IsOptional()
   @IsIn(['classic', 'sticky'])
   headerVariant?: 'classic' | 'sticky';
+
+  @ApiPropertyOptional({
+    description:
+      'Вариант отображения меню на телефоне (≤768px): classic (шапка и нижнее меню сплошными полосами) или ' +
+      'floating (при прокрутке — плавающие «пилюли» с матовым стеклом; поиск, «Назад» и «Записаться на замер» — ' +
+      'кнопки-иконки под шапкой). Не зависит от headerVariant и mobileNavVariant.',
+    enum: ['classic', 'floating'],
+  })
+  @IsOptional()
+  @IsIn(['classic', 'floating'])
+  mobileViewVariant?: 'classic' | 'floating';
 }

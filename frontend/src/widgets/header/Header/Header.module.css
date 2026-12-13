@@ -20,6 +20,16 @@
   }
 }
 
+/* Второй вариант отображения на телефоне («пилюля» при прокрутке): корень прозрачный —
+ * сплошной фон в начале страницы и «стекло» пилюли рисует сама мобильная шапка
+ * (MobileHeader.module.css, .pill) */
+@media (width <= 768px) {
+  .header[data-mobile-view='floating'],
+  .header[data-mobile-view='floating'] .mainHeader {
+    background: transparent;
+  }
+}
+
 .container {
   margin: 0 auto;
   max-width: 1280px;

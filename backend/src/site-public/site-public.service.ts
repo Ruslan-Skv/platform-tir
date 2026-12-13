@@ -29,6 +29,7 @@ export class SitePublicService {
       /** @deprecated Используйте rolesShowAdminLinkDesktop — то же значение для обратной совместимости. */
       rolesShowAdminLink: desktop,
       headerVariant: block?.headerVariant === 'sticky' ? 'sticky' : 'classic',
+      mobileViewVariant: block?.mobileViewVariant === 'floating' ? 'floating' : 'classic',
       /** Активные украшения публичного сайта; период показа публичка проверяет на клиенте. */
       decorations: decorationRows.map((row) => ({
         code: row.code,
@@ -79,16 +80,22 @@ export class SitePublicService {
           : (dto.rolesShowAdminLink as Prisma.InputJsonValue);
     }
 
+    // Варианты шапки (десктоп) и меню на телефоне меняются независимо друг от друга и от ролей
+    const variants = {
+      ...(dto.headerVariant !== undefined && { headerVariant: dto.headerVariant }),
+      ...(dto.mobileViewVariant !== undefined && { mobileViewVariant: dto.mobileViewVariant }),
+    };
+
     return this.prisma.sitePublicConfig.upsert({
       where: { id: 'main' },
       update: {
         ...(jsonValue !== undefined && { rolesShowAdminLink: jsonValue }),
-        ...(dto.headerVariant !== undefined && { headerVariant: dto.headerVariant }),
+        ...variants,
       },
       create: {
         id: 'main',
         rolesShowAdminLink: jsonValue ?? Prisma.JsonNull,
-        ...(dto.headerVariant !== undefined && { headerVariant: dto.headerVariant }),
+        ...variants,
       },
     });
   }

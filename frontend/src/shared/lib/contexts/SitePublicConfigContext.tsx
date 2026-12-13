@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { getSitePublicConfig } from '@/shared/api/site-public';
-import type { SitePublicDecoration } from '@/shared/api/site-public';
+import type { MobileViewVariant, SitePublicDecoration } from '@/shared/api/site-public';
 
 export type PublicHeaderVariant = 'classic' | 'sticky';
 
@@ -11,6 +11,11 @@ export interface SitePublicConfigState {
   rolesShowAdminLinkDesktop: string[];
   rolesShowAdminLinkMobile: string[];
   headerVariant: PublicHeaderVariant;
+  /**
+   * Вариант отображения меню на телефоне (≤768px): classic — сплошные шапка и нижнее меню;
+   * floating — при прокрутке они превращаются в «пилюли» с матовым стеклом.
+   */
+  mobileViewVariant: MobileViewVariant;
   /** Активные украшения публичного сайта (снег и т.п.). */
   decorations: SitePublicDecoration[];
   isLoading: boolean;
@@ -21,6 +26,7 @@ const defaultValue: SitePublicConfigState = {
   rolesShowAdminLinkDesktop: [],
   rolesShowAdminLinkMobile: [],
   headerVariant: 'classic',
+  mobileViewVariant: 'classic',
   decorations: [],
   isLoading: true,
   error: null,
@@ -43,6 +49,8 @@ export function SitePublicConfigProvider({ children }: { children: React.ReactNo
             rolesShowAdminLinkDesktop: desktop,
             rolesShowAdminLinkMobile: mobile,
             headerVariant: data.headerVariant === 'sticky' ? 'sticky' : 'classic',
+            // Бэкенд старее и не знает варианта — телефон показывается как раньше
+            mobileViewVariant: data.mobileViewVariant === 'floating' ? 'floating' : 'classic',
             decorations: data.decorations ?? [],
             isLoading: false,
             error: null,
@@ -55,6 +63,7 @@ export function SitePublicConfigProvider({ children }: { children: React.ReactNo
             rolesShowAdminLinkDesktop: [],
             rolesShowAdminLinkMobile: [],
             headerVariant: 'classic',
+            mobileViewVariant: 'classic',
             decorations: [],
             isLoading: false,
             error: err instanceof Error ? err : new Error(String(err)),

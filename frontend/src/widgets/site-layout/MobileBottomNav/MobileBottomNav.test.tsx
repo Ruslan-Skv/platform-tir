@@ -2,7 +2,7 @@
  * Нижняя панель телефона: кнопки и блок «Прочее» строятся из раскладки бэкенда,
  * а не из зашитого списка. Стили-модули в jest не транслируются: достаточно имён классов.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { MouseEvent, ReactNode } from 'react';
 
@@ -42,6 +42,7 @@ const mockState = {
   isAuthenticated: false,
   role: undefined as string | undefined,
   rolesShowAdminLinkMobile: [] as string[],
+  mobileViewVariant: 'classic' as 'classic' | 'floating',
   cartCount: 0,
   compareCount: 0,
   wishlistCount: 0,
@@ -99,7 +100,10 @@ jest.mock('@/features/forms', () => ({
 }));
 
 jest.mock('@/shared/lib/contexts/SitePublicConfigContext', () => ({
-  useSitePublicConfig: () => ({ rolesShowAdminLinkMobile: mockState.rolesShowAdminLinkMobile }),
+  useSitePublicConfig: () => ({
+    rolesShowAdminLinkMobile: mockState.rolesShowAdminLinkMobile,
+    mobileViewVariant: mockState.mobileViewVariant,
+  }),
 }));
 
 jest.mock('@/shared/lib/hooks', () => ({
@@ -156,12 +160,22 @@ function setLayout(
   };
 }
 
+/** Прокрутка страницы до `value` (px) — как настоящее событие scroll. */
+function scrollTo(value: number) {
+  act(() => {
+    Object.defineProperty(window, 'scrollY', { value, configurable: true, writable: true });
+    fireEvent.scroll(window);
+  });
+}
+
 beforeEach(() => {
   mockState.layout = EMPTY_LAYOUT;
   mockState.pathname = '/';
   mockState.isAuthenticated = false;
   mockState.role = undefined;
   mockState.rolesShowAdminLinkMobile = [];
+  mockState.mobileViewVariant = 'classic';
+  scrollTo(0);
   mockState.cartCount = 0;
   mockState.compareCount = 0;
   mockState.wishlistCount = 0;
@@ -328,5 +342,48 @@ describe('MobileBottomNav', () => {
     expect(within(navLandmark).queryByRole('button', { name: 'Прочее' })).not.toBeInTheDocument();
     expect(screen.queryByText('Сравнить')).not.toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('MobileBottomNav — второй вариант отображения («пилюля» при прокрутке)', () => {
+  it('в классическом варианте меню при прокрутке остаётся сплошной полосой', () => {
+    render(<MobileBottomNav />);
+
+    scrollTo(600);
+
+    expect(screen.getByRole('navigation', { name: 'Мобильная навигация' })).toHaveClass(
+      'bottomNav'
+    );
+    expect(screen.getByRole('navigation', { name: 'Мобильная навигация' })).not.toHaveClass(
+      'bottomNavPill'
+    );
+  });
+
+  it('во втором варианте при прокрутке меню превращается в «пилюлю», наверху — снова полоса', () => {
+    mockState.mobileViewVariant = 'floating';
+    render(<MobileBottomNav />);
+    const nav = screen.getByRole('navigation', { name: 'Мобильная навигация' });
+
+    scrollTo(600);
+    expect(nav).toHaveClass('bottomNavPill');
+
+    // Зона нечувствительности: чуть выше порога пилюля остаётся, наверху — исчезает
+    scrollTo(5);
+    expect(nav).toHaveClass('bottomNavPill');
+    scrollTo(0);
+    expect(nav).not.toHaveClass('bottomNavPill');
+  });
+
+  it('в «пилюле» кнопки и «Прочее» работают как раньше', () => {
+    mockState.mobileViewVariant = 'floating';
+    setLayout([system('cart', 'Корзина')], [system('measurement', 'Записаться на замер')]);
+    render(<MobileBottomNav />);
+    scrollTo(600);
+
+    expect(screen.getByRole('link', { name: 'Корзина' })).toHaveAttribute('href', '/cart');
+    fireEvent.click(screen.getByRole('button', { name: 'Прочее' }));
+    expect(screen.getByRole('dialog', { name: 'Дополнительные разделы' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Записаться на замер' }));
+    expect(mockState.openMeasurement).toHaveBeenCalledTimes(1);
   });
 });

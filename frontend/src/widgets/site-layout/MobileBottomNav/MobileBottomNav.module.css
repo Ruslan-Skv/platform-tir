@@ -10,12 +10,95 @@
   padding-bottom: env(safe-area-inset-bottom, 0);
   box-shadow: 0 -2px 10px rgb(0 0 0 / 0.06);
   isolation: isolate;
+  /* Для перехода в «пилюлю» и обратно (.bottomNavPill): плавно меняются отступы от краёв,
+   * фон и рамка — см. ниже */
+  transition:
+    background-color 0.3s ease,
+    border-color 0.3s ease,
+    bottom 0.35s cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 0.3s ease,
+    left 0.35s cubic-bezier(0.23, 1, 0.32, 1),
+    padding 0.35s cubic-bezier(0.23, 1, 0.32, 1),
+    right 0.35s cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .bottomNav {
   background: #171717;
   border-top-color: #374151;
   box-shadow: 0 -2px 10px rgb(0 0 0 / 0.3);
+}
+
+/* Второй вариант отображения меню на телефоне (floating): при прокрутке меню отлипает
+ * от краёв экрана и превращается в плавающую «пилюлю» с матовым стеклом — как шапка-«пилюля».
+ * Сам элемент меню не получает ни transform, ни фильтра: тогда полноэкранное затемнение
+ * «Прочее» (position: fixed внутри) остаётся привязанным к экрану. «Стекло» рисует ::before. */
+.bottomNav::before {
+  background: rgb(255 255 255 / 78%);
+  border: 1px solid rgb(229 229 229 / 50%);
+  border-radius: 999px;
+  bottom: 0;
+  box-shadow: 0 4px 24px rgb(0 0 0 / 6%);
+  content: '';
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+  transform: scaleX(0.5);
+  transition:
+    transform 0.6s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: -1;
+}
+
+/* Состояние после прокрутки: плавающая «пилюля». Клики ловят только кнопки меню и
+ * затемнение — поле вокруг пилюли не перекрывает страницу */
+.bottomNavPill {
+  background: transparent;
+  border-top-color: transparent;
+  bottom: calc(0.5rem + env(safe-area-inset-bottom, 0));
+  box-shadow: none;
+  left: 0.5rem;
+  padding-bottom: 0;
+  pointer-events: none;
+  right: 0.5rem;
+}
+
+.bottomNavPill::before {
+  backdrop-filter: blur(20px) saturate(1.4);
+  opacity: 1;
+  transform: scaleX(1);
+  transition:
+    transform 0.5s cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 0.35s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.bottomNavPill .barRow,
+.bottomNavPill .moreBackdrop {
+  pointer-events: auto;
+}
+
+/* В «пилюле» меню чуть компактнее по высоте (запас под него в странице тот же) и с отступом
+ * от полукруглых краёв */
+.bottomNavPill .list {
+  padding: 0.25rem 0 0.25rem 0.375rem;
+}
+
+.bottomNavPill .moreSlot {
+  padding-right: 0.5rem;
+}
+
+/* Тёмная тема — «стекло» пилюли (после общей тёмной темы меню: та же специфичность) */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .bottomNavPill {
+  background: transparent;
+  border-top-color: transparent;
+  box-shadow: none;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .bottomNavPill::before {
+  background: rgb(23 23 23 / 78%);
+  border-color: rgb(75 85 99 / 50%);
 }
 
 .barRow {
@@ -224,5 +307,13 @@ button.link {
 @media (width <= 768px) {
   .bottomNav {
     display: block;
+  }
+}
+
+/* Отключаем анимации при системной настройке «уменьшить движение» */
+@media (prefers-reduced-motion: reduce) {
+  .bottomNav,
+  .bottomNav::before {
+    transition: none;
   }
 }

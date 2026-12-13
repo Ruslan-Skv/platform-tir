@@ -11,13 +11,23 @@ export interface SitePublicDecoration {
   variant: string | null;
 }
 
+/**
+ * Вариант отображения меню публичного сайта на телефоне (≤768px).
+ * classic — шапка и нижнее меню сплошными полосами у краёв экрана;
+ * floating — при прокрутке они превращаются в плавающие «пилюли» с матовым стеклом, а поиск,
+ * «Назад» и «Записаться на замер» открепляются от шапки в кнопки-иконки под ней.
+ */
+export type MobileViewVariant = 'classic' | 'floating';
+
 export interface SitePublicConfig {
   rolesShowAdminLinkDesktop: string[];
   rolesShowAdminLinkMobile: string[];
   /** Совпадает с rolesShowAdminLinkDesktop (обратная совместимость). */
   rolesShowAdminLink?: string[];
-  /** Вариант шапки публичного сайта: classic | sticky. */
+  /** Вариант шапки публичного сайта (десктоп): classic | sticky. */
   headerVariant?: 'classic' | 'sticky';
+  /** Вариант отображения меню на телефоне: classic | floating. */
+  mobileViewVariant?: MobileViewVariant;
   /** Активные украшения публичного сайта (снег и т.п.). */
   decorations?: SitePublicDecoration[];
 }

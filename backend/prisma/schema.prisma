@@ -3345,6 +3345,10 @@ model SitePublicConfig {
   /// Вариант мобильного меню: bottom-more — «Прочее» кнопкой в нижней панели; header-burger — списком «Прочее»
   /// под кнопкой-бургером в шапке (тогда «Прочее» нет в панели и в неё входит ещё одна кнопка). Меняется через admin/navigation/mobile-nav.
   mobileNavVariant   String   @default("bottom-more")
+  /// Второй вариант отображения меню публичного сайта на телефоне (≤768px): classic — шапка и нижнее меню сплошными
+  /// полосами у краёв экрана; floating — при прокрутке они превращаются в плавающие «пилюли» с матовым стеклом, а поиск
+  /// и «Записаться на замер» открепляются в кнопки-иконки под шапкой. Меняется через admin/site-public/settings.
+  mobileViewVariant  String   @default("classic")
   updatedAt          DateTime @updatedAt
 
   @@map("site_public_config")

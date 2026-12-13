@@ -7,6 +7,12 @@ import { useCallback, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 
 import {
+  MOBILE_PILL_SCROLL_HYSTERESIS,
+  MOBILE_PILL_SCROLL_THRESHOLD,
+} from '@/shared/constants/mobile-nav';
+import { useSitePublicConfig } from '@/shared/lib/contexts/SitePublicConfigContext';
+import { useHeaderScrolled } from '@/widgets/header/useHeaderScrolled';
+import {
   MobileNavMorePanel,
   renderNavEntryIcon,
   useMobileNavEntries,
@@ -18,6 +24,7 @@ import styles from './MobileBottomNav.module.css';
 
 export function MobileBottomNav() {
   const { bottom: bottomEntries, more: moreEntries, variant, isLinkActive } = useMobileNavEntries();
+  const { mobileViewVariant } = useSitePublicConfig();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -27,6 +34,11 @@ export function MobileBottomNav() {
   // Во втором варианте меню «Прочее» открывает бургер в шапке — кнопки в панели нет
   const showMoreTrigger = variant === 'bottom-more' && moreEntries.length > 0;
 
+  // Второй вариант отображения («пилюля»): при прокрутке меню отлипает от краёв экрана и
+  // превращается в плавающую «стеклянную» пилюлю — вместе с шапкой, на том же пороге
+  const scrolled = useHeaderScrolled(MOBILE_PILL_SCROLL_THRESHOLD, MOBILE_PILL_SCROLL_HYSTERESIS);
+  const floating = mobileViewVariant === 'floating' && scrolled;
+
   useMobileNavPopupDismiss(moreOpen && showMoreTrigger, moreBtnRef, panelRef, closeMore);
 
   const isMoreRouteActive = moreEntries.some(
@@ -34,7 +46,10 @@ export function MobileBottomNav() {
   );
 
   return (
-    <nav className={styles.bottomNav} aria-label="Мобильная навигация">
+    <nav
+      className={floating ? `${styles.bottomNav} ${styles.bottomNavPill}` : styles.bottomNav}
+      aria-label="Мобильная навигация"
+    >
       {moreOpen && showMoreTrigger ? (
         <button
           type="button"
