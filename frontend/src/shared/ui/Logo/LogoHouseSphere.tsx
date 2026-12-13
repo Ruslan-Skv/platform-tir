@@ -70,8 +70,9 @@ type LogoHouseSphereProps = {
  * (HOUSE_SPHERE_TIMING: первый показ через несколько секунд после загрузки, дальше
  * периодически), и так же складывается.
  *
- * Точки двигаются напрямую по requestAnimationFrame, без ре-рендера React. В покое
- * (и там, где наведения нет — тач, «уменьшить движение») остаются обычные квадраты.
+ * Точки двигаются напрямую по requestAnimationFrame, без ре-рендера React. В покое остаются
+ * обычные квадраты. Наведение работает только при настоящем курсоре — на тач-устройствах
+ * сфера показывается только по расписанию, а при системном «уменьшить движение» её нет вовсе.
  */
 export function LogoHouseSphere({ squareClassNames }: LogoHouseSphereProps) {
   const squaresRef = useRef<SVGGElement>(null);
@@ -84,12 +85,13 @@ export function LogoHouseSphere({ squareClassNames }: LogoHouseSphereProps) {
     const hitArea = hitAreaRef.current;
     if (!squares || !layer || !hitArea) return;
 
-    // Анимация только для настоящего курсора: на тач-устройствах «наведение» залипает после тапа,
-    // а при системном «уменьшить движение» логотип остаётся статичным. Показы по расписанию —
-    // на тех же условиях.
-    const pointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    // Наведение включает сферу только при настоящем курсоре: на тач-устройствах «наведение»
+    // залипает после тапа. Показы по расписанию идут на любом устройстве, включая телефоны.
+    // При системном «уменьшить движение» логотип везде остаётся статичным.
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const isAllowed = () => pointer.matches && !reducedMotion.matches;
+    const isAllowed = () => !reducedMotion.matches;
+    const canHover = () => finePointer.matches && isAllowed();
     if (!isAllowed()) return;
 
     const particles = buildHouseSphereParticles();
@@ -156,7 +158,7 @@ export function LogoHouseSphere({ squareClassNames }: LogoHouseSphereProps) {
 
       // Страховка на случай, когда pointerleave не придёт: домик скрылся (шапка сменилась
       // на мобильную) или наведение стало недоступно
-      if (motion.hovering && (!isAllowed() || !hitArea.matches(':hover'))) {
+      if (motion.hovering && (!canHover() || !hitArea.matches(':hover'))) {
         setHouseSphereHover(motion, false, now);
       }
 
@@ -182,7 +184,7 @@ export function LogoHouseSphere({ squareClassNames }: LogoHouseSphereProps) {
     };
 
     const onEnter = (event: PointerEvent) => {
-      if (event.pointerType === 'touch' || !isAllowed()) return;
+      if (event.pointerType === 'touch' || !canHover()) return;
       setHouseSphereHover(motion, true, performance.now() / 1000);
       start();
     };
