@@ -384,23 +384,23 @@ describe('nextHouseSphereShow', () => {
     expect(nextHouseSphereShow(0)).toEqual({ from: 5, until: 10 });
   });
 
-  it('показы повторяются каждые 60 секунд', () => {
-    expect(HOUSE_SPHERE_TIMING.showEvery).toBe(60);
-    for (const from of [65, 125, 185]) {
+  it('показы повторяются каждые 20 секунд', () => {
+    expect(HOUSE_SPHERE_TIMING.showEvery).toBe(20);
+    for (const from of [25, 45, 65]) {
       expect(nextHouseSphereShow(from)).toEqual({ from, until: from + 5 });
     }
   });
 
   it('пока показа нет — ближайший будущий: до первого показа и в паузе между показами', () => {
     expect(nextHouseSphereShow(4.9)).toEqual({ from: 5, until: 10 });
-    expect(nextHouseSphereShow(10)).toEqual({ from: 65, until: 70 });
-    expect(nextHouseSphereShow(64.9)).toEqual({ from: 65, until: 70 });
+    expect(nextHouseSphereShow(10)).toEqual({ from: 25, until: 30 });
+    expect(nextHouseSphereShow(24.9)).toEqual({ from: 25, until: 30 });
   });
 
   it('во время показа — его окно, до последней секунды', () => {
     expect(nextHouseSphereShow(5)).toEqual({ from: 5, until: 10 });
     expect(nextHouseSphereShow(9.9)).toEqual({ from: 5, until: 10 });
-    expect(nextHouseSphereShow(69.9)).toEqual({ from: 65, until: 70 });
+    expect(nextHouseSphereShow(29.9)).toEqual({ from: 25, until: 30 });
   });
 });
 
@@ -452,7 +452,7 @@ describe('показ сферы по расписанию', () => {
 
       upcoming = nextHouseSphereShow(upcoming.until);
     }
-    expect(starts).toEqual([5, 65, 125]);
+    expect(starts).toEqual([5, 25, 45]);
   });
 
   it('наведение во время показа держит сферу и после его конца', () => {

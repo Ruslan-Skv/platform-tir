@@ -71,7 +71,7 @@ export const HOUSE_SPHERE_TIMING = {
   /** Показы сферы без наведения: первый начинается через showDelay секунд после загрузки
       страницы, дальше — каждые showEvery, и каждый длится showDuration (с). */
   showDelay: 5,
-  showEvery: 60,
+  showEvery: 20,
   showDuration: 5,
 } as const;
 
