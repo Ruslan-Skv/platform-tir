@@ -9,3 +9,4 @@ export { FormPerks } from './FormPerks';
 export type { FormPerksProps } from './FormPerks';
 export { FormSelect } from './FormSelect';
 export type { FormSelectOption, FormSelectProps } from './FormSelect';
+export { SubmissionError } from './SubmissionError';

@@ -6,7 +6,11 @@ import { UserAuthProvider } from '@/features/auth/context/UserAuthContext';
 import { MobileCatalogColumnsSync } from '@/features/catalog';
 import { FormModals, FormProvider } from '@/features/forms';
 import { PWAUpdatePrompt } from '@/features/pwa';
-import { SitePlatformFeedbackButton } from '@/features/site-feedback';
+import {
+  SiteFeedbackModal,
+  SiteFeedbackProvider,
+  SitePlatformFeedbackButton,
+} from '@/features/site-feedback';
 import { useTheme } from '@/features/theme';
 import { ApprovedOrderGuardProvider } from '@/shared/lib/contexts/ApprovedOrderGuardContext';
 import { CompareProvider } from '@/shared/lib/contexts/CompareContext';
@@ -43,24 +47,28 @@ export const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
           <ApprovedOrderGuardProvider>
             <FormProvider>
               <ChatSupportOpenProvider>
-                <div
-                  className="App"
-                  data-app-theme={isDarkTheme ? 'dark' : 'light'}
-                  suppressHydrationWarning
-                >
-                  <Background />
-                  <PublicSiteHeader />
+                <SiteFeedbackProvider>
+                  <div
+                    className="App"
+                    data-app-theme={isDarkTheme ? 'dark' : 'light'}
+                    suppressHydrationWarning
+                  >
+                    <Background />
+                    <PublicSiteHeader />
 
-                  <div className="mainContent">{children}</div>
+                    <div className="mainContent">{children}</div>
 
-                  <Footer />
-                  <MobileBottomNav />
-                  <ChatSupportWidget />
-                  <SitePlatformFeedbackButton />
-                  <FormModals />
-                  <PWAUpdatePrompt />
-                  <SiteDecorations />
-                </div>
+                    <Footer />
+                    <MobileBottomNav />
+                    <ChatSupportWidget />
+                    {/* На телефоне вход в обратную связь — кнопка в подвале, эта иконка скрыта */}
+                    <SitePlatformFeedbackButton />
+                    <SiteFeedbackModal />
+                    <FormModals />
+                    <PWAUpdatePrompt />
+                    <SiteDecorations />
+                  </div>
+                </SiteFeedbackProvider>
               </ChatSupportOpenProvider>
             </FormProvider>
           </ApprovedOrderGuardProvider>

@@ -1,0 +1,47 @@
+/*
+ * Кнопка обратной связи в подвале — та же иконка, что плавает на десктопе
+ * (SitePlatformFeedbackButton), в пилюле с подписью. Видна только на телефоне и планшете:
+ * там плавающая иконка отключена, а на десктопе вход был бы продублирован.
+ */
+
+.siteFeedbackButton {
+  align-items: center;
+  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 8%);
+  color: var(--color-text, #111);
+  cursor: pointer;
+  display: none;
+  font-size: 0.9375rem;
+  gap: 0.5rem;
+  margin-inline: auto;
+  margin-top: 0.5rem;
+  padding: 0.5rem 1rem 0.5rem 0.75rem;
+  transition:
+    box-shadow 0.2s,
+    background-color 0.2s;
+  white-space: nowrap;
+}
+
+.siteFeedbackButton:hover {
+  box-shadow: 0 6px 18px rgb(0 0 0 / 14%);
+}
+
+.siteFeedbackButton:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .siteFeedbackButton {
+  background: #1f2937;
+  border-color: #374151;
+  color: #f9fafb;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
+}
+
+@media (width <= 768px) {
+  .siteFeedbackButton {
+    display: inline-flex;
+  }
+}

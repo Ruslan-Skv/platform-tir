@@ -1,7 +1,5 @@
 'use client';
 
-import { ExclamationCircleIcon } from '@heroicons/react/24/outline';
-
 import React from 'react';
 
 import { Modal } from '@/shared/ui/Modal';
@@ -12,15 +10,7 @@ import { DirectorMessageForm } from '../DirectorMessageForm';
 import { MeasurementForm } from '../MeasurementForm';
 import { QuoteForm } from '../QuoteForm';
 import { SuccessMessage } from '../SuccessMessage';
-import styles from './FormModals.module.css';
-
-/** Сообщение сервера об ошибке отправки — под формой */
-const SubmissionError: React.FC<{ message: string }> = ({ message }) => (
-  <div className={styles.error} role="alert">
-    <ExclamationCircleIcon className={styles.errorIcon} aria-hidden="true" />
-    <span>{message}</span>
-  </div>
-);
+import { SubmissionError } from '../shared/SubmissionError';
 
 export const FormModals: React.FC = () => {
   const {

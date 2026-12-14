@@ -4,6 +4,7 @@ import React from 'react';
 
 import { useFormContext } from '@/features/forms';
 import actionButtonStyles from '@/features/forms/ui/ActionButtons/ActionButton.module.css';
+import { SiteFeedbackFooterButton } from '@/features/site-feedback';
 import type { CompanyInfo, SocialLinks } from '@/shared/constants/footer';
 import { getSafeHref } from '@/shared/lib/sanitize';
 import { Button } from '@/shared/ui/Button';
@@ -46,6 +47,9 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ companyInfo, soc
         >
           Письмо директору
         </Button>
+
+        {/* Видна только на телефоне и планшете: там плавающая иконка обратной связи отключена */}
+        <SiteFeedbackFooterButton />
       </div>
 
       <div className={styles.social}>

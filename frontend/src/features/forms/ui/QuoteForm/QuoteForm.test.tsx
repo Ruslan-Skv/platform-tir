@@ -14,6 +14,7 @@ import { QuoteForm } from './QuoteForm';
 jest.mock('./QuoteForm.module.css', () => mockCssProxy());
 jest.mock('../shared/ChoiceChips/ChoiceChips.module.css', () => mockCssProxy());
 jest.mock('../shared/FormSelect/FormSelect.module.css', () => mockCssProxy());
+jest.mock('../shared/SubmissionError/SubmissionError.module.css', () => mockCssProxy());
 jest.mock('../shared/FormField/FormField.module.css', () => mockCssProxy());
 jest.mock('../shared/FormFooter/FormFooter.module.css', () => mockCssProxy());
 jest.mock('../shared/FormPerks/FormPerks.module.css', () => mockCssProxy());

@@ -1,4 +1,11 @@
-import { getEmailError, getNameError, getPhoneError, getRequiredError } from './field-validation';
+import {
+  getEmailError,
+  getNameError,
+  getOptionalEmailError,
+  getOptionalPhoneError,
+  getPhoneError,
+  getRequiredError,
+} from './field-validation';
 
 describe('getRequiredError', () => {
   it('пустое значение — ошибка с заданным текстом; пробелы вокруг не в счёт', () => {
@@ -46,5 +53,26 @@ describe('getEmailError', () => {
   it('настоящий адрес — верен, пробелы вокруг не в счёт', () => {
     expect(getEmailError('anna@example.com')).toBeNull();
     expect(getEmailError(' anna.petrova@example.co.ru ')).toBeNull();
+  });
+});
+
+describe('необязательные контакты', () => {
+  it('пустые — в порядке: поле можно оставить как есть', () => {
+    expect(getOptionalEmailError('')).toBeNull();
+    expect(getOptionalEmailError('   ')).toBeNull();
+    expect(getOptionalPhoneError('')).toBeNull();
+    expect(getOptionalPhoneError('   ')).toBeNull();
+  });
+
+  it('заполненные с опечаткой — та же подсказка, что у обязательных', () => {
+    expect(getOptionalEmailError('anna@example')).toBe(
+      'Похоже, в адресе опечатка — проверьте email'
+    );
+    expect(getOptionalPhoneError('+7 (921) 555-12-')).toBe('Номер введён не полностью');
+  });
+
+  it('заполненные верно — в порядке', () => {
+    expect(getOptionalEmailError('anna@example.com')).toBeNull();
+    expect(getOptionalPhoneError('+7 (921) 555-12-34')).toBeNull();
   });
 });

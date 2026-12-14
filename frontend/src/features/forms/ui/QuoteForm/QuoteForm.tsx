@@ -160,7 +160,8 @@ export const QuoteForm: React.FC<QuoteFormProps> = ({
         address: contacts.address.trim(),
         comment: contacts.comment.trim(),
       }),
-    // Незаполненная заявка переживает закрытие модалки — вместе с выбором первого шага (согласие — нет)
+    // Незаполненная заявка переживает закрытие модалки — вместе с выбором первого шага (согласие — нет).
+    // Выбор — строкой JSON; пустой выбор — как пустое поле, иначе нетронутая форма оставляла бы черновик
     draft: {
       key: DRAFT_KEY,
       value: {
@@ -169,7 +170,7 @@ export const QuoteForm: React.FC<QuoteFormProps> = ({
         address: contacts.address,
         comment: contacts.comment,
         customOption,
-        selectedOptions: JSON.stringify(selectedOptions),
+        selectedOptions: selectedOptions.length > 0 ? JSON.stringify(selectedOptions) : '',
       },
     },
   });

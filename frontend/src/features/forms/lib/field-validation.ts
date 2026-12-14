@@ -24,6 +24,11 @@ export function getPhoneError(phone: string): string | null {
   return 'Номер должен начинаться с +7 или 8';
 }
 
+/** Необязательный телефон: пустой — в порядке, заполненный проверяется как обязательный */
+export function getOptionalPhoneError(phone: string): string | null {
+  return digitsOnlyPhone(phone) ? getPhoneError(phone) : null;
+}
+
 /** «что-то@что-то.что-то» без пробелов — для формы достаточно отличить настоящий адрес от опечатки */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -32,4 +37,9 @@ export function getEmailError(email: string): string | null {
   const trimmed = email.trim();
   if (!trimmed) return 'Укажите email';
   return EMAIL_RE.test(trimmed) ? null : 'Похоже, в адресе опечатка — проверьте email';
+}
+
+/** Необязательный email: пустой — в порядке, заполненный проверяется как обязательный */
+export function getOptionalEmailError(email: string): string | null {
+  return email.trim() ? getEmailError(email) : null;
 }
