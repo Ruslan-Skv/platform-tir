@@ -10,6 +10,11 @@ export interface ButtonProps {
   className?: string;
   type?: 'button' | 'submit' | 'reset';
   disabled?: boolean;
+  /**
+   * Выглядит как disabled (приглушён, без hover-эффектов) и объявлен aria-disabled, но
+   * остаётся кликабельным — чтобы форма могла объяснить, чего не хватает для отправки
+   */
+  ariaDisabled?: boolean;
   style?: React.CSSProperties;
   'data-action-button'?: string;
 }
@@ -22,18 +27,20 @@ export const Button: React.FC<ButtonProps> = ({
   className = '',
   type = 'button',
   disabled = false,
+  ariaDisabled = false,
   style,
   'data-action-button': dataActionButton,
 }) => {
   const variantClass = styles[variant] || '';
   const sizeClass = styles[size] || '';
-  const disabledClass = disabled ? styles.disabled : '';
+  const disabledClass = disabled || ariaDisabled ? styles.disabled : '';
 
   return (
     <button
       type={type}
-      onClick={onClick}
+      onClick={ariaDisabled ? undefined : onClick}
       disabled={disabled}
+      aria-disabled={ariaDisabled || undefined}
       className={`${styles.base} ${variantClass} ${sizeClass} ${disabledClass} ${className}`}
       style={style}
       data-action-button={dataActionButton}

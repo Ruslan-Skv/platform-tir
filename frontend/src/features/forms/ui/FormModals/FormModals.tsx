@@ -1,5 +1,7 @@
 'use client';
 
+import { ExclamationCircleIcon } from '@heroicons/react/24/outline';
+
 import React from 'react';
 
 import { Modal } from '@/shared/ui/Modal';
@@ -11,6 +13,14 @@ import { MeasurementForm } from '../MeasurementForm';
 import { QuoteForm } from '../QuoteForm';
 import { SuccessMessage } from '../SuccessMessage';
 import styles from './FormModals.module.css';
+
+/** Сообщение сервера об ошибке отправки — под формой */
+const SubmissionError: React.FC<{ message: string }> = ({ message }) => (
+  <div className={styles.error} role="alert">
+    <ExclamationCircleIcon className={styles.errorIcon} aria-hidden="true" />
+    <span>{message}</span>
+  </div>
+);
 
 export const FormModals: React.FC = () => {
   const {
@@ -36,8 +46,8 @@ export const FormModals: React.FC = () => {
         isOpen={measurementModal.isOpen}
         onClose={handleCloseMeasurement}
         title="Запись на бесплатный замер"
-        size="lg"
-        compactOnMobile
+        size="md"
+        glass
       >
         {formSubmission.success ? (
           <SuccessMessage
@@ -46,13 +56,9 @@ export const FormModals: React.FC = () => {
             onClose={handleCloseMeasurement}
           />
         ) : (
-          <MeasurementForm
-            onSubmit={handleMeasurementSubmit}
-            onCancel={handleCloseMeasurement}
-            loading={formSubmission.loading}
-          />
+          <MeasurementForm onSubmit={handleMeasurementSubmit} loading={formSubmission.loading} />
         )}
-        {formSubmission.error && <div className={styles.error}>{formSubmission.error}</div>}
+        {formSubmission.error && <SubmissionError message={formSubmission.error} />}
       </Modal>
 
       {/* Модалка обратного звонка */}
@@ -76,7 +82,7 @@ export const FormModals: React.FC = () => {
             loading={formSubmission.loading}
           />
         )}
-        {formSubmission.error && <div className={styles.error}>{formSubmission.error}</div>}
+        {formSubmission.error && <SubmissionError message={formSubmission.error} />}
       </Modal>
 
       {/* Модалка письма директору */}
@@ -99,7 +105,7 @@ export const FormModals: React.FC = () => {
             loading={formSubmission.loading}
           />
         )}
-        {formSubmission.error && <div className={styles.error}>{formSubmission.error}</div>}
+        {formSubmission.error && <SubmissionError message={formSubmission.error} />}
       </Modal>
 
       {/* Модалка «Рассчитать стоимость» */}
@@ -122,7 +128,7 @@ export const FormModals: React.FC = () => {
             loading={formSubmission.loading}
           />
         )}
-        {formSubmission.error && <div className={styles.error}>{formSubmission.error}</div>}
+        {formSubmission.error && <SubmissionError message={formSubmission.error} />}
       </Modal>
     </>
   );

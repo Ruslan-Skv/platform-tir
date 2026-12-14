@@ -1,0 +1,150 @@
+/*
+ * Пилюли-радиокнопки форм публичного сайта: варианты в один ряд, ширина поровну.
+ * Невыбранная — «стекло», выбранная — матовый синий, как активные ярлычки разделов сайта.
+ *
+ * label.chip, а не .chip: общая модалка задаёт всем <label> внутри контента блочный вид,
+ * мелкий жирный текст и отступ снизу (`.content :where(label)`) — перекрывает только
+ * большая специфичность.
+ */
+
+.chips {
+  display: grid;
+  gap: 0.25rem;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+label.chip {
+  --chip-bg: rgb(255 255 255 / 56%);
+  --chip-border: rgb(17 24 39 / 8%);
+  --chip-text: #374151;
+
+  align-items: center;
+  background: var(--chip-bg);
+  border: 1px solid var(--chip-border);
+  border-radius: 0.625rem;
+  color: var(--chip-text);
+  cursor: pointer;
+  display: flex;
+  font-size: inherit;
+  font-weight: inherit;
+  justify-content: center;
+  margin: 0;
+  min-height: 2.75rem;
+  min-width: 0;
+  padding: 0.25rem;
+  position: relative;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.25s ease,
+    color 0.2s ease,
+    transform 0.25s cubic-bezier(0.23, 1, 0.32, 1);
+  user-select: none;
+}
+
+label.chip:hover {
+  background: rgb(255 255 255 / 78%);
+  border-color: rgb(17 24 39 / 15%);
+  transform: translateY(-1px);
+}
+
+label.chip:active {
+  transform: scale(0.96);
+}
+
+/* Выбранная — матовый синий, как активный ярлычок «Видов мебели» (.categoryTab[data-active]
+   в разделах сайта): рамка и текст тоном, лёгкая заливка, без свечения */
+label.chip[data-active] {
+  animation: chipSelect 0.32s cubic-bezier(0.23, 1, 0.32, 1);
+  background: rgba(122, 178, 226, 0.12);
+  border-color: #7fb3e3;
+  color: #2a6db5;
+}
+
+label.chip[data-active]:hover {
+  background: rgba(122, 178, 226, 0.2);
+  border-color: #7fb3e3;
+}
+
+/* Клавиатурный фокус — ореол тем же синим тоном, что и рамка активного поля */
+label.chip:has(.input:focus-visible) {
+  box-shadow: 0 0 0 3px rgba(42, 109, 181, 0.3);
+}
+
+label.chip[data-active]:has(.input:focus-visible) {
+  box-shadow: 0 0 0 3px rgba(42, 109, 181, 0.45);
+}
+
+/* Радиокнопка невидима, но занимает всю пилюлю: тап по пилюле приходится в неё */
+.input {
+  appearance: none;
+  border: none;
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  padding: 0;
+  position: absolute;
+  width: 100%;
+  z-index: 1;
+}
+
+.input:focus-visible {
+  box-shadow: none;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+@keyframes chipSelect {
+  0% {
+    transform: scale(0.94);
+  }
+
+  60% {
+    transform: scale(1.05);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) label.chip {
+  --chip-bg: rgb(255 255 255 / 7%);
+  --chip-border: rgb(255 255 255 / 10%);
+  --chip-text: #d1d5db;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) label.chip:hover {
+  background: rgb(255 255 255 / 13%);
+  border-color: rgb(255 255 255 / 18%);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) label.chip[data-active] {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: #3b6ea5;
+  color: #93c5fd;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) label.chip[data-active]:hover {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: #3b6ea5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  label.chip {
+    animation: none;
+    transition: none;
+  }
+
+  label.chip:hover,
+  label.chip:active {
+    transform: none;
+  }
+}

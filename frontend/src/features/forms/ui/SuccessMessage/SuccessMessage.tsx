@@ -15,7 +15,9 @@ export interface SuccessMessageProps {
 export const SuccessMessage: React.FC<SuccessMessageProps> = ({ title, message, onClose }) => {
   return (
     <div className={styles.container}>
-      <CheckCircleIcon className={styles.icon} />
+      <span className={styles.badge}>
+        <CheckCircleIcon className={styles.icon} />
+      </span>
 
       <h3 className={styles.title}>{title}</h3>
 

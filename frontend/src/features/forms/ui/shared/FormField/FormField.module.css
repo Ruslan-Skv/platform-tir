@@ -1,0 +1,232 @@
+/*
+ * Поле формы публичного сайта: подпись и контрол в одном «стеклянном» блоке. Компактнее
+ * подписи над полем и читается на стеклянной панели модалки (Modal glass).
+ *
+ * Рамка поля показывает его состояние: активное (в фокусе) — синим тоном стекла модалки,
+ * заполненное верно — зелёным, ошибка — красным.
+ *
+ * label.label, а не .label: общая модалка задаёт всем <label> внутри контента жирный мелкий
+ * текст с отступом (`.content :where(label)`) — перекрывает только большая специфичность.
+ */
+
+.field {
+  --field-bg: rgb(255 255 255 / 62%);
+  --field-bg-hover: rgb(255 255 255 / 76%);
+  --field-bg-focus: rgb(255 255 255 / 94%);
+  --field-border: rgb(17 24 39 / 8%);
+  --field-border-hover: rgb(17 24 39 / 15%);
+  --field-label: #6b7280;
+  --field-text: #111827;
+  --field-placeholder: #9ca3af;
+  /* Активное поле (фокус, открытый список) — тон стекла модалки */
+  --field-active-rgb: 42 109 181;
+  /* Заполнено верно — тот же зелёный, что у отмеченного согласия */
+  --field-ok-bg: rgb(220 252 231 / 52%);
+  --field-ok-bg-hover: rgb(220 252 231 / 82%);
+  --field-ok-border: #86efac;
+  --field-ok-border-hover: #5fd68f;
+  /* Ошибка заполнения */
+  --field-error: #dc2626;
+  --field-error-bg: rgb(254 226 226 / 60%);
+
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: 0.875rem;
+  box-sizing: border-box;
+  color: inherit;
+  cursor: text;
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  min-width: 0;
+  padding: 0.375rem 0.875rem;
+  position: relative;
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.field:hover {
+  background: var(--field-bg-hover);
+  border-color: var(--field-border-hover);
+}
+
+/* Заполнено верно — зелёная рамка и лёгкая зелёная подложка. Активное поле (в фокусе
+ * или с открытым списком) — всегда синее, даже под курсором */
+.field[data-valid]:not(:focus-within, [data-field-active]) {
+  background: var(--field-ok-bg);
+  border-color: var(--field-ok-border);
+}
+
+.field[data-valid]:not(:focus-within, [data-field-active]):hover {
+  background: var(--field-ok-bg-hover);
+  border-color: var(--field-ok-border-hover);
+}
+
+/* Активное поле: в фокусе или с открытым списком (data-field-active ставит поле-выбор:
+ * при открытом списке фокус в самом списке, а не у кнопки). Поле «уплотняется» до почти
+ * белого — введённый текст не спорит со стеклом; рамка и ореол — синие */
+.field:focus-within,
+.field[data-field-active] {
+  background: var(--field-bg-focus);
+  border-color: rgb(var(--field-active-rgb) / 0.75);
+  box-shadow: 0 0 0 3px rgb(var(--field-active-rgb) / 0.16);
+}
+
+/* Ошибка: красная рамка держится и в фокусе — ореол показывает, где курсор */
+.field[data-invalid] {
+  background: var(--field-error-bg);
+  border-color: var(--field-error);
+}
+
+.field[data-invalid]:focus-within {
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.18);
+}
+
+.caption {
+  align-items: baseline;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: space-between;
+  min-height: 0.9375rem;
+}
+
+.label {
+  color: var(--field-label);
+  cursor: text;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.2s ease;
+  white-space: nowrap;
+}
+
+label.label {
+  color: var(--field-label);
+  display: block;
+  font-weight: 400;
+  margin: 0;
+}
+
+.field:focus-within .label,
+.field[data-field-active] .label {
+  color: rgb(var(--field-active-rgb));
+}
+
+.field[data-invalid] .label {
+  color: var(--field-error);
+}
+
+.required {
+  color: rgb(var(--field-active-rgb));
+}
+
+.hint {
+  color: var(--field-placeholder);
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+/* Пояснение ошибки — под контролом, в тоне рамки */
+.error {
+  animation: errorIn 0.2s ease both;
+  color: var(--field-error);
+  font-size: 0.75rem;
+  line-height: 1.25;
+  margin-top: 0.125rem;
+  overflow-wrap: anywhere;
+}
+
+/* Контролы прозрачные: рамку, фон и фокус рисует сам блок */
+.field input,
+.field textarea {
+  appearance: none;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--field-text);
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.5;
+  margin: 0;
+  min-width: 0;
+  outline: none;
+  padding: 0;
+  width: 100%;
+}
+
+.field input {
+  height: 1.5rem;
+}
+
+.field input:focus-visible,
+.field textarea:focus-visible {
+  box-shadow: none;
+}
+
+.field input::placeholder,
+.field textarea::placeholder {
+  color: var(--field-placeholder);
+  opacity: 1;
+}
+
+/* Автозаполнение Chrome красит поле в голубой — на стекле заметно; фон остаётся прозрачным */
+.field input:-webkit-autofill {
+  -webkit-text-fill-color: var(--field-text);
+  transition: background-color 999999s ease-in-out 0s;
+}
+
+.field textarea {
+  display: block;
+  height: 1.5rem;
+  max-height: 8rem;
+  overflow-y: hidden;
+  resize: none;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .field {
+  --field-bg: rgb(255 255 255 / 6%);
+  --field-bg-hover: rgb(255 255 255 / 9%);
+  --field-bg-focus: rgb(255 255 255 / 14%);
+  --field-border: rgb(255 255 255 / 10%);
+  --field-border-hover: rgb(255 255 255 / 18%);
+  --field-label: #9ca3af;
+  --field-text: #f3f4f6;
+  --field-placeholder: #6b7280;
+  --field-active-rgb: 147 197 253;
+  --field-ok-bg: rgb(22 101 52 / 32%);
+  --field-ok-bg-hover: rgb(22 101 52 / 45%);
+  --field-ok-border: rgb(74 222 128 / 50%);
+  --field-ok-border-hover: rgb(74 222 128 / 75%);
+  --field-error: #f87171;
+  --field-error-bg: rgb(127 29 29 / 40%);
+}
+
+@keyframes errorIn {
+  from {
+    opacity: 0;
+    transform: translateY(-0.125rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field,
+  .label {
+    transition: none;
+  }
+
+  .error {
+    animation: none;
+  }
+}

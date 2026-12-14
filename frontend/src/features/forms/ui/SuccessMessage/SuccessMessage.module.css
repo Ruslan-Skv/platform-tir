@@ -1,32 +1,120 @@
+/*
+ * «Заявка принята» в модалке формы: галочка в зелёном «ореоле» прорисовывается,
+ * заголовок и текст всплывают следом.
+ *
+ * Селекторы с .container (родителем): общая модалка задаёт заголовкам и абзацам внутри
+ * контента свои отступы и шрифт (`.content :where(h3)`, `.content :where(p)`).
+ */
+
 .container {
-  padding: 2rem 0;
+  align-items: center;
+  animation: successIn 0.45s cubic-bezier(0.23, 1, 0.32, 1) both;
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem 0.5rem 1rem;
   text-align: center;
 }
 
-.icon {
-  color: #10b981;
-  height: 4rem;
-  margin: 0 auto 1rem;
-  width: 4rem;
+.badge {
+  align-items: center;
+  animation: successBadgeIn 0.5s cubic-bezier(0.23, 1, 0.32, 1) both;
+  background: #dcfce7;
+  border-radius: 999px;
+  box-shadow: 0 0 0 0.5rem rgb(220 252 231 / 45%);
+  display: flex;
+  height: 4.25rem;
+  justify-content: center;
+  margin-bottom: 1.25rem;
+  width: 4.25rem;
 }
 
-.title {
+.icon {
+  color: #059669;
+  height: 2.25rem;
+  width: 2.25rem;
+}
+
+/* Галочка «прорисовывается»: контур круга с галочкой — один path длиной около 66 */
+.icon path {
+  animation: successDraw 0.6s 0.15s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+  stroke-dasharray: 70;
+  stroke-dashoffset: 70;
+}
+
+.container .title {
   color: #111827;
   font-size: 1.25rem;
   font-weight: 600;
-  margin-bottom: 0.5rem;
+  line-height: 1.25;
+  margin: 0 0 0.375rem;
 }
 
-.message {
+.container .message {
   color: #6b7280;
-  margin-bottom: 1.5rem;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  margin: 0 0 1.25rem;
+  max-width: 26rem;
 }
 
-/* Темная тема */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .title {
-  color: #fff;
+@keyframes successIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .message {
+@keyframes successBadgeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes successDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Тёмная тема */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .badge {
+  background: rgb(16 185 129 / 16%);
+  box-shadow: 0 0 0 0.5rem rgb(16 185 129 / 10%);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .icon {
+  color: #34d399;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .container .title {
+  color: #f9fafb;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .container .message {
   color: #9ca3af;
+}
+
+/* Отключаем анимации при системной настройке «уменьшить движение» */
+@media (prefers-reduced-motion: reduce) {
+  .container,
+  .badge {
+    animation: none;
+  }
+
+  .icon path {
+    animation: none;
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
 }

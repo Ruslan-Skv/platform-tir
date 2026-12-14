@@ -6,6 +6,7 @@ export { useWishlist } from '../contexts/WishlistContext';
 export { useCompare } from './useCompare';
 export { useCart } from './useCart';
 export { usePhotoMobileLayout } from './usePhotoMobileLayout';
+export { usePhoneLayout } from './usePhoneLayout';
 export { usePublicSiteEditMode } from './usePublicSiteEditMode';
 export { useCanEditCatalogOnPublic } from './useCanEditCatalogOnPublic';
 export { useBrowserHistoryNavigation } from './useBrowserHistoryNavigation';

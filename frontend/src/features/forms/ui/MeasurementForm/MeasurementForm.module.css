@@ -1,150 +1,186 @@
+/*
+ * «Запись на бесплатный замер» — форма на стеклянной панели модалки (Modal glass).
+ * Поля и пилюли дат — общие примитивы (../shared); здесь сетка и то, что относится
+ * к форме целиком.
+ *
+ * Селекторы вида ul.perks, .form .consent — с элементом или родителем: общая модалка
+ * задаёт спискам и <label> внутри контента свои отступы и шрифт (`.content :where(…)`),
+ * их перекрывает только большая специфичность.
+ */
+
 .form {
+  padding: 0 0.375rem;
+}
+
+/* Что входит в бесплатный замер — строкой с иконками, как пункты в шапке разделов сайта */
+ul.perks {
+  color: #6b7280;
   display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  gap: 0.125rem 0.875rem;
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
 }
 
-.gridRow1 {
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: 1fr;
-}
-
-.gridRow2 {
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: 1fr;
-}
-
-.label {
-  color: #374151;
-  display: block;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  margin-bottom: 0.125rem;
-}
-
-.input {
-  background: #fff;
-  border: 1px solid #d1d5db;
-  border-radius: 0.375rem;
-  box-sizing: border-box;
-  color: #111827;
-  font-size: 0.9375rem;
-  padding: 0.375rem 0.625rem;
-  width: 100%;
-  transition:
-    border-color 0.35s ease,
-    box-shadow 0.35s ease;
-}
-
-.input::placeholder {
-  color: #6b7280;
-  opacity: 1;
-}
-
-.input:focus {
-  outline: none;
-}
-
-.input:focus-visible {
-  border-color: rgb(var(--color-accent-rgb) / 0.5);
-  box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb) / 0.2);
-}
-
-/* Явный светлый вид: иначе при body color-scheme: light dark нативный select на телефоне тянет тёмный chrome */
-.select {
-  appearance: none;
-  -webkit-appearance: none;
-  background-color: #fff;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath fill='%236b7280' d='M2 3h6L5 7z'/%3E%3C/svg%3E");
-  background-position: right 0.625rem center;
-  background-repeat: no-repeat;
-  background-size: 0.625rem;
-  border: 1px solid #d1d5db;
-  border-radius: 0.375rem;
-  box-sizing: border-box;
-  color: #111827;
-  color-scheme: light;
-  cursor: pointer;
-  font-size: 0.9375rem;
-  padding: 0.375rem 1.875rem 0.375rem 0.625rem;
-  width: 100%;
-  transition:
-    border-color 0.35s ease,
-    box-shadow 0.35s ease;
-}
-
-.select option {
-  background-color: #fff;
-  color: #111827;
-  font-size: inherit;
-}
-
-.select:focus {
-  outline: none;
-}
-
-.select:focus-visible {
-  border-color: rgb(var(--color-accent-rgb) / 0.5);
-  box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb) / 0.2);
-}
-
-.textarea {
-  background: #fff;
-  border: 1px solid #d1d5db;
-  border-radius: 0.375rem;
-  box-sizing: border-box;
-  color: #111827;
-  font-size: 0.9375rem;
-  min-height: 3rem;
-  padding: 0.375rem 0.625rem;
-  resize: vertical;
-  width: 100%;
-  transition:
-    border-color 0.35s ease,
-    box-shadow 0.35s ease;
-}
-
-.textarea:focus {
-  outline: none;
-}
-
-.textarea:focus-visible {
-  border-color: rgb(var(--color-accent-rgb) / 0.5);
-  box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb) / 0.2);
-}
-
-.textarea::placeholder {
-  color: #6b7280;
-  opacity: 1;
-}
-
-.info {
-  background: #dbeafe;
-  border: 1px solid #93c5fd;
-  border-radius: 0.375rem;
-  padding: 0.5rem 0.75rem;
-}
-
-.infoContent {
+/* line-height в целых пикселях (16px): дробная высота строки уводила кнопку под формой
+   на «полупиксель», и её рамка размывалась */
+.perks li {
   align-items: center;
-  display: flex;
-  gap: 0.5rem;
+  display: inline-flex;
+  gap: 0.375rem;
+  line-height: 1rem;
+  margin: 0;
+  white-space: nowrap;
 }
 
-.infoSvg {
-  color: #2563eb;
+/* Зелёная галочка — «это уже входит», как у преимуществ в разделах сайта */
+.perksIcon {
+  color: #059669;
   flex-shrink: 0;
-  height: 1rem;
-  width: 1rem;
+  height: 0.9375rem;
+  width: 0.9375rem;
 }
 
-.infoText {
-  color: #1e40af;
+/* Телефон: короткие поля — в два столбца (телефону чуть больше — номер длиннее имени),
+   остальные — на всю ширину */
+.grid {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+}
+
+.fieldAddress,
+.fieldHalf {
+  grid-column: 1 / -1;
+}
+
+.dateWeekday {
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  opacity: 0.72;
+  text-transform: capitalize;
+}
+
+.dateDay {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.dateMonth {
+  font-size: 0.6875rem;
+  font-weight: 400;
+  margin-left: 0.1875rem;
+  opacity: 0.8;
+}
+
+/* Согласие — строка-«стекло»; отмеченная подкрашивается зелёным */
+.form .consent {
+  align-items: center;
+  background: rgb(255 255 255 / 46%);
+  border: 1px solid rgb(17 24 39 / 8%);
+  border-radius: 0.875rem;
+  box-sizing: border-box;
+  color: #4b5563;
   font-size: 0.8125rem;
-  line-height: 1.3;
+  font-weight: 400;
+  gap: 0.75rem;
+  line-height: 1rem;
+  margin: 0.75rem 0 0;
+  padding: 0.625rem 0.875rem;
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+/* Отмеченное согласие — зелёно-салатовое: «готово», а не выделение акцентом */
+.form .consent:has(input:checked) {
+  background: rgb(220 252 231 / 90%);
+  border-color: #86efac;
+}
+
+/* Фокус чекбокса — ореол тем же синим, что и рамка активного поля */
+.form .consent:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px rgb(42 109 181 / 0.2);
+}
+
+/* Попытка отправить без согласия: строка вздрагивает и остаётся красной — как поле с ошибкой */
+.form .consentAttention {
+  animation: consentAttention 0.45s cubic-bezier(0.23, 1, 0.32, 1);
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.16);
+}
+
+/* Чекбокс свой: галочка «прорисовывается» при отметке */
+.form .consent input[type='checkbox'] {
+  appearance: none;
+  background: #ffffff;
+  border: 1.5px solid #d1d5db;
+  border-radius: 0.4375rem;
+  box-shadow: none;
+  cursor: pointer;
+  display: grid;
+  flex: 0 0 auto;
+  height: 1.25rem;
+  margin: 0;
+  place-content: center;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    scale 0.15s ease;
+  width: 1.25rem;
+}
+
+.form .consent input[type='checkbox']::before {
+  border-bottom: 2px solid #ffffff;
+  border-left: 2px solid #ffffff;
+  content: '';
+  height: 0.4375rem;
+  margin-top: -0.1875rem;
+  transform: rotate(-45deg) scale(0);
+  transition: transform 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+  width: 0.75rem;
+}
+
+.form .consent input[type='checkbox']:checked {
+  background: #16a34a;
+  border-color: #16a34a;
+}
+
+.form .consent input[type='checkbox']:checked::before {
+  transform: rotate(-45deg) scale(1);
+}
+
+.form .consent input[type='checkbox']:active {
+  scale: 0.88;
+}
+
+.form .consent input[type='checkbox']:focus-visible {
+  box-shadow: 0 0 0 3px rgb(42 109 181 / 0.3);
+}
+
+.consentHint {
+  animation: consentHintIn 0.25s ease both;
+  color: #dc2626;
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  margin: 0.375rem 0 0 0.25rem;
+}
+
+.footer {
+  transition: opacity 0.15s ease;
+}
+
+/* Открытый список «Интересующего товара» накрывает низ формы, и то, что выглядывает из-под
+ * его кромки (верх розовой кнопки), читается как дефект. Пока список открыт — низ не показываем */
+.form:has([role='listbox']) .footer {
+  opacity: 0;
 }
 
 .actions {
@@ -152,153 +188,212 @@
   display: flex;
   gap: 0.5rem;
   justify-content: flex-end;
-  padding-top: 0.5rem;
+  margin-top: 0.875rem;
 }
 
-.actionButton {
-  flex-shrink: 0;
+/* Пилюля, как кнопки в шапке сайта; высота — под палец */
+.form .actionButton {
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  min-height: 2.875rem;
+  padding: 0.5625rem 1.5rem;
   white-space: nowrap;
 }
 
-/* Темная тема */
-:where(html[data-theme='dark'], [data-app-theme='dark']) .label {
-  color: #d1d5db;
+.form .submitButton {
+  flex: 0 1 auto;
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .input {
-  background: #374151;
-  border-color: #4b5563;
-  color: #fff;
+.submitInner {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.5rem;
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .input:focus-visible,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .select:focus-visible,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .textarea:focus-visible {
-  border-color: rgb(var(--color-accent-rgb-dark-legacy) / 0.5);
-  box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb-dark-legacy) / 0.25);
+.submitArrow {
+  height: 1.125rem;
+  transition: transform 0.25s cubic-bezier(0.23, 1, 0.32, 1);
+  width: 1.125rem;
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .select {
-  background-color: #374151;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath fill='%239ca3af' d='M2 3h6L5 7z'/%3E%3C/svg%3E");
-  border-color: #4b5563;
-  color: #d1d5db;
-  color-scheme: dark;
+/* aria-disabled — форма ещё не готова: кнопка приглушена, стрелка стоит на месте */
+.submitButton:not(:disabled, [aria-disabled='true']):hover .submitArrow {
+  transform: translateX(0.1875rem);
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .select option {
-  background-color: #374151;
-  color: #d1d5db;
+.spinner {
+  animation: spinnerRotate 0.8s linear infinite;
+  border: 2px solid rgb(255 255 255 / 40%);
+  border-radius: 50%;
+  border-top-color: #ffffff;
+  display: inline-block;
+  height: 1rem;
+  margin-right: 0.5rem;
+  vertical-align: -0.1875rem;
+  width: 1rem;
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .textarea {
-  background: #374151;
-  border-color: #4b5563;
-  color: #fff;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .info {
-  background: rgb(30 58 138 / 20%);
-  border-color: #1e40af;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .infoText {
-  color: #93c5fd;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .infoSvg {
-  color: #60a5fa;
-}
-
-/* Мобильная адаптация — компактная высота */
-@media (width <= 767px) {
-  .form {
-    gap: 0.5rem;
-    padding: 0 0.125rem;
+@keyframes consentAttention {
+  0%,
+  100% {
+    transform: translateX(0);
   }
 
-  .gridRow1,
-  .gridRow2 {
-    gap: 0.5rem;
+  20% {
+    transform: translateX(-0.375rem);
   }
 
-  .label {
-    font-size: 0.75rem;
-    margin-bottom: 0.0625rem;
+  40% {
+    transform: translateX(0.375rem);
   }
 
-  .input,
-  .textarea {
-    font-size: 0.875rem;
-    min-height: 2.375rem;
-    padding: 0.3125rem 0.5rem;
+  60% {
+    transform: translateX(-0.25rem);
   }
 
-  .select {
-    background-position: right 0.45rem center;
-    background-size: 0.55rem;
-    font-size: 0.8125rem;
-    min-height: 2.375rem;
-    padding: 0.3125rem 1.625rem 0.3125rem 0.5rem;
-  }
-
-  .textarea {
-    min-height: 3.25rem;
-  }
-
-  .info {
-    padding: 0.3125rem 0.5rem;
-  }
-
-  .infoContent {
-    gap: 0.375rem;
-  }
-
-  .infoSvg {
-    height: 0.875rem;
-    width: 0.875rem;
-  }
-
-  .infoText {
-    font-size: 0.75rem;
-    line-height: 1.25;
-  }
-
-  .actions {
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-    justify-content: center;
-    padding-top: 0.25rem;
-    width: 100%;
-  }
-
-  .actionButtonCancel.actionButtonCancel {
-    font-size: 0.8125rem;
-    padding: 0.3125rem 0.5rem;
+  80% {
+    transform: translateX(0.25rem);
   }
 }
 
-/* Десктоп — компактно, без скролла */
+@keyframes consentHintIn {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes spinnerRotate {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Десктоп: шесть колонок — имя, телефон и адрес в ряд, дальше поля по половине,
+ * даты замера (семь пилюль) — целой строкой */
 @media (width >= 768px) {
   .form {
-    gap: 0.625rem;
     padding: 0 0.5rem;
   }
 
-  .gridRow1 {
-    gap: 0.625rem;
-    grid-template-columns: repeat(4, 1fr);
+  ul.perks {
+    font-size: 0.8125rem;
   }
 
-  .gridRow2 {
-    gap: 0.625rem;
-    grid-template-columns: repeat(2, 1fr);
+  .grid {
+    gap: 0.75rem;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .fieldContact,
+  .fieldAddress {
+    grid-column: auto / span 2;
+  }
+
+  .fieldHalf {
+    grid-column: auto / span 3;
+  }
+
+  .fieldDates {
+    grid-column: 1 / -1;
+  }
+
+  /* Список «Интересующего товара» — на всю строку (поле и комментарий рядом): колонки
+   * широкие, и названия не переносятся */
+  .fieldHalf [role='listbox'] {
+    width: calc(200% + 0.75rem);
   }
 }
 
-@media (width >= 768px) and (width < 960px) {
-  .gridRow1 {
-    grid-template-columns: repeat(2, 1fr);
+@media (width <= 767px) {
+  .actions {
+    justify-content: stretch;
+    margin-top: 0.75rem;
+  }
+
+  .form .actionButton {
+    font-size: 0.875rem;
+    min-height: 2.875rem;
+    padding: 0.5625rem 1rem;
+  }
+
+  /* Главный призыв — на всю ширину */
+  .form .submitButton {
+    flex: 1 1 auto;
+  }
+}
+
+@media (width <= 359px) {
+  .submitArrow {
+    display: none;
+  }
+}
+
+/* Тёмная тема */
+:where(html[data-theme='dark'], [data-app-theme='dark']) ul.perks {
+  color: #9ca3af;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .perksIcon {
+  color: #34d399;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .form .consent {
+  background: rgb(255 255 255 / 5%);
+  border-color: rgb(255 255 255 / 10%);
+  color: #d1d5db;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .form .consent:has(input:checked) {
+  background: rgb(22 101 52 / 32%);
+  border-color: rgb(74 222 128 / 50%);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .form .consentAttention {
+  border-color: #f87171;
+  box-shadow: 0 0 0 3px rgb(248 113 113 / 0.22);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .form .consent input[type='checkbox'] {
+  background: #374151;
+  border-color: #6b7280;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark'])
+  .form
+  .consent
+  input[type='checkbox']:checked {
+  background: #059669;
+  border-color: #059669;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .consentHint {
+  color: #f87171;
+}
+
+/* Отключаем анимации при системной настройке «уменьшить движение» */
+@media (prefers-reduced-motion: reduce) {
+  .footer,
+  .form .consent,
+  .form .consent input[type='checkbox'],
+  .form .consent input[type='checkbox']::before,
+  .submitArrow {
+    transition: none;
+  }
+
+  .form .consentAttention,
+  .form .consent input[type='checkbox']:active,
+  .consentHint {
+    animation: none;
+    scale: none;
+  }
+
+  .submitButton:not(:disabled, [aria-disabled='true']):hover .submitArrow {
+    transform: none;
   }
 }

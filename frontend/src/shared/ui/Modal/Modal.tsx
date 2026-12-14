@@ -26,6 +26,11 @@ export interface ModalProps {
   titleClassName?: string;
   /** Не центрировать по вертикали — панель у верхнего края (стабильнее при смене высоты) */
   alignTop?: boolean;
+  /**
+   * «Матовое стекло» панели (публичный сайт) — как «пилюля» шапки и окошко бургера;
+   * на десктопе — «облако» под курсором
+   */
+  glass?: boolean;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -42,12 +47,25 @@ export const Modal: React.FC<ModalProps> = ({
   contentClassName,
   titleClassName,
   alignTop = false,
+  glass = false,
 }) => {
   const sizeClasses = {
     sm: styles.sizeSm,
     md: styles.sizeMd,
     lg: styles.sizeLg,
     xl: styles.sizeXl,
+  };
+
+  /**
+   * «Облако» под курсором на стеклянной панели — как подсветка карточек аккордеона
+   * преимуществ (HorizontalAccordion, spotlight). Координаты курсора пишем в
+   * CSS-переменные панели, без состояния; показывает и прячет облако сам CSS (по :hover).
+   */
+  const handlePanelPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const panel = event.currentTarget;
+    const rect = panel.getBoundingClientRect();
+    panel.style.setProperty('--mx', `${event.clientX - rect.left}px`);
+    panel.style.setProperty('--my', `${event.clientY - rect.top}px`);
   };
 
   return (
@@ -58,13 +76,17 @@ export const Modal: React.FC<ModalProps> = ({
       aria-label={title ? undefined : ariaLabel}
       className={styles.dialog}
     >
-      <DialogBackdrop transition className={styles.backdrop} />
+      <DialogBackdrop
+        transition
+        className={`${styles.backdrop} ${glass ? styles.backdropGlass : ''}`.trim()}
+      />
 
       <div className={styles.container}>
         <div className={`${styles.center} ${alignTop ? styles.centerAlignTop : ''}`.trim()}>
           <DialogPanel
             transition
-            className={`${styles.panel} ${sizeClasses[size]} ${compactOnMobile ? styles.panelCompactMobile : ''} ${className ?? ''}`.trim()}
+            onPointerMove={glass ? handlePanelPointerMove : undefined}
+            className={`${styles.panel} ${sizeClasses[size]} ${compactOnMobile ? styles.panelCompactMobile : ''} ${glass ? styles.panelGlass : ''} ${className ?? ''}`.trim()}
           >
             {(title || showCloseButton) && (
               <div

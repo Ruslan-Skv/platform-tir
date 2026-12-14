@@ -29,7 +29,8 @@ interface FormContextValue {
   directorMessageModal: ModalState;
   quoteModal: ModalState;
   formSubmission: FormSubmissionState;
-  handleMeasurementSubmit: (data: MeasurementFormData) => void;
+  /** true — заявка принята (форма после этого очищает свой черновик) */
+  handleMeasurementSubmit: (data: MeasurementFormData) => Promise<boolean>;
   handleCallbackSubmit: (data: CallbackFormData) => void;
   handleDirectorMessageSubmit: (data: DirectorMessageFormData) => void;
   handleQuoteSubmit: (data: QuoteFormData) => void;
@@ -60,29 +61,34 @@ export const FormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, []);
 
-  const handleMeasurementSubmit = useCallback(async (data: MeasurementFormData) => {
-    setFormSubmission({ loading: true, success: false, error: null });
-    try {
-      await submitMeasurementForm({
-        name: data.name,
-        phone: data.phone,
-        email: data.email,
-        address: data.address,
-        preferredDate: data.preferredDate,
-        preferredTime: data.preferredTime,
-        productType: data.productType,
-        comments: data.comments,
-        consentAccepted: true,
-      });
-      setFormSubmission({ loading: false, success: true, error: null });
-    } catch (error) {
-      setFormSubmission({
-        loading: false,
-        success: false,
-        error: error instanceof Error ? error.message : 'Произошла ошибка при отправке формы',
-      });
-    }
-  }, []);
+  const handleMeasurementSubmit = useCallback(
+    async (data: MeasurementFormData): Promise<boolean> => {
+      setFormSubmission({ loading: true, success: false, error: null });
+      try {
+        await submitMeasurementForm({
+          name: data.name,
+          phone: data.phone,
+          email: data.email,
+          address: data.address,
+          preferredDate: data.preferredDate,
+          preferredTime: data.preferredTime,
+          productType: data.productType,
+          comments: data.comments,
+          consentAccepted: true,
+        });
+        setFormSubmission({ loading: false, success: true, error: null });
+        return true;
+      } catch (error) {
+        setFormSubmission({
+          loading: false,
+          success: false,
+          error: error instanceof Error ? error.message : 'Произошла ошибка при отправке формы',
+        });
+        return false;
+      }
+    },
+    []
+  );
 
   const handleCallbackSubmit = useCallback(async (data: CallbackFormData) => {
     setFormSubmission({ loading: true, success: false, error: null });
