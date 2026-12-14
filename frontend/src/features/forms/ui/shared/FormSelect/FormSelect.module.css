@@ -27,6 +27,12 @@
   width: 100%;
 }
 
+/* Пояснение ошибки лежит вне блока поля (список раскрывается от кнопки, а не от пояснения) —
+ * переменные цвета поля до него не доходят, цвет задаём здесь */
+.error {
+  color: #dc2626;
+}
+
 .control {
   align-items: center;
   display: flex;
@@ -249,6 +255,10 @@
 /* Тёмная тема */
 :where(html[data-theme='dark'], [data-app-theme='dark']) .chevron {
   color: #9ca3af;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .error {
+  color: #f87171;
 }
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .options {

@@ -3,7 +3,7 @@
 import { Listbox, ListboxButton, ListboxOption, ListboxOptions } from '@headlessui/react';
 import { CheckIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import fieldStyles from '../FormField/FormField.module.css';
 import styles from './FormSelect.module.css';
@@ -22,8 +22,14 @@ export interface FormSelectProps {
   placeholder?: string;
   /** Выбрано значение — зелёная рамка, как у остальных полей, заполненных верно */
   valid?: boolean;
+  /** Обязательное поле: звёздочка у подписи */
+  required?: boolean;
+  /** Ошибка заполнения: красная рамка и пояснение под полем; кнопка получает aria-invalid */
+  error?: React.ReactNode;
   /** Доп. класс: положение поля в сетке формы */
   className?: string;
+  /** Кнопка поля — чтобы форма могла поставить в неё курсор при ошибке */
+  triggerRef?: React.Ref<HTMLButtonElement>;
 }
 
 /** Ниже этого список не сжимаем, даже если места мало: строка из двух вариантов ещё видна */
@@ -54,14 +60,38 @@ export const FormSelect: React.FC<FormSelectProps> = ({
   options,
   placeholder,
   valid = false,
+  required = false,
+  error,
   className,
+  triggerRef,
 }) => {
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const triggerElementRef = useRef<HTMLButtonElement>(null);
+  const errorId = `${useId()}-error`;
   const [placement, setPlacement] = useState<ListPlacement>({
     dropUp: false,
     maxHeight: DEFAULT_LIST_HEIGHT,
   });
+
+  /** Кнопка — и нам (поставить aria-describedby), и форме (курсор при ошибке) */
+  const handleTriggerRef = useCallback(
+    (element: HTMLButtonElement | null) => {
+      triggerElementRef.current = element;
+      if (typeof triggerRef === 'function') triggerRef(element);
+      else if (triggerRef) triggerRef.current = element;
+    },
+    [triggerRef]
+  );
+
+  // Headless UI задаёт у кнопки списка свой aria-describedby и не пропускает наш —
+  // атрибут ставим сами, иначе скринридер не узнает текст ошибки
+  useEffect(() => {
+    const button = triggerElementRef.current;
+    if (!button) return;
+    if (error) button.setAttribute('aria-describedby', errorId);
+    else button.removeAttribute('aria-describedby');
+  }, [error, errorId]);
 
   const selected = options.find((option) => option.value === value);
 
@@ -123,21 +153,38 @@ export const FormSelect: React.FC<FormSelectProps> = ({
       {({ open }) => (
         <>
           <ListboxButton
+            ref={handleTriggerRef}
             className={`${fieldStyles.field} ${styles.trigger}`}
             data-placeholder={!value || undefined}
             data-valid={valid || undefined}
+            data-invalid={error ? true : undefined}
+            aria-invalid={error ? true : undefined}
             // Открытый список держит поле «активным» (синяя рамка из FormField): фокус при этом
             // в самом списке, и своего :focus-within у кнопки нет
             data-field-active={open || undefined}
           >
             <span className={fieldStyles.caption}>
-              <span className={fieldStyles.label}>{label}</span>
+              <span className={fieldStyles.label}>
+                {label}
+                {required && (
+                  <span className={fieldStyles.required} aria-hidden="true">
+                    {' '}
+                    *
+                  </span>
+                )}
+              </span>
             </span>
             <span className={styles.control}>
               <span className={styles.value}>{selected?.label ?? placeholder ?? value}</span>
               <ChevronDownIcon className={styles.chevron} aria-hidden="true" />
             </span>
           </ListboxButton>
+
+          {error && (
+            <span className={`${fieldStyles.error} ${styles.error}`} id={errorId}>
+              {error}
+            </span>
+          )}
 
           <ListboxOptions ref={handleListRef} className={styles.options} modal={false}>
             {options.map((option) => (

@@ -67,7 +67,7 @@ export const FormModals: React.FC = () => {
         onClose={handleCloseCallback}
         title="Заказ обратного звонка"
         size="md"
-        compactOnMobile
+        glass
       >
         {formSubmission.success ? (
           <SuccessMessage
@@ -76,11 +76,7 @@ export const FormModals: React.FC = () => {
             onClose={handleCloseCallback}
           />
         ) : (
-          <CallbackForm
-            onSubmit={handleCallbackSubmit}
-            onCancel={handleCloseCallback}
-            loading={formSubmission.loading}
-          />
+          <CallbackForm onSubmit={handleCallbackSubmit} loading={formSubmission.loading} />
         )}
         {formSubmission.error && <SubmissionError message={formSubmission.error} />}
       </Modal>
@@ -90,7 +86,8 @@ export const FormModals: React.FC = () => {
         isOpen={directorMessageModal.isOpen}
         onClose={handleCloseDirectorMessage}
         title="Письмо директору"
-        size="lg"
+        size="md"
+        glass
       >
         {formSubmission.success ? (
           <SuccessMessage
@@ -101,7 +98,6 @@ export const FormModals: React.FC = () => {
         ) : (
           <DirectorMessageForm
             onSubmit={handleDirectorMessageSubmit}
-            onCancel={handleCloseDirectorMessage}
             loading={formSubmission.loading}
           />
         )}
@@ -113,7 +109,8 @@ export const FormModals: React.FC = () => {
         isOpen={quoteModal.isOpen}
         onClose={handleCloseQuote}
         title="Рассчитать стоимость"
-        size="lg"
+        size="md"
+        glass
       >
         {formSubmission.success ? (
           <SuccessMessage
@@ -122,11 +119,7 @@ export const FormModals: React.FC = () => {
             onClose={handleCloseQuote}
           />
         ) : (
-          <QuoteForm
-            onSubmit={handleQuoteSubmit}
-            onCancel={handleCloseQuote}
-            loading={formSubmission.loading}
-          />
+          <QuoteForm onSubmit={handleQuoteSubmit} loading={formSubmission.loading} />
         )}
         {formSubmission.error && <SubmissionError message={formSubmission.error} />}
       </Modal>

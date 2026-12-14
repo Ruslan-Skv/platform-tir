@@ -1,0 +1,289 @@
+/*
+ * Низ публичной формы: согласие на обработку данных и главная кнопка (FormFooter).
+ * Согласие — строка-«стекло»; отмеченная подкрашивается зелёным, попытка отправить
+ * без него — красным, как поле с ошибкой.
+ *
+ * Селекторы вида .footer .consent — с родителем: общая модалка задаёт <label> внутри
+ * контента блочный вид, мелкий жирный текст и отступ (`.content :where(label)`),
+ * их перекрывает только большая специфичность.
+ */
+
+.footer {
+  transition: opacity 0.15s ease;
+}
+
+/* Открытый список «поле-выбор» (FormSelect) накрывает низ формы, и то, что выглядывает
+ * из-под его кромки (верх розовой кнопки), читается как дефект. Пока список открыт —
+ * низ формы не показываем */
+form:has([role='listbox']) .footer {
+  opacity: 0;
+}
+
+.footer .consent {
+  align-items: center;
+  background: rgb(255 255 255 / 46%);
+  border: 1px solid rgb(17 24 39 / 8%);
+  border-radius: 0.875rem;
+  box-sizing: border-box;
+  color: #4b5563;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  gap: 0.75rem;
+  line-height: 1rem;
+  margin: 0.75rem 0 0;
+  padding: 0.625rem 0.875rem;
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+/* Отмеченное согласие — зелёно-салатовое: «готово», а не выделение акцентом */
+.footer .consent:has(input:checked) {
+  background: rgb(220 252 231 / 90%);
+  border-color: #86efac;
+}
+
+/* Фокус чекбокса — ореол тем же синим, что и рамка активного поля */
+.footer .consent:has(input:focus-visible) {
+  box-shadow: 0 0 0 3px rgb(42 109 181 / 0.2);
+}
+
+/* Попытка отправить без согласия: строка вздрагивает и остаётся красной — как поле с ошибкой */
+.footer .consentAttention {
+  animation: consentAttention 0.45s cubic-bezier(0.23, 1, 0.32, 1);
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.16);
+}
+
+/* Чекбокс свой: галочка «прорисовывается» при отметке */
+.footer .consent input[type='checkbox'] {
+  appearance: none;
+  background: #ffffff;
+  border: 1.5px solid #d1d5db;
+  border-radius: 0.4375rem;
+  box-shadow: none;
+  cursor: pointer;
+  display: grid;
+  flex: 0 0 auto;
+  height: 1.25rem;
+  margin: 0;
+  place-content: center;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    scale 0.15s ease;
+  width: 1.25rem;
+}
+
+.footer .consent input[type='checkbox']::before {
+  border-bottom: 2px solid #ffffff;
+  border-left: 2px solid #ffffff;
+  content: '';
+  height: 0.4375rem;
+  margin-top: -0.1875rem;
+  transform: rotate(-45deg) scale(0);
+  transition: transform 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+  width: 0.75rem;
+}
+
+.footer .consent input[type='checkbox']:checked {
+  background: #16a34a;
+  border-color: #16a34a;
+}
+
+.footer .consent input[type='checkbox']:checked::before {
+  transform: rotate(-45deg) scale(1);
+}
+
+.footer .consent input[type='checkbox']:active {
+  scale: 0.88;
+}
+
+.footer .consent input[type='checkbox']:focus-visible {
+  box-shadow: 0 0 0 3px rgb(42 109 181 / 0.3);
+}
+
+.consentHint {
+  animation: consentHintIn 0.25s ease both;
+  color: #dc2626;
+  display: block;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  margin: 0.375rem 0 0 0.25rem;
+}
+
+.actions {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin-top: 0.875rem;
+}
+
+/* Пилюли, как кнопки в шапке сайта; высота — под палец */
+.footer .actionButton {
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  min-height: 2.875rem;
+  padding: 0.5625rem 1.5rem;
+  white-space: nowrap;
+}
+
+.footer .backButton {
+  flex: 0 0 auto;
+}
+
+.footer .submitButton {
+  flex: 0 1 auto;
+}
+
+.submitInner {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+.submitArrow {
+  height: 1.125rem;
+  transition: transform 0.25s cubic-bezier(0.23, 1, 0.32, 1);
+  width: 1.125rem;
+}
+
+/* aria-disabled — форма ещё не готова: кнопка приглушена, стрелка стоит на месте */
+.submitButton:not(:disabled, [aria-disabled='true']):hover .submitArrow {
+  transform: translateX(0.1875rem);
+}
+
+.spinner {
+  animation: spinnerRotate 0.8s linear infinite;
+  border: 2px solid rgb(255 255 255 / 40%);
+  border-radius: 50%;
+  border-top-color: #ffffff;
+  display: inline-block;
+  height: 1rem;
+  margin-right: 0.5rem;
+  vertical-align: -0.1875rem;
+  width: 1rem;
+}
+
+@keyframes consentAttention {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+
+  20% {
+    transform: translateX(-0.375rem);
+  }
+
+  40% {
+    transform: translateX(0.375rem);
+  }
+
+  60% {
+    transform: translateX(-0.25rem);
+  }
+
+  80% {
+    transform: translateX(0.25rem);
+  }
+}
+
+@keyframes consentHintIn {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes spinnerRotate {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (width <= 767px) {
+  .actions {
+    justify-content: stretch;
+    margin-top: 0.75rem;
+  }
+
+  .footer .actionButton {
+    font-size: 0.875rem;
+    min-height: 2.875rem;
+    padding: 0.5625rem 1rem;
+  }
+
+  /* Главный призыв — на всю ширину */
+  .footer .submitButton {
+    flex: 1 1 auto;
+  }
+}
+
+@media (width <= 359px) {
+  .submitArrow {
+    display: none;
+  }
+}
+
+/* Тёмная тема */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .footer .consent {
+  background: rgb(255 255 255 / 5%);
+  border-color: rgb(255 255 255 / 10%);
+  color: #d1d5db;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .footer .consent:has(input:checked) {
+  background: rgb(22 101 52 / 32%);
+  border-color: rgb(74 222 128 / 50%);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .footer .consentAttention {
+  border-color: #f87171;
+  box-shadow: 0 0 0 3px rgb(248 113 113 / 0.22);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .footer .consent input[type='checkbox'] {
+  background: #374151;
+  border-color: #6b7280;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark'])
+  .footer
+  .consent
+  input[type='checkbox']:checked {
+  background: #059669;
+  border-color: #059669;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .consentHint {
+  color: #f87171;
+}
+
+/* Отключаем анимации при системной настройке «уменьшить движение» */
+@media (prefers-reduced-motion: reduce) {
+  .footer,
+  .footer .consent,
+  .footer .consent input[type='checkbox'],
+  .footer .consent input[type='checkbox']::before,
+  .submitArrow {
+    transition: none;
+  }
+
+  .footer .consentAttention,
+  .footer .consent input[type='checkbox']:active,
+  .consentHint {
+    animation: none;
+    scale: none;
+  }
+
+  .submitButton:not(:disabled, [aria-disabled='true']):hover .submitArrow {
+    transform: none;
+  }
+}

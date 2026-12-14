@@ -31,9 +31,9 @@ interface FormContextValue {
   formSubmission: FormSubmissionState;
   /** true — заявка принята (форма после этого очищает свой черновик) */
   handleMeasurementSubmit: (data: MeasurementFormData) => Promise<boolean>;
-  handleCallbackSubmit: (data: CallbackFormData) => void;
-  handleDirectorMessageSubmit: (data: DirectorMessageFormData) => void;
-  handleQuoteSubmit: (data: QuoteFormData) => void;
+  handleCallbackSubmit: (data: CallbackFormData) => Promise<boolean>;
+  handleDirectorMessageSubmit: (data: DirectorMessageFormData) => Promise<boolean>;
+  handleQuoteSubmit: (data: QuoteFormData) => Promise<boolean>;
   handleCloseMeasurement: () => void;
   handleCloseCallback: () => void;
   handleCloseDirectorMessage: () => void;
@@ -90,7 +90,7 @@ export const FormProvider: React.FC<{ children: React.ReactNode }> = ({ children
     []
   );
 
-  const handleCallbackSubmit = useCallback(async (data: CallbackFormData) => {
+  const handleCallbackSubmit = useCallback(async (data: CallbackFormData): Promise<boolean> => {
     setFormSubmission({ loading: true, success: false, error: null });
     try {
       await submitCallbackForm({
@@ -102,37 +102,44 @@ export const FormProvider: React.FC<{ children: React.ReactNode }> = ({ children
         consentAccepted: true,
       });
       setFormSubmission({ loading: false, success: true, error: null });
+      return true;
     } catch (error) {
       setFormSubmission({
         loading: false,
         success: false,
         error: error instanceof Error ? error.message : 'Произошла ошибка при отправке формы',
       });
+      return false;
     }
   }, []);
 
-  const handleDirectorMessageSubmit = useCallback(async (data: DirectorMessageFormData) => {
-    setFormSubmission({ loading: true, success: false, error: null });
-    try {
-      await submitDirectorMessageForm({
-        name: data.name,
-        email: data.email,
-        phone: data.phone || undefined,
-        subject: data.subject,
-        message: data.message,
-        consentAccepted: true,
-      });
-      setFormSubmission({ loading: false, success: true, error: null });
-    } catch (error) {
-      setFormSubmission({
-        loading: false,
-        success: false,
-        error: error instanceof Error ? error.message : 'Произошла ошибка при отправке письма',
-      });
-    }
-  }, []);
+  const handleDirectorMessageSubmit = useCallback(
+    async (data: DirectorMessageFormData): Promise<boolean> => {
+      setFormSubmission({ loading: true, success: false, error: null });
+      try {
+        await submitDirectorMessageForm({
+          name: data.name,
+          email: data.email,
+          phone: data.phone || undefined,
+          subject: data.subject,
+          message: data.message,
+          consentAccepted: true,
+        });
+        setFormSubmission({ loading: false, success: true, error: null });
+        return true;
+      } catch (error) {
+        setFormSubmission({
+          loading: false,
+          success: false,
+          error: error instanceof Error ? error.message : 'Произошла ошибка при отправке письма',
+        });
+        return false;
+      }
+    },
+    []
+  );
 
-  const handleQuoteSubmit = useCallback(async (data: QuoteFormData) => {
+  const handleQuoteSubmit = useCallback(async (data: QuoteFormData): Promise<boolean> => {
     setFormSubmission({ loading: true, success: false, error: null });
     const parts: string[] = [...data.selectedOptions];
     if (data.customOption?.trim()) {
@@ -150,12 +157,14 @@ export const FormProvider: React.FC<{ children: React.ReactNode }> = ({ children
         consentAccepted: true,
       });
       setFormSubmission({ loading: false, success: true, error: null });
+      return true;
     } catch (error) {
       setFormSubmission({
         loading: false,
         success: false,
         error: error instanceof Error ? error.message : 'Произошла ошибка при отправке заявки',
       });
+      return false;
     }
   }, []);
 

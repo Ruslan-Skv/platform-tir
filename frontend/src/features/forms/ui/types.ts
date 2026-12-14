@@ -1,16 +1,16 @@
 import type { CallbackFormData, QuoteFormData } from '../types/forms';
 
 export interface CallbackFormProps {
-  onSubmit: (data: CallbackFormData) => void;
-  onCancel: () => void;
+  /** Возвращает, принята ли заявка: по успеху черновик очищается, по ошибке поля остаются заполненными */
+  onSubmit: (data: CallbackFormData) => Promise<boolean>;
   loading?: boolean;
 }
 
 export interface QuoteFormProps {
   /** Опции для выбора (из админки). Если пусто — используется дефолтный список */
   options?: string[];
-  onSubmit: (data: QuoteFormData) => void;
-  onCancel: () => void;
+  /** Возвращает, принята ли заявка: по успеху черновик очищается, по ошибке поля остаются заполненными */
+  onSubmit: (data: QuoteFormData) => Promise<boolean>;
   loading?: boolean;
 }
 

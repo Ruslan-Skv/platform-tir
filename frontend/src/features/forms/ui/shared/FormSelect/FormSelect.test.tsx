@@ -175,6 +175,34 @@ describe('FormSelect', () => {
 
     expect(screen.getByRole('button', { name: /Товар/ })).toHaveAttribute('data-valid');
   });
+
+  it('ошибка: кнопка объявлена неверной, текст ошибки — её доступное описание; ушла — снялось', () => {
+    const { rerender } = render(
+      <FormSelect
+        label="Товар"
+        value=""
+        onChange={jest.fn()}
+        options={OPTIONS}
+        error="Выберите товар"
+      />
+    );
+    const triggerWithError = screen.getByRole('button', { name: /Товар/ });
+
+    expect(triggerWithError).toHaveAttribute('aria-invalid', 'true');
+    expect(triggerWithError).toHaveAccessibleDescription('Выберите товар');
+
+    rerender(<FormSelect label="Товар" value="" onChange={jest.fn()} options={OPTIONS} />);
+
+    expect(screen.getByRole('button', { name: /Товар/ })).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText('Выберите товар')).not.toBeInTheDocument();
+  });
+
+  it('обязательное поле — со звёздочкой у подписи', () => {
+    render(<FormSelect label="Товар" value="" onChange={jest.fn()} options={OPTIONS} required />);
+
+    expect(screen.getByRole('button', { name: /Товар/ })).toHaveTextContent('*');
+  });
+
   it('варианты раскладываются в две колонки: десять — это пять строк', async () => {
     const user = userEvent.setup();
     const options = Array.from({ length: 10 }, (_, index) => ({

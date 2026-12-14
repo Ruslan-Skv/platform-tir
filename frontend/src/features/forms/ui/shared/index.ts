@@ -1,6 +1,11 @@
+export { autoGrowTextareaRef, fitTextareaHeight } from './auto-grow';
 export { ChoiceChips } from './ChoiceChips';
 export type { ChoiceChipsOption, ChoiceChipsProps } from './ChoiceChips';
 export { FormField } from './FormField';
 export type { FormFieldProps } from './FormField';
+export { FormFooter } from './FormFooter';
+export type { FormFooterProps } from './FormFooter';
+export { FormPerks } from './FormPerks';
+export type { FormPerksProps } from './FormPerks';
 export { FormSelect } from './FormSelect';
 export type { FormSelectOption, FormSelectProps } from './FormSelect';

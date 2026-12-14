@@ -2,84 +2,29 @@
  * «Запись на бесплатный замер»: обязательны имя, телефон и адрес, желаемая дата пилюлями
  * на семь дней, список «Интересующий товар», согласие на обработку данных. Попытка
  * отправить незаполненное показывает подсказки и ставит курсор в причину.
- * Стили-модули в jest не транслируются: имена классов — из заглушки, по ним видно
- * состояние (например подсветку согласия).
+ * Заглушки стилей, кнопки и поля согласия — общие для тестов форм (../__tests__/form-test-mocks).
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import type { ReactNode } from 'react';
-
+import { mockButton, mockCssProxy, mockSiteConsentField } from '../__tests__/form-test-mocks';
 import { MeasurementForm } from './MeasurementForm';
 import { getMeasurementDates } from './measurement-dates';
 
-// Объявление функцией: jest поднимает jest.mock выше остальных строк, фабрика должна видеть её сразу
-function mockCssProxy() {
-  return new Proxy(
-    {},
-    {
-      get: (_, key) => (typeof key === 'string' && key.startsWith('__') ? undefined : String(key)),
-    }
-  );
-}
-
-jest.mock('./MeasurementForm.module.css', mockCssProxy);
-jest.mock('../shared/FormField/FormField.module.css', mockCssProxy);
-jest.mock('../shared/ChoiceChips/ChoiceChips.module.css', mockCssProxy);
-jest.mock('../shared/FormSelect/FormSelect.module.css', mockCssProxy);
+jest.mock('./MeasurementForm.module.css', () => mockCssProxy());
+jest.mock('../shared/FormField/FormField.module.css', () => mockCssProxy());
+jest.mock('../shared/ChoiceChips/ChoiceChips.module.css', () => mockCssProxy());
+jest.mock('../shared/FormSelect/FormSelect.module.css', () => mockCssProxy());
+jest.mock('../shared/FormFooter/FormFooter.module.css', () => mockCssProxy());
+jest.mock('../shared/FormPerks/FormPerks.module.css', () => mockCssProxy());
+jest.mock('../shared/FormLayout/FormLayout.module.css', () => mockCssProxy());
 
 jest.mock('@/shared/api/forms', () => ({
   getMeasurementFormOptions: jest.fn().mockResolvedValue({ options: ['Мебель', 'Окна'] }),
 }));
 
-// Кнопки — простые: их стили и glow-эффект для этих тестов не нужны
-jest.mock('@/shared/ui/Button', () => ({
-  Button: ({
-    children,
-    type,
-    onClick,
-    disabled,
-    ariaDisabled,
-  }: {
-    children: ReactNode;
-    type?: 'button' | 'submit' | 'reset';
-    onClick?: () => void;
-    disabled?: boolean;
-    ariaDisabled?: boolean;
-  }) => (
-    <button
-      type={type}
-      onClick={onClick}
-      disabled={disabled}
-      aria-disabled={ariaDisabled || undefined}
-    >
-      {children}
-    </button>
-  ),
-}));
-
-// Поле согласия — как настоящее: <label> с обязательным чекбоксом и классом из аргумента
-jest.mock('@/features/site-consent', () => ({
-  SiteConsentField: ({
-    checked,
-    onChange,
-    className,
-  }: {
-    checked: boolean;
-    onChange: (checked: boolean) => void;
-    className?: string;
-  }) => (
-    <label className={className}>
-      <input
-        type="checkbox"
-        required
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      Я согласен(-на) на обработку персональных данных
-    </label>
-  ),
-}));
+jest.mock('@/shared/ui/Button', () => ({ Button: mockButton }));
+jest.mock('@/features/site-consent', () => ({ SiteConsentField: mockSiteConsentField }));
 
 const mockLayout = { isPhone: false };
 jest.mock('@/shared/lib/hooks', () => ({

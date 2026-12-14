@@ -1,20 +1,18 @@
 'use client';
 
-import { ArrowRightIcon, CheckBadgeIcon } from '@heroicons/react/24/outline';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import React, { useEffect, useRef, useState } from 'react';
-
-import { SiteConsentField } from '@/features/site-consent';
 import { getMeasurementFormOptions } from '@/shared/api/forms';
 import { usePhoneLayout } from '@/shared/lib/hooks';
-import { Button } from '@/shared/ui/Button';
 
-import { clearFormDraft, loadFormDraft, saveFormDraft } from '../../lib/form-draft';
+import { getNameError, getPhoneError, getRequiredError } from '../../lib/field-validation';
+import { loadFormDraft } from '../../lib/form-draft';
+import { usePublicForm } from '../../lib/usePublicForm';
 import type { MeasurementFormData } from '../../types/forms';
-import { ChoiceChips, FormField, FormSelect } from '../shared';
+import { ChoiceChips, FormField, FormFooter, FormPerks, FormSelect } from '../shared';
+import layout from '../shared/FormLayout/FormLayout.module.css';
 import styles from './MeasurementForm.module.css';
 import { type MeasurementDate, getMeasurementDates } from './measurement-dates';
-import { getAddressError, getNameError, getPhoneError } from './measurement-validation';
 
 const DEFAULT_PRODUCT_TYPES = [
   'Межкомнатные двери',
@@ -36,13 +34,12 @@ const DATE_TO_BE_AGREED = 'По согласованию';
 const DRAFT_KEY = 'measurement';
 
 export interface MeasurementFormProps {
-  /** Возвращает, принята ли заявка: по успеху черновик очищается, по ошибке поля остаются заполненными */
   onSubmit: (data: MeasurementFormData) => Promise<boolean>;
   loading?: boolean;
 }
 
-/** Куда поставить курсор после неудачной попытки отправить — по порядку полей */
-type FocusTarget = 'name' | 'phone' | 'address' | 'consent';
+/** Обязательные поля; после неудачной попытки отправить курсор встаёт в первое из них */
+type RequiredField = 'name' | 'phone' | 'address';
 
 const isFilled = (value: string | undefined) => (value ?? '').trim().length > 0;
 
@@ -63,18 +60,17 @@ const createInitialState = (dates: MeasurementDate[]): MeasurementFormData => {
   };
 };
 
+/** Комментарий — в одну строку и растёт вместе с текстом */
+const fitCommentHeight = (element: HTMLTextAreaElement) => {
+  element.style.height = '';
+  element.style.height = `${element.scrollHeight}px`;
+};
+
 export const MeasurementForm: React.FC<MeasurementFormProps> = ({ onSubmit, loading = false }) => {
   // Даты считаются один раз — при открытии формы; по ним же сверяем дату из черновика
   const [dates] = useState(() => getMeasurementDates());
   const [formData, setFormData] = useState<MeasurementFormData>(() => createInitialState(dates));
-  const [consent, setConsent] = useState(false);
-  const [consentAttention, setConsentAttention] = useState(false);
   const [productTypes, setProductTypes] = useState<string[]>([]);
-  /** Попытки отправить: сколько было и чему в последний раз не хватило */
-  const [attempt, setAttempt] = useState<{ count: number; target: FocusTarget | null }>({
-    count: 0,
-    target: null,
-  });
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
@@ -95,125 +91,80 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({ onSubmit, load
     };
   }, []);
 
-  // Незаполненная заявка переживает закрытие модалки: что введено — в черновике (согласие — нет)
-  useEffect(() => {
-    saveFormDraft(DRAFT_KEY, {
-      name: formData.name,
-      phone: formData.phone,
-      address: formData.address,
-      preferredDate: formData.preferredDate,
-      productType: formData.productType ?? '',
-      comments: formData.comments ?? '',
-    });
-  }, [formData]);
-
   // Телефон — короткая форма: без даты замера
   const isPhone = usePhoneLayout();
 
-  const nameError = getNameError(formData.name);
-  const phoneError = getPhoneError(formData.phone);
-  const addressError = getAddressError(formData.address);
-  // Подсказки показываем только после попытки отправить: до неё не отвлекаем того, кто ещё заполняет
-  const attempted = attempt.count > 0;
-  // Кнопка «оживает», когда заполнено обязательное и есть согласие
-  const ready = !nameError && !phoneError && !addressError && consent;
+  const errors: Record<RequiredField, string | null> = {
+    name: getNameError(formData.name),
+    phone: getPhoneError(formData.phone),
+    address: getRequiredError(formData.address, 'Укажите адрес объекта'),
+  };
 
-  const displayProductTypes = productTypes.length > 0 ? productTypes : DEFAULT_PRODUCT_TYPES;
+  const focusTarget = useCallback((target: RequiredField | 'consent'): HTMLElement | null => {
+    if (target === 'name') return nameInputRef.current;
+    if (target === 'phone') return phoneInputRef.current;
+    if (target === 'address') return addressInputRef.current;
+    return (
+      consentBlockRef.current?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? null
+    );
+  }, []);
 
-  // Курсор — в первое, что не готово (эффектом: к этому моменту подсказки уже нарисованы
-  // и скринридер прочтёт их вместе с полем)
-  useEffect(() => {
-    if (!attempt.target) return;
-    const element =
-      attempt.target === 'name'
-        ? nameInputRef.current
-        : attempt.target === 'phone'
-          ? phoneInputRef.current
-          : attempt.target === 'address'
-            ? addressInputRef.current
-            : consentBlockRef.current?.querySelector<HTMLInputElement>('input[type="checkbox"]');
-    element?.focus();
-  }, [attempt]);
+  const form = usePublicForm({
+    errors,
+    focusTarget,
+    loading,
+    onSubmit: () =>
+      onSubmit({
+        ...formData,
+        address: formData.address.trim(),
+        preferredDate: formData.preferredDate || DATE_TO_BE_AGREED,
+      }),
+    // Незаполненная заявка переживает закрытие модалки (согласие — нет)
+    draft: {
+      key: DRAFT_KEY,
+      value: {
+        name: formData.name,
+        phone: formData.phone,
+        address: formData.address,
+        preferredDate: formData.preferredDate,
+        productType: formData.productType ?? '',
+        comments: formData.comments ?? '',
+      },
+    },
+  });
 
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
-  ) => {
-    const { name, value } = e.target;
+  const setFieldValue = (name: string, value: string) => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  /** Комментарий по умолчанию в одну строку и растёт вместе с текстом */
-  const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    handleChange(e);
-    e.currentTarget.style.height = '';
-    e.currentTarget.style.height = `${e.currentTarget.scrollHeight}px`;
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    setFieldValue(event.target.name, event.target.value);
+  };
+
+  const handleCommentChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
+    handleChange(event);
+    fitCommentHeight(event.currentTarget);
   };
 
   /** Восстановленный из черновика комментарий — сразу во всю свою высоту */
   const handleCommentRef = (element: HTMLTextAreaElement | null) => {
-    if (element) element.style.height = `${element.scrollHeight}px`;
+    if (element) fitCommentHeight(element);
   };
 
-  const handleConsentChange = (checked: boolean) => {
-    setConsent(checked);
-    if (checked) setConsentAttention(false);
-  };
-
-  /** Отправить заявку. Черновик убираем, только когда её приняли: при ошибке поля останутся заполненными */
-  const submit = async (data: MeasurementFormData) => {
-    const sent = await onSubmit(data);
-    if (sent) clearFormDraft(DRAFT_KEY);
-  };
-
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (loading) return;
-
-    if (!consent) setConsentAttention(true);
-
-    // Не готово: показываем, чего не хватает, — и остаёмся в форме
-    const target: FocusTarget | null = nameError
-      ? 'name'
-      : phoneError
-        ? 'phone'
-        : addressError
-          ? 'address'
-          : !consent
-            ? 'consent'
-            : null;
-    if (target) {
-      setAttempt((prev) => ({ count: prev.count + 1, target }));
-      return;
-    }
-
-    void submit({
-      ...formData,
-      address: formData.address.trim(),
-      preferredDate: formData.preferredDate || DATE_TO_BE_AGREED,
-    });
-  };
+  const displayProductTypes = productTypes.length > 0 ? productTypes : DEFAULT_PRODUCT_TYPES;
 
   return (
     // noValidate: браузерное сообщение об ошибке не стилизовать, свои подсказки — ниже
-    <form onSubmit={handleSubmit} noValidate className={styles.form}>
-      <ul className={styles.perks}>
-        <li>
-          <CheckBadgeIcon className={styles.perksIcon} />
-          Бесплатный выезд и замер
-        </li>
-        <li>
-          <CheckBadgeIcon className={styles.perksIcon} />
-          Расчёт стоимости
-        </li>
-      </ul>
+    <form onSubmit={form.handleSubmit} noValidate className={layout.form}>
+      <FormPerks items={['Бесплатный выезд и замер', 'Расчёт стоимости']} />
 
-      <div className={styles.grid}>
+      <div className={layout.grid}>
         <FormField
           label="Имя"
           required
-          className={styles.fieldContact}
-          valid={!nameError}
-          error={attempted ? nameError : undefined}
+          className={layout.fieldThird}
+          valid={form.valid('name')}
+          error={form.error('name')}
         >
           <input
             ref={nameInputRef}
@@ -229,9 +180,9 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({ onSubmit, load
         <FormField
           label="Телефон"
           required
-          className={styles.fieldContact}
-          valid={!phoneError}
-          error={attempted ? phoneError : undefined}
+          className={layout.fieldThird}
+          valid={form.valid('phone')}
+          error={form.error('phone')}
         >
           <input
             ref={phoneInputRef}
@@ -248,9 +199,9 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({ onSubmit, load
         <FormField
           label="Адрес"
           required
-          className={styles.fieldAddress}
-          valid={!addressError}
-          error={attempted ? addressError : undefined}
+          className={layout.fieldThirdSolo}
+          valid={form.valid('address')}
+          error={form.error('address')}
         >
           <input
             ref={addressInputRef}
@@ -265,11 +216,11 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({ onSubmit, load
         </FormField>
         <FormSelect
           label="Интересующий товар"
-          className={styles.fieldHalf}
+          className={layout.fieldHalf}
           placeholder="Не выбрано"
           valid={isFilled(formData.productType)}
           value={formData.productType ?? ''}
-          onChange={(value) => setFormData((prev) => ({ ...prev, productType: value }))}
+          onChange={(value) => setFieldValue('productType', value)}
           options={[
             { value: '', label: 'Не выбрано' },
             ...displayProductTypes.map((type) => ({ value: type, label: type })),
@@ -278,7 +229,7 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({ onSubmit, load
         <FormField
           label="Комментарий"
           hint="необязательно"
-          className={styles.fieldHalf}
+          className={layout.fieldHalf}
           valid={isFilled(formData.comments)}
         >
           <textarea
@@ -291,13 +242,13 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({ onSubmit, load
           />
         </FormField>
         {!isPhone && (
-          <FormField label="Желаемая дата замера" group className={styles.fieldDates}>
+          <FormField label="Желаемая дата замера" group className={layout.fieldFull}>
             <ChoiceChips
               name="preferredDate"
               label="Желаемая дата замера"
               clearable
               value={formData.preferredDate}
-              onChange={(value) => setFormData((prev) => ({ ...prev, preferredDate: value }))}
+              onChange={(value) => setFieldValue('preferredDate', value)}
               options={dates.map((date) => ({
                 value: date.value,
                 ariaLabel: date.longLabel,
@@ -316,46 +267,17 @@ export const MeasurementForm: React.FC<MeasurementFormProps> = ({ onSubmit, load
         )}
       </div>
 
-      <div className={styles.footer}>
-        <div ref={consentBlockRef}>
-          <SiteConsentField
-            checked={consent}
-            onChange={handleConsentChange}
-            className={
-              consentAttention ? `${styles.consent} ${styles.consentAttention}` : styles.consent
-            }
-          />
-          {consentAttention && (
-            <span className={styles.consentHint} role="alert">
-              Подтвердите согласие на обработку данных — без него мы не сможем принять заявку
-            </span>
-          )}
-        </div>
-
-        <div className={styles.actions}>
-          {/* Пока форма не готова, кнопка выглядит неактивной, но клик по ней показывает подсказки */}
-          <Button
-            type="submit"
-            variant="primary"
-            className={`${styles.actionButton} ${styles.submitButton}`}
-            disabled={loading}
-            ariaDisabled={!ready}
-            aria-busy={loading}
-          >
-            {loading ? (
-              <>
-                <span className={styles.spinner} aria-hidden="true" />
-                Отправляем…
-              </>
-            ) : (
-              <span className={styles.submitInner}>
-                Записаться на замер
-                <ArrowRightIcon className={styles.submitArrow} />
-              </span>
-            )}
-          </Button>
-        </div>
-      </div>
+      <FormFooter
+        ready={form.ready}
+        loading={loading}
+        submitLabel="Записаться на замер"
+        consent={{
+          checked: form.consent,
+          attention: form.consentAttention,
+          onChange: form.onConsentChange,
+        }}
+        consentRef={consentBlockRef}
+      />
     </form>
   );
 };

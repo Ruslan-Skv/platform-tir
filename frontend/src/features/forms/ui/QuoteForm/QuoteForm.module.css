@@ -1,362 +1,323 @@
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 0 0.5rem;
-}
+/*
+ * «Рассчитать стоимость». Сетка, поля, строка преимуществ и низ формы — общие примитивы
+ * (../shared); здесь — плитки выбора позиций на первом шаге и напоминание о выборе на втором.
+ *
+ * label.tile, а не .tile: общая модалка задаёт <label> внутри контента блочный вид,
+ * мелкий жирный текст и отступ (`.content :where(label)`) — перекрывает только большая
+ * специфичность. То же с ul.summary — у модалки свои отступы у списков.
+ */
 
 .stepTitle {
-  color: #111827;
-  font-size: 1rem;
-  font-weight: 600;
-  margin: 0 0 0.75rem;
-}
-
-.optionsHint {
   color: #6b7280;
-  font-size: 0.875rem;
-  margin: -0.25rem 0 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  margin: 0 0 0.625rem;
 }
 
 .loadingHint {
   color: #6b7280;
-  font-size: 0.875rem;
-  margin: 0.5rem 0;
+  font-size: 0.8125rem;
+  padding: 0.25rem 0 0.75rem;
 }
 
-.optionsGrid {
+/* Телефон — две колонки, десктоп — три */
+.options {
   display: grid;
-  gap: 0.75rem;
-  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.optionCard {
+/* Плитка варианта — «стекло», как поле; выбранная — матово-синяя, как пилюля даты */
+.tile {
+  --tile-bg: rgb(255 255 255 / 56%);
+  --tile-border: rgb(17 24 39 / 8%);
+  --tile-text: #374151;
+
   align-items: center;
-  background: #f9fafb;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.5rem;
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.05),
-    0 2px 4px rgb(0 0 0 / 0.03);
+  background: var(--tile-bg);
+  border: 1px solid var(--tile-border);
+  border-radius: 0.75rem;
+  box-sizing: border-box;
+  color: var(--tile-text);
   cursor: pointer;
   display: flex;
+  font-size: 0.8125rem;
   gap: 0.625rem;
-  min-height: 3rem;
-  padding: 0.625rem 0.875rem;
+  line-height: 1.25;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  position: relative;
   transition:
+    background-color 0.2s ease,
     border-color 0.2s ease,
-    box-shadow 0.2s ease,
-    background 0.2s ease;
+    box-shadow 0.25s ease,
+    color 0.2s ease;
+  user-select: none;
 }
 
-.optionCard:hover {
-  border-color: #d1d5db;
-  box-shadow:
-    0 2px 4px rgb(0 0 0 / 0.06),
-    0 4px 8px rgb(0 0 0 / 0.04);
+label.tile {
+  display: flex;
+  font-size: 0.8125rem;
+  font-weight: inherit;
+  margin: 0;
 }
 
-.optionCardSelected {
-  background: rgb(var(--color-accent-rgb) / 0.06);
-  border-color: rgb(var(--color-accent-rgb) / 0.4);
-  box-shadow:
-    0 2px 4px rgb(var(--color-accent-rgb) / 0.08),
-    0 1px 2px rgb(0 0 0 / 0.05);
+.tile:hover {
+  background: rgb(255 255 255 / 78%);
+  border-color: rgb(17 24 39 / 15%);
 }
 
-.optionCardCustom {
-  cursor: default;
+.tile[data-active] {
+  animation: tileSelect 0.32s cubic-bezier(0.23, 1, 0.32, 1);
+  background: rgba(122, 178, 226, 0.12);
+  border-color: #7fb3e3;
+  color: #2a6db5;
 }
 
-.optionCardCustom:focus-within {
-  border-color: rgb(var(--color-accent-rgb) / 0.5);
-  box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb) / 0.2);
+.tile[data-active]:hover {
+  background: rgba(122, 178, 226, 0.2);
 }
 
-.checkbox {
-  accent-color: var(--color-accent);
+/* Клавиатурный фокус — ореол тем же синим тоном, что и рамка активного поля */
+.tile:has(.input:focus-visible),
+.tile:focus-within {
+  box-shadow: 0 0 0 3px rgba(42, 109, 181, 0.3);
+}
+
+/* Чекбокс невидим, но занимает всю плитку: тап по плитке приходится в него */
+.input {
+  appearance: none;
+  border: none;
   cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  padding: 0;
+  position: absolute;
+  width: 100%;
+  z-index: 1;
+}
+
+/* Квадратик с галочкой — как у согласия, только выбор здесь синий */
+.box {
+  background: #ffffff;
+  border: 1.5px solid #d1d5db;
+  border-radius: 0.4375rem;
+  display: grid;
   flex-shrink: 0;
   height: 1.125rem;
+  place-content: center;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
   width: 1.125rem;
 }
 
-.checkboxText {
-  color: #111827;
-  font-size: 0.9375rem;
-  font-weight: 500;
+.box::before {
+  border-bottom: 2px solid #ffffff;
+  border-left: 2px solid #ffffff;
+  content: '';
+  height: 0.375rem;
+  margin-top: -0.125rem;
+  transform: rotate(-45deg) scale(0);
+  transition: transform 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+  width: 0.625rem;
 }
 
+.tile[data-active] .box {
+  background: #2a6db5;
+  border-color: #2a6db5;
+}
+
+.tile[data-active] .box::before {
+  transform: rotate(-45deg) scale(1);
+}
+
+.tileLabel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  /* Длинные названия переносятся: строки — ровные, без висячего слова во второй */
+  text-wrap: balance;
+}
+
+/* «Свой вариант» — последней строкой на всю ширину: список позиций заканчивается ровно,
+ * а строка ввода не остаётся одинокой плиткой в недозаполненном ряду */
+.tileCustom {
+  grid-column: 1 / -1;
+}
+
+/* «Свой вариант»: поле ввода прямо в плитке */
 .customInput {
   background: transparent;
   border: none;
-  box-sizing: border-box;
+  box-shadow: none;
   color: #111827;
-  flex: 1;
-  font-size: 0.9375rem;
-  font-weight: 500;
+  flex: 1 1 auto;
+  font: inherit;
+  margin: 0;
   min-width: 0;
   outline: none;
   padding: 0;
+  width: 100%;
+}
+
+.tile[data-active] .customInput {
+  color: #2a6db5;
+}
+
+.customInput:focus-visible {
+  box-shadow: none;
 }
 
 .customInput::placeholder {
   color: #9ca3af;
-  font-weight: 400;
+  opacity: 1;
 }
 
-.gridRow1 {
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: 1fr;
-}
-
-.fieldContainer {
-  display: flex;
-  flex-direction: column;
-}
-
-.label {
-  color: #374151;
+.selectionHint {
+  animation: hintIn 0.25s ease both;
+  color: #dc2626;
   display: block;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  margin-bottom: 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  margin: 0.375rem 0 0 0.25rem;
 }
 
-.input {
-  background: #fff;
-  border: 1px solid #d1d5db;
-  border-radius: 0.375rem;
-  box-sizing: border-box;
-  color: #111827;
-  font-size: 0.9375rem;
-  padding: 0.375rem 0.625rem;
-  width: 100%;
-  transition:
-    border-color 0.35s ease,
-    box-shadow 0.35s ease;
-}
-
-.input::placeholder {
-  color: #6b7280;
-  opacity: 1;
-}
-
-.input:focus {
-  outline: none;
-}
-
-.input:focus-visible {
-  border-color: rgb(var(--color-accent-rgb) / 0.5);
-  box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb) / 0.2);
-}
-
-.select {
-  background: #fff;
-  border: 1px solid #d1d5db;
-  border-radius: 0.375rem;
-  box-sizing: border-box;
-  color: #111827;
-  font-size: 0.9375rem;
-  padding: 0.375rem 0.625rem;
-  width: 100%;
-  transition:
-    border-color 0.35s ease,
-    box-shadow 0.35s ease;
-}
-
-.select:focus {
-  outline: none;
-}
-
-.select:focus-visible {
-  border-color: rgb(var(--color-accent-rgb) / 0.5);
-  box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb) / 0.2);
-}
-
-.textarea {
-  background: #fff;
-  border: 1px solid #d1d5db;
-  border-radius: 0.375rem;
-  box-sizing: border-box;
-  color: #111827;
-  font-size: 0.9375rem;
-  min-height: 3rem;
-  padding: 0.375rem 0.625rem;
-  resize: vertical;
-  width: 100%;
-  transition:
-    border-color 0.35s ease,
-    box-shadow 0.35s ease;
-}
-
-.textarea:focus {
-  outline: none;
-}
-
-.textarea:focus-visible {
-  border-color: rgb(var(--color-accent-rgb) / 0.5);
-  box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb) / 0.2);
-}
-
-.textarea::placeholder {
-  color: #6b7280;
-  opacity: 1;
-}
-
-.info {
-  background: #dcfce7;
-  border: 1px solid #86efac;
-  border-radius: 0.375rem;
-  padding: 0.5rem 0.75rem;
-}
-
-.infoContent {
-  align-items: center;
+/* Второй шаг: что выбрали — строкой пилюль */
+ul.summary {
   display: flex;
-  gap: 0.5rem;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
 }
 
-.infoSvg {
-  color: #16a34a;
-  flex-shrink: 0;
-  height: 1rem;
-  width: 1rem;
+ul.summary > li {
+  margin: 0;
 }
 
-.infoText {
-  color: #166534;
-  font-size: 0.8125rem;
-  line-height: 1.3;
+.summaryLabel {
+  align-self: center;
+  color: #6b7280;
+  font-size: 0.75rem;
+  line-height: 1.35;
 }
 
-.actions {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: flex-end;
-  padding-top: 0.5rem;
+.summaryChip {
+  background: rgba(122, 178, 226, 0.12);
+  border: 1px solid #7fb3e3;
+  border-radius: 999px;
+  color: #2a6db5;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  padding: 0.125rem 0.625rem;
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .stepTitle {
-  color: #f3f4f6;
+@keyframes tileSelect {
+  0% {
+    transform: scale(0.97);
+  }
+
+  60% {
+    transform: scale(1.02);
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .optionsHint {
+@keyframes hintIn {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (width >= 768px) {
+  .options {
+    gap: 0.625rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Тёмная тема */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .stepTitle,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .loadingHint,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .summaryLabel {
   color: #9ca3af;
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .optionCard {
+:where(html[data-theme='dark'], [data-app-theme='dark']) .tile {
+  --tile-bg: rgb(255 255 255 / 7%);
+  --tile-border: rgb(255 255 255 / 10%);
+  --tile-text: #d1d5db;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .tile:hover {
+  background: rgb(255 255 255 / 13%);
+  border-color: rgb(255 255 255 / 18%);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .tile[data-active] {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: #3b6ea5;
+  color: #93c5fd;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .tile[data-active]:hover {
+  background: rgba(59, 130, 246, 0.22);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .box {
   background: #374151;
-  border-color: #4b5563;
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.2),
-    0 2px 4px rgb(0 0 0 / 0.15);
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .optionCard:hover {
   border-color: #6b7280;
-  box-shadow:
-    0 2px 4px rgb(0 0 0 / 0.25),
-    0 4px 8px rgb(0 0 0 / 0.2);
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .optionCardSelected {
-  background: rgb(var(--color-accent-rgb-dark-legacy) / 0.15);
-  border-color: rgb(var(--color-accent-rgb-dark-legacy) / 0.5);
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .checkboxText {
-  color: #f3f4f6;
+:where(html[data-theme='dark'], [data-app-theme='dark']) .tile[data-active] .box {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
 }
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .customInput {
   color: #f3f4f6;
 }
 
+:where(html[data-theme='dark'], [data-app-theme='dark']) .tile[data-active] .customInput {
+  color: #93c5fd;
+}
+
 :where(html[data-theme='dark'], [data-app-theme='dark']) .customInput::placeholder {
-  color: #9ca3af;
+  color: #6b7280;
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .label {
-  color: #d1d5db;
+:where(html[data-theme='dark'], [data-app-theme='dark']) .selectionHint {
+  color: #f87171;
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .input {
-  background: #374151;
-  border-color: #4b5563;
-  color: #fff;
+:where(html[data-theme='dark'], [data-app-theme='dark']) .summaryChip {
+  background: rgba(59, 130, 246, 0.14);
+  border-color: #3b6ea5;
+  color: #93c5fd;
 }
 
-:where(html[data-theme='dark'], [data-app-theme='dark']) .input:focus-visible,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .select:focus-visible,
-:where(html[data-theme='dark'], [data-app-theme='dark']) .textarea:focus-visible {
-  border-color: rgb(var(--color-accent-rgb-dark-legacy) / 0.5);
-  box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb-dark-legacy) / 0.25);
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .select {
-  background: #374151;
-  border-color: #4b5563;
-  color: #d1d5db;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .textarea {
-  background: #374151;
-  border-color: #4b5563;
-  color: #fff;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .info {
-  background: rgb(22 101 52 / 20%);
-  border-color: #166534;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .infoText {
-  color: #86efac;
-}
-
-:where(html[data-theme='dark'], [data-app-theme='dark']) .infoSvg {
-  color: #4ade80;
-}
-
-@media (width <= 767px) {
-  .optionsGrid {
-    grid-template-columns: 1fr;
+/* Отключаем анимации при системной настройке «уменьшить движение» */
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .box,
+  .box::before {
+    transition: none;
   }
 
-  .form {
-    gap: 0.75rem;
-    padding: 0 0.25rem;
-  }
-
-  .input,
-  .select,
-  .textarea {
-    font-size: 0.875rem;
-    min-height: 2.75rem;
-    padding: 0.5rem 0.75rem;
-  }
-
-  .textarea {
-    min-height: 5.5rem;
-  }
-}
-
-@media (width >= 768px) {
-  .form {
-    gap: 0.625rem;
-    padding: 0 0.5rem;
-  }
-
-  .gridRow1 {
-    gap: 0.625rem;
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
-@media (width >= 768px) and (width < 960px) {
-  .gridRow1 {
-    grid-template-columns: repeat(2, 1fr);
+  .tile[data-active],
+  .selectionHint {
+    animation: none;
   }
 }

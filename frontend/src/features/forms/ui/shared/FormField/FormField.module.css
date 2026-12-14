@@ -182,12 +182,46 @@ label.label {
   transition: background-color 999999s ease-in-out 0s;
 }
 
+/* Многострочное поле растёт вместе с текстом (auto-grow.ts); выше максимума — прокручивается */
 .field textarea {
   display: block;
   height: 1.5rem;
   max-height: 8rem;
-  overflow-y: hidden;
+  overflow-y: auto;
   resize: none;
+}
+
+/* Тонкая полоска вместо системного скроллбара со стрелками. Только ::-webkit-scrollbar:
+ * при заданных scrollbar-width / scrollbar-color Chrome его игнорирует */
+.field textarea::-webkit-scrollbar {
+  width: 0.375rem;
+}
+
+.field textarea::-webkit-scrollbar-thumb {
+  background: rgb(17 24 39 / 22%);
+  border-radius: 999px;
+}
+
+.field textarea::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Firefox без ::-webkit-scrollbar — стандартные свойства */
+@supports not selector(::-webkit-scrollbar) {
+  .field textarea {
+    scrollbar-color: rgb(17 24 39 / 22%) transparent;
+    scrollbar-width: thin;
+  }
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .field textarea::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 22%);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  :where(html[data-theme='dark'], [data-app-theme='dark']) .field textarea {
+    scrollbar-color: rgb(255 255 255 / 22%) transparent;
+  }
 }
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .field {
