@@ -9,9 +9,9 @@ import { useEffect, useState } from 'react';
  * anchoring или подрезки прокрутки на коротких страницах) не переключает режим
  * сама по себе, туда-сюда.
  *
- * Общий для липкой шапки на десктопе (StickyHeader) и «пилюль» на телефоне
- * (MobileHeader, MobileBottomNav): у каждого своё состояние со своим порогом,
- * но одно правило переключения.
+ * Общий для липкой шапки на десктопе (StickyHeader), «пилюль» на телефоне
+ * (MobileHeader, MobileBottomNav) и кнопки «Наверх» телефона (ScrollToTopButton):
+ * у каждого своё состояние со своим порогом, но одно правило переключения.
  */
 export function useHeaderScrolled(threshold: number, hysteresis: number) {
   const [scrolled, setScrolled] = useState(false);

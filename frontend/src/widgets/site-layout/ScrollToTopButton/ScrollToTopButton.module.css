@@ -1,0 +1,92 @@
+/* Кнопка «Наверх»: плавающая, над нижним меню телефона, у левого края экрана — справа над
+ * меню стоит новогодняя ветка (MobileGarland). Высота меню — иконка, подпись и поля,
+ * около 4.5rem (в запасе под меню у .App в globals.css заложено меньше — 4rem).
+ * Только на телефоне (≤768px) */
+.button {
+  display: none;
+  position: fixed;
+  left: 0.75rem;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0) + 0.75rem);
+  /* Выше контента страницы (.mainContent — 30), но ниже нижнего меню (40) с его затемнением,
+   * модалок (1000) и чата (9998) */
+  z-index: 39;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+  color: #374151;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    scale 0.2s;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Появляется с короткой анимацией: кнопка монтируется, только когда страница прокручена */
+@media (width <= 768px) {
+  .button {
+    animation: scrollTopIn 0.25s ease;
+    display: flex;
+  }
+}
+
+/* Поверх страницы открыта шторка или лайтбокс (фильтры каталога, галерея фото): прокрутку
+ * страницы при этом блокируют inline-стилем body. Кнопку прячем — иначе она висела бы над
+ * шторкой и закрывала бы её нижнюю панель («Применить») */
+body[style*='overflow: hidden'] .button {
+  display: none;
+}
+
+.button:hover {
+  color: var(--color-accent);
+}
+
+.button:active {
+  scale: 0.92;
+}
+
+.button:focus {
+  outline: none;
+}
+
+.button:focus-visible {
+  box-shadow:
+    0 0 0 2px rgb(var(--color-accent-rgb) / 0.35),
+    0 4px 14px rgb(0 0 0 / 12%);
+}
+
+.icon {
+  height: 1.375rem;
+  width: 1.375rem;
+}
+
+@keyframes scrollTopIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Отключаем анимации при системной настройке «уменьшить движение» */
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Тёмная тема */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .button {
+  background: #171717;
+  border-color: #374151;
+  color: #d1d5db;
+}

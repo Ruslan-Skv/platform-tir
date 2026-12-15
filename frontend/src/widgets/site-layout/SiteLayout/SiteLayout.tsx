@@ -25,6 +25,7 @@ import { Header, StickyHeader } from '@/widgets/header';
 import { SiteDecorations } from '@/widgets/site-decorations';
 
 import { MobileBottomNav } from '../MobileBottomNav/MobileBottomNav';
+import { ScrollToTopButton } from '../ScrollToTopButton/ScrollToTopButton';
 
 interface SiteLayoutProps {
   children: React.ReactNode;
@@ -60,6 +61,7 @@ export const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
 
                     <Footer />
                     <MobileBottomNav />
+                    <ScrollToTopButton />
                     <ChatSupportWidget />
                     {/* На телефоне вход в обратную связь — кнопка в подвале, эта иконка скрыта */}
                     <SitePlatformFeedbackButton />
