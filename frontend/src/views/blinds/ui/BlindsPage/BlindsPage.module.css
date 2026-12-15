@@ -789,6 +789,10 @@
     grid-template-columns: 1fr;
   }
 
+  .heroImage img {
+    max-height: 260px;
+  }
+
   .productCard {
     grid-template-columns: 1fr;
   }
@@ -799,6 +803,47 @@
 
   .productMediaPlaceholder {
     min-height: 180px;
+  }
+}
+
+/* Шапка на телефонах — как в разделе «Ремонт квартир» (ServiceCatalogPage.module.css) */
+@media (max-width: 768px) {
+  .page {
+    padding: 0.75rem 0 2.5rem;
+    min-width: 0;
+  }
+
+  .container {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .breadcrumbs {
+    margin-bottom: 0.75rem;
+  }
+
+  .pageTitle {
+    font-size: 1.25rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .hero {
+    gap: 1rem;
+    margin-bottom: 1.75rem;
+  }
+
+  .heroSubtitle {
+    font-size: 1rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .heroDescription {
+    margin-bottom: 1rem;
+  }
+
+  .heroNotes {
+    gap: 0.625rem 1rem;
+    font-size: 0.8125rem;
   }
 }
 
