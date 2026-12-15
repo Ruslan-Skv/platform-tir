@@ -758,11 +758,30 @@
 
 /* ===== Адаптив ===== */
 @media (max-width: 900px) {
+  /* В одну колонку картинка идёт сразу после описания, а пункты с иконками — под ней.
+     Текстовая колонка «раскрыта» (display: contents): её детей раскладывает сетка героя,
+     а расстояния между рядами задают margin'ы элементов — поэтому row-gap: 0 */
   .hero {
     grid-template-columns: 1fr;
+    row-gap: 0;
   }
 
+  .heroText {
+    display: contents;
+  }
+
+  .heroNotes {
+    order: 1;
+  }
+
+  /* Отступ под картинкой — как у описания над ней */
+  .heroImage {
+    margin-bottom: 1.5rem;
+  }
+
+  /* Блочной: у строчной картинки под ней остаётся пустота до низа строки */
   .heroImage img {
+    display: block;
     max-height: 260px;
   }
 
@@ -801,8 +820,11 @@
   }
 
   .hero {
-    gap: 1rem;
     margin-bottom: 1.75rem;
+  }
+
+  .heroImage {
+    margin-bottom: 1rem;
   }
 
   .heroSubtitle {
