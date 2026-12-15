@@ -4,7 +4,7 @@
  */
 import { cleanup, render } from '@testing-library/react';
 
-import { YandexMetrika } from './YandexMetrika';
+import { YandexMetrika, trackYandexMetrikaNotFoundPage } from './index';
 
 const COUNTER_ID = 12345;
 
@@ -134,5 +134,60 @@ describe('YandexMetrika', () => {
       INIT_CALL,
       [COUNTER_ID, 'hit', `${window.location.origin}/auth/privacy-policy`],
     ]);
+  });
+});
+
+describe('параметр визита для страницы 404', () => {
+  it('страница 404 при работающем счётчике — параметр отправлен с адресом страницы', () => {
+    window.history.replaceState(null, '', '/blog/no-such-post?utm_source=test');
+    render(<YandexMetrika />);
+
+    trackYandexMetrikaNotFoundPage('/blog/no-such-post');
+
+    expect(ymCalls()).toEqual([
+      INIT_CALL,
+      [COUNTER_ID, 'params', { 'Страница 404': '/blog/no-such-post' }],
+    ]);
+  });
+
+  it('счётчик подключился позже страницы 404 — параметр уходит при подключении', () => {
+    window.history.replaceState(null, '', '/product/no-such');
+    trackYandexMetrikaNotFoundPage('/product/no-such');
+    expect(window.ym).toBeUndefined();
+
+    render(<YandexMetrika />);
+
+    expect(ymCalls()).toEqual([
+      INIT_CALL,
+      [COUNTER_ID, 'params', { 'Страница 404': '/product/no-such' }],
+    ]);
+  });
+
+  it('на обычных страницах параметр не отправляется', () => {
+    render(<YandexMetrika />);
+
+    expect(ymCalls()).toEqual([INIT_CALL]);
+  });
+
+  it('404 в админке не помечает визит — счётчик там не работает', () => {
+    window.history.replaceState(null, '', '/admin/unknown-page');
+    render(<YandexMetrika />);
+    trackYandexMetrikaNotFoundPage('/admin/unknown-page');
+
+    // Оттуда ушли на публичную страницу без перезагрузки
+    window.history.replaceState(null, '', '/');
+    render(<YandexMetrika />);
+
+    expect(ymCalls()).toEqual([INIT_CALL]);
+  });
+
+  it('тот же показ страницы 404 не отправляет параметр дважды', () => {
+    window.history.replaceState(null, '', '/photo/no-such');
+    render(<YandexMetrika />);
+
+    trackYandexMetrikaNotFoundPage('/photo/no-such');
+    trackYandexMetrikaNotFoundPage('/photo/no-such');
+
+    expect(ymCalls().filter((call) => call[1] === 'params')).toHaveLength(1);
   });
 });

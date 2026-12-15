@@ -4,7 +4,7 @@
  * и выполняются после загрузки — как в официальном коде счётчика.
  */
 
-type YmMethod = 'init' | 'hit' | 'destruct';
+type YmMethod = 'init' | 'hit' | 'destruct' | 'params';
 
 type Ym = ((counterId: number, method: YmMethod, ...args: unknown[]) => void) & {
   /** Очередь вызовов до загрузки tag.js. */
@@ -30,6 +30,10 @@ const INIT_OPTIONS = {
 /** Счётчик, работающий в текущей загрузке страницы (null — не подключён или отключён). */
 let activeCounterId: number | null = null;
 let stopTimer: ReturnType<typeof setTimeout> | null = null;
+/** Адрес страницы 404, ждущей работающего счётчика. */
+let pendingNotFoundPath: string | null = null;
+/** Адрес, на который параметр 404 уже отправлен, — от повторной отправки в том же показе. */
+let lastNotFoundParamsHref: string | null = null;
 
 /** Номер счётчика из NEXT_PUBLIC_YANDEX_METRIKA_ID; пустой или некорректный — счётчик выключен. */
 export function getYandexMetrikaCounterId(): number | null {
@@ -61,7 +65,31 @@ export function startYandexMetrika(counterId: number): boolean {
   if (activeCounterId === counterId) return false;
   activeCounterId = counterId;
   getYm()(counterId, 'init', INIT_OPTIONS);
+  flushNotFoundVisitParams();
   return true;
+}
+
+/**
+ * Страница 404 показана: визит помечается параметром, чтобы такие визиты было видно
+ * в отчёте «Параметры визитов» — сам HTTP-статус Метрика не получает.
+ * `path` — pathname без query, чтобы адреса с разными метками группировались.
+ */
+export function trackYandexMetrikaNotFoundPage(path: string): void {
+  pendingNotFoundPath = path;
+  flushNotFoundVisitParams();
+}
+
+function flushNotFoundVisitParams(): void {
+  const path = pendingNotFoundPath;
+  // Счётчик ещё не подключён: параметр уйдёт при подключении
+  if (!activeCounterId || path == null) return;
+  pendingNotFoundPath = null;
+  // Пока счётчик не работал, ушли с той страницы (например, из 404 в админке) — помечать нечего
+  if (typeof window === 'undefined' || window.location.pathname !== path) return;
+  const href = window.location.href;
+  if (href === lastNotFoundParamsHref) return;
+  lastNotFoundParamsHref = href;
+  getYm()(activeCounterId, 'params', { 'Страница 404': path });
 }
 
 /** Показ страницы — при каждом переходе внутри SPA. `url` — абсолютный адрес. */
@@ -80,6 +108,7 @@ export function stopYandexMetrika(counterId: number): void {
   stopTimer = setTimeout(() => {
     stopTimer = null;
     activeCounterId = null;
+    pendingNotFoundPath = null;
     window.ym?.(counterId, 'destruct');
   }, 0);
 }

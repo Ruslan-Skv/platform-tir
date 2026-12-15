@@ -1,8 +1,8 @@
 'use client';
 
-import { useContext } from 'react';
+import { useContext, useEffect } from 'react';
 
-import { YandexMetrika } from '@/features/yandex-metrika';
+import { YandexMetrika, trackYandexMetrikaNotFoundPage } from '@/features/yandex-metrika';
 import { NotFoundPage } from '@/shared/ui/NotFoundPage';
 import { InsideSiteLayoutContext } from '@/widgets/site-layout';
 
@@ -14,6 +14,12 @@ import { InsideSiteLayoutContext } from '@/widgets/site-layout';
  */
 export function SiteNotFoundPage() {
   const insideSiteLayout = useContext(InsideSiteLayoutContext);
+
+  // Визит помечается как 404 (см. trackYandexMetrikaNotFoundPage). Адрес — из window: роутер
+  // его не знает. Счётчик подключается раньше — в layout'е сайта или компонентом ниже.
+  useEffect(() => {
+    trackYandexMetrikaNotFoundPage(window.location.pathname);
+  }, []);
 
   if (insideSiteLayout) {
     return <NotFoundPage withLogo={false} fullScreen={false} />;

@@ -8,8 +8,11 @@ import { InsideSiteLayoutContext } from '@/widgets/site-layout';
 
 import { SiteNotFoundPage } from './SiteNotFoundPage';
 
+const mockTrackNotFound = jest.fn();
+
 jest.mock('@/features/yandex-metrika', () => ({
   YandexMetrika: () => <div data-testid="metrika" />,
+  trackYandexMetrikaNotFoundPage: (...args: unknown[]) => mockTrackNotFound(...args),
 }));
 
 // Значения по умолчанию — как у настоящего компонента
@@ -36,6 +39,17 @@ jest.mock('@/widgets/site-layout', () => {
 });
 
 describe('SiteNotFoundPage', () => {
+  beforeEach(() => {
+    mockTrackNotFound.mockClear();
+    window.history.replaceState(null, '', '/blog/no-such-post');
+  });
+
+  it('помечает визит как 404 с адресом страницы', () => {
+    render(<SiteNotFoundPage />);
+
+    expect(mockTrackNotFound).toHaveBeenCalledWith('/blog/no-such-post');
+  });
+
   it('при прямой загрузке — отдельная страница со счётчиком', () => {
     render(<SiteNotFoundPage />);
 
