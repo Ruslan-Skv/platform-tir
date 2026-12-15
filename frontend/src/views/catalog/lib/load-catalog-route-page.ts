@@ -1,3 +1,6 @@
+import { notFound } from 'next/navigation';
+
+import { isNotFoundApiError } from '@/shared/lib/api-error';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import type { ParsedCatalogSearchParams } from '@/views/catalog/lib/catalog-search-params';
 import { getCatalogPageCached } from '@/views/catalog/lib/get-catalog-page-cached';
@@ -28,11 +31,15 @@ export async function loadCatalogRoutePage(options: {
   limit?: number;
 }) {
   const limit = options.limit ?? DEFAULT_SSR_LIMIT;
+  // Категории нет — настоящая 404. Раньше ответ бэкенда превращался в ошибку и страницу 500.
   const initialPage = await getCatalogPageCached({
     categorySlug: options.categorySlug,
     parsed: options.parsed,
     limit,
     apiBaseUrl: getServerApiBaseUrl(),
+  }).catch((error: unknown) => {
+    if (isNotFoundApiError(error)) notFound();
+    throw error;
   });
 
   const canonicalQs = new URLSearchParams();

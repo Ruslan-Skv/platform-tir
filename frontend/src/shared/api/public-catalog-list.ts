@@ -1,3 +1,4 @@
+import { ApiResponseError } from '@/shared/lib/api-error';
 import { apiFetch } from '@/shared/lib/api-fetch';
 import {
   type ParsedCatalogSearchParams,
@@ -56,7 +57,10 @@ export async function fetchPublicCatalogList(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error((err as { message?: string }).message || 'Не удалось загрузить каталог');
+    throw new ApiResponseError(
+      res.status,
+      (err as { message?: string }).message || 'Не удалось загрузить каталог'
+    );
   }
   return res.json();
 }
@@ -89,7 +93,10 @@ export async function fetchPublicCatalogPage(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error((err as { message?: string }).message || 'Не удалось загрузить каталог');
+    throw new ApiResponseError(
+      res.status,
+      (err as { message?: string }).message || 'Не удалось загрузить каталог'
+    );
   }
   const data = (await res.json()) as PublicCatalogPageResponse;
   if (!data.filters || !Array.isArray(data.filters.filters)) {
@@ -118,7 +125,10 @@ export async function fetchPublicCatalogFilters(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error((err as { message?: string }).message || 'Не удалось загрузить фильтры');
+    throw new ApiResponseError(
+      res.status,
+      (err as { message?: string }).message || 'Не удалось загрузить фильтры'
+    );
   }
   const data = await res.json();
   if (!data || !Array.isArray(data.filters)) {

@@ -73,8 +73,22 @@ export interface ProjectsResponse {
 export interface PhotoGalleryInitialData {
   projects: PhotoProject[];
   categories: PhotoCategory[];
+  /** Список категорий получен. Иначе `categories` — пустой запасной массив, а не «категорий нет». */
+  categoriesLoaded: boolean;
   totalPages: number;
   page: number;
+}
+
+/**
+ * Категории с таким slug нет. API галереи на неизвестный slug отвечает 200 с пустым списком,
+ * поэтому «категории нет» отличаем от «в ней пока нет работ» только по списку категорий.
+ */
+export function isMissingPhotoCategory(
+  data: PhotoGalleryInitialData | null,
+  slug: string
+): boolean {
+  if (!data || !data.categoriesLoaded) return false;
+  return data.projects.length === 0 && !data.categories.some((category) => category.slug === slug);
 }
 
 /**
@@ -106,6 +120,7 @@ export async function fetchPhotoGalleryInitialData(
     return {
       projects: projectsJson.data,
       categories: categoriesJson,
+      categoriesLoaded: categoriesRes.ok,
       totalPages: projectsJson.totalPages,
       page: projectsJson.page,
     };

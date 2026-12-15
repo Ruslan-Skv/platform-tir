@@ -5,6 +5,7 @@ import {
   type PublicCatalogPageResponse,
   fetchPublicCatalogPage,
 } from '@/shared/api/public-catalog-list';
+import { isNotFoundApiError } from '@/shared/lib/api-error';
 import {
   buildCatalogPageCacheTag,
   isCacheableCatalogRequest,
@@ -26,3 +27,16 @@ export const getCatalogPageCached = cache(
     });
   }
 );
+
+/**
+ * Страница каталога для метаданных: если категории нет — null (страница маршрута заменится на 404),
+ * прочие сбои по-прежнему падают дальше.
+ */
+export async function getCatalogPageForMetadata(
+  options: FetchPublicCatalogPageOptions
+): Promise<PublicCatalogPageResponse | null> {
+  return getCatalogPageCached(options).catch((error: unknown) => {
+    if (isNotFoundApiError(error)) return null;
+    throw error;
+  });
+}

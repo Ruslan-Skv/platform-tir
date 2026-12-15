@@ -1,1 +1,1 @@
-export { SiteLayout } from './SiteLayout';
+export { InsideSiteLayoutContext, SiteLayout } from './SiteLayout';

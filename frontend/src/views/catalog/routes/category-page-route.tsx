@@ -1,9 +1,9 @@
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import { resolveCatalogCategoryName } from '@/views/catalog/lib/catalog-category-names';
 import { parseNextSearchParamsRecord } from '@/views/catalog/lib/catalog-search-params';
-import { buildCatalogMetadata } from '@/views/catalog/lib/catalog-seo';
+import { NOT_FOUND_CATEGORY_METADATA, buildCatalogMetadata } from '@/views/catalog/lib/catalog-seo';
 import { getCatalogHubCategoriesCached } from '@/views/catalog/lib/fetch-catalog-hub-categories';
-import { getCatalogPageCached } from '@/views/catalog/lib/get-catalog-page-cached';
+import { getCatalogPageForMetadata } from '@/views/catalog/lib/get-catalog-page-cached';
 import { isCacheableCatalogRequest } from '@/views/catalog/lib/is-cacheable-catalog-request';
 import {
   loadCatalogRoutePage,
@@ -55,12 +55,13 @@ export async function generateCategoryMetadata({ params, searchParams }: Categor
   const parsed = parseNextSearchParamsRecord(sp);
   const categoryName = await resolveCatalogCategoryName(category);
 
-  const catalogPage = await getCatalogPageCached({
+  const catalogPage = await getCatalogPageForMetadata({
     categorySlug: category,
     parsed,
     limit: 15,
     apiBaseUrl: API_URL,
   });
+  if (!catalogPage) return NOT_FOUND_CATEGORY_METADATA;
 
   return buildCatalogMetadata({
     title: `${categoryName} | Территория интерьерных решений`,

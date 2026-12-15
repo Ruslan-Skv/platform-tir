@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { createContext } from 'react';
 
 import { UserAuthProvider } from '@/features/auth/context/UserAuthContext';
 import { MobileCatalogColumnsSync } from '@/features/catalog';
@@ -31,6 +31,13 @@ interface SiteLayoutProps {
   children: React.ReactNode;
 }
 
+/**
+ * Признак «внутри layout'а сайта». Страница 404 при переходе без перезагрузки рендерится
+ * в его слоте, а при прямой загрузке остаётся одна под корневым layout'ом — ей важно
+ * различать эти случаи.
+ */
+export const InsideSiteLayoutContext = createContext(false);
+
 /** Выбор варианта шапки по публичной конфигурации (настройка супер-админа). */
 function PublicSiteHeader() {
   const { headerVariant } = useSitePublicConfig();
@@ -57,7 +64,11 @@ export const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
                     <Background />
                     <PublicSiteHeader />
 
-                    <div className="mainContent">{children}</div>
+                    <div className="mainContent">
+                      <InsideSiteLayoutContext.Provider value>
+                        {children}
+                      </InsideSiteLayoutContext.Provider>
+                    </div>
 
                     <Footer />
                     <MobileBottomNav />

@@ -11,6 +11,9 @@ export const DEFAULT_OG_IMAGE = {
   height: 630,
 } as const;
 
+/** Категории нет: страницу маршрута заменяет 404, метаданные нужны лишь чтобы рендер не упал. */
+export const NOT_FOUND_CATEGORY_METADATA: Metadata = { title: 'Страница не найдена' };
+
 export function buildCatalogCanonicalPath(
   pathname: string,
   parsed: ParsedCatalogSearchParams

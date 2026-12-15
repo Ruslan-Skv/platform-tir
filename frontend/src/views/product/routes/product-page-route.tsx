@@ -1,8 +1,12 @@
-import { Metadata } from 'next';
+import { cache } from 'react';
 
-import { apiFetch } from '@/shared/lib/api-fetch';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+
+import { apiFetchLookup } from '@/shared/lib/api-error';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import { ProductDetailPage } from '@/views/product/ui/ProductDetailPage';
+import type { ProductData } from '@/views/product/ui/ProductDetailPage/product-detail-page.types';
 
 interface ProductPageProps {
   params: Promise<{
@@ -10,40 +14,48 @@ interface ProductPageProps {
   }>;
 }
 
+/** Поля товара, которые маршрут читает для метаданных (SEO-полей в ProductData нет). */
+type ProductRouteData = ProductData & {
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+};
+
 const SITE_NAME = 'Территория интерьерных решений';
 
-async function getProduct(slug: string) {
-  try {
-    const response = await apiFetch(`${getServerApiBaseUrl()}/products/slug/${slug}`, {
-      cache: 'no-store',
-    });
-
-    if (!response.ok) {
-      return null;
-    }
-
-    return response.json();
-  } catch {
-    return null;
-  }
-}
+/** Один запрос товара на рендер — для страницы и для метаданных. */
+const getProductForRoute = cache((slug: string) =>
+  apiFetchLookup<ProductRouteData>(`${getServerApiBaseUrl()}/products/slug/${slug}`, {
+    cache: 'no-store',
+  })
+);
 
 export default async function ProductPageRoute({ params }: ProductPageProps) {
   const { slug } = await params;
+
+  // Товара нет — настоящая 404: раньше заглушка отдавала 200, и поисковики считали её страницей.
+  // Сбой бэкенда 404 не даёт: страница рендеруется как обычно.
+  if ((await getProductForRoute(slug)).status === 'not-found') {
+    notFound();
+  }
 
   return <ProductDetailPage slug={slug} />;
 }
 
 export async function generateProductMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = await getProduct(slug);
+  const lookup = await getProductForRoute(slug);
 
-  if (!product) {
+  // Явный 404 от бэкенда: страницу заменяет общая 404, title у неё тот же.
+  if (lookup.status === 'not-found') return { title: 'Страница не найдена' };
+
+  // Бэкенд недоступен: прежний запасной заголовок, страница отрисуется как обычно.
+  if (lookup.status !== 'found') {
     return {
       title: `Товар не найден | ${SITE_NAME}`,
       description: 'Запрашиваемый товар не найден',
     };
   }
+  const product = lookup.data;
 
   const categoryName = product.category?.name || '';
   const parentCategoryName = product.category?.parent?.name || '';

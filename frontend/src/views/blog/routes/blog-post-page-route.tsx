@@ -1,6 +1,10 @@
-import { Metadata } from 'next';
+import { cache } from 'react';
 
-import { apiFetch } from '@/shared/lib/api-fetch';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+
+import type { BlogPost } from '@/shared/api/blog';
+import { apiFetchLookup } from '@/shared/lib/api-error';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import { BlogPostPage } from '@/views/blog/ui/BlogPostPage';
 
@@ -11,38 +15,38 @@ interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
 }
 
-async function getBlogPost(slug: string) {
-  try {
-    const response = await apiFetch(`${API_URL}/blog/posts/slug/${slug}`, {
-      next: { revalidate: 60 },
-    });
-
-    if (!response.ok) {
-      return null;
-    }
-
-    return response.json();
-  } catch {
-    return null;
-  }
-}
+/** Один запрос записи на рендер — для страницы и для метаданных. */
+const getBlogPostForRoute = cache((slug: string) =>
+  apiFetchLookup<BlogPost>(`${API_URL}/blog/posts/slug/${slug}`, { next: { revalidate: 60 } })
+);
 
 export default async function BlogPostPageRoute({ params }: BlogPostPageProps) {
   const { slug } = await params;
+
+  // Записи нет — настоящая 404: раньше заглушка отдавала 200, и поисковики считали её страницей.
+  // Сбой бэкенда 404 не даёт: страница рендеруется как обычно.
+  if ((await getBlogPostForRoute(slug)).status === 'not-found') {
+    notFound();
+  }
 
   return <BlogPostPage slug={slug} />;
 }
 
 export async function generateBlogPostMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const post = await getBlogPost(slug);
+  const lookup = await getBlogPostForRoute(slug);
 
-  if (!post) {
+  // Явный 404 от бэкенда: страницу заменяет общая 404, title у неё тот же.
+  if (lookup.status === 'not-found') return { title: 'Страница не найдена' };
+
+  // Бэкенд недоступен: прежний запасной заголовок, страница отрисуется как обычно.
+  if (lookup.status !== 'found') {
     return {
       title: `Запись не найдена | ${SITE_NAME}`,
       description: 'Запрашиваемая запись не найдена',
     };
   }
+  const post = lookup.data;
 
   const title = post.seoTitle || `${post.title} | ${SITE_NAME}`;
   const description =
@@ -57,7 +61,7 @@ export async function generateBlogPostMetadata({ params }: BlogPostPageProps): P
       title,
       description,
       type: 'article',
-      publishedTime: post.publishedAt,
+      publishedTime: post.publishedAt ?? undefined,
       images: [{ url: ogImage, alt: post.featuredImageAlt?.trim() || post.title }],
     },
     twitter: {

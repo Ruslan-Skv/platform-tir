@@ -69,13 +69,15 @@ const nextConfig = {
     const connectSrc = [...connectOrigins].map((o) => (o === 'self' ? "'self'" : o));
     // в dev Next.js использует eval (React Refresh); в проде — запрещаем
     const scriptSrc = isProd ? "'self' 'unsafe-inline'" : "'self' 'unsafe-inline' 'unsafe-eval'";
+    // Яндекс.Метрика: загрузка tag.js и отправка показов — только когда счётчик включён
+    const metrikaSrc = process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID ? ' https://mc.yandex.ru' : '';
     const csp = [
       "default-src 'self'",
-      `script-src ${scriptSrc}`,
+      `script-src ${scriptSrc}${metrikaSrc}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data:",
-      `connect-src ${connectSrc.join(' ')} http://localhost:* ws://localhost:*`,
+      `connect-src ${connectSrc.join(' ')}${metrikaSrc} http://localhost:* ws://localhost:*`,
       "media-src 'self' blob: https:",
       "frame-src 'self' https://oauth.yandex.ru https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://rutube.ru https://vk.com https://vkvideo.ru",
       "object-src 'none'",

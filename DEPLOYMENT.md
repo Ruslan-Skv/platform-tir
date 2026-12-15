@@ -121,6 +121,22 @@ docker compose -f docker-compose.infra.yml -f docker-compose.prod.yml up -d
 
 ---
 
+## Яндекс.Метрика (публичная часть)
+
+Счётчик подключён в layout'е сайта и на странице 404 (`frontend/src/app/not-found.tsx`): публичные страницы — да, `/admin` и квизы на отдельных доменах — нет (у них свои страницы 404 без счётчика). Переходы внутри SPA Метрика не отслеживает сама, поэтому показ отправляется при каждой смене адреса.
+
+Номер счётчика вшивается в образ frontend при сборке, в `.env` на сервере его задавать не нужно:
+
+1. В [Метрике](https://metrika.yandex.ru) создайте счётчик с адресом сайта `https://601270.ru`. «Код счётчика» копировать не нужно.
+2. GitHub → Settings → Secrets and variables → Actions → **Variables** → создайте `NEXT_PUBLIC_YANDEX_METRIKA_ID` с номером счётчика.
+3. Запустите workflow **Build and push Docker images** (или сделайте push в `main`), затем на сервере `docker compose … pull && docker compose … up -d`.
+
+Без переменной счётчик не подключается, а CSP остаётся прежним (при включённом счётчике он разрешает `mc.yandex.ru`).
+
+Проверка: в DevTools → Network есть запросы к `mc.yandex.ru/watch`; в Метрике — «Настройка» → «Проверка счётчика». Параметры счётчика (карта кликов, Вебвизор, точный показатель отказов) — в `frontend/src/features/yandex-metrika/yandex-metrika.ts`.
+
+---
+
 ## Сессии и `/auth/refresh` (401 в консоли)
 
 Access-токен хранится в `localStorage`, refresh — в httpOnly cookie `rt` (path `/api/v1/auth`, `Secure` в production).

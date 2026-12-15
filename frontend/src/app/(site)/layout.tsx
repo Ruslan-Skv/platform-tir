@@ -1,3 +1,4 @@
+import { YandexMetrika } from '@/features/yandex-metrika';
 import { fetchMobileNavLayout } from '@/shared/api/mobile-nav';
 import { fetchNavigation } from '@/shared/api/navigation';
 import { CartProvider } from '@/shared/lib/contexts/CartContext';
@@ -18,18 +19,22 @@ export default async function SiteRootLayout({ children }: { children: React.Rea
   ]);
 
   return (
-    <QueryProvider>
-      <MobileNavProvider initialLayout={initialMobileNav}>
-        <NavigationProvider initialItems={initialNavigation}>
-          <CartProvider>
-            <CartAuthRequiredModalHost />
-            <CompareLimitToastHost />
-            <WishlistProvider>
-              <SiteLayout>{children}</SiteLayout>
-            </WishlistProvider>
-          </CartProvider>
-        </NavigationProvider>
-      </MobileNavProvider>
-    </QueryProvider>
+    <>
+      {/* Счётчик Метрики — только публичная часть: админка живёт вне этого layout'а */}
+      <YandexMetrika />
+      <QueryProvider>
+        <MobileNavProvider initialLayout={initialMobileNav}>
+          <NavigationProvider initialItems={initialNavigation}>
+            <CartProvider>
+              <CartAuthRequiredModalHost />
+              <CompareLimitToastHost />
+              <WishlistProvider>
+                <SiteLayout>{children}</SiteLayout>
+              </WishlistProvider>
+            </CartProvider>
+          </NavigationProvider>
+        </MobileNavProvider>
+      </QueryProvider>
+    </>
   );
 }
