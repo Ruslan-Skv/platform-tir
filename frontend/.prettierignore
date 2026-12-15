@@ -36,6 +36,9 @@ package-lock.json
 yarn.lock
 pnpm-lock.yaml
 
+# Файлы подтверждения прав в Яндекс.Вебмастере: содержимое — байт в байт как выдан
+public/yandex_*.html
+
 
 
 
