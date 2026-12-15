@@ -69,8 +69,39 @@ const nextConfig = {
     const connectSrc = [...connectOrigins].map((o) => (o === 'self' ? "'self'" : o));
     // в dev Next.js использует eval (React Refresh); в проде — запрещаем
     const scriptSrc = isProd ? "'self' 'unsafe-inline'" : "'self' 'unsafe-inline' 'unsafe-eval'";
-    // Яндекс.Метрика: загрузка tag.js и отправка показов — только когда счётчик включён
-    const metrikaSrc = process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID ? ' https://mc.yandex.ru' : '';
+    // Яндекс.Метрика — только когда счётчик включён. Адреса — по документации Метрики
+    // (https://yandex.ru/support/metrica/code/install-counter-csp.html): tag.js сам выбирает,
+    // куда обращаться, и в режиме без сторонних cookie ходит на mc.yandex.md (запросы /cc и
+    // iframe /metrika/match.html) — поэтому одного mc.yandex.ru мало. Вебвизор грузит скрипты
+    // с того же списка, включая yastatic.net.
+    const metrikaOrigins = process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID
+      ? [
+          'https://mc.yandex.ru',
+          'https://mc.yandex.az',
+          'https://mc.yandex.by',
+          'https://mc.yandex.co.il',
+          'https://mc.yandex.com',
+          'https://mc.yandex.com.am',
+          'https://mc.yandex.com.ge',
+          'https://mc.yandex.com.tr',
+          'https://mc.yandex.ee',
+          'https://mc.yandex.fr',
+          'https://mc.yandex.kg',
+          'https://mc.yandex.kz',
+          'https://mc.yandex.lt',
+          'https://mc.yandex.lv',
+          'https://mc.yandex.md',
+          'https://mc.yandex.tj',
+          'https://mc.yandex.tm',
+          'https://mc.yandex.uz',
+          'https://mc.webvisor.com',
+          'https://mc.webvisor.org',
+          'https://yastatic.net',
+          // показ может уйти и на поддомен: префикс задаётся настройкой счётчика
+          'https://*.mc.yandex.ru',
+        ].join(' ')
+      : '';
+    const metrikaSrc = metrikaOrigins ? ` ${metrikaOrigins}` : '';
     const csp = [
       "default-src 'self'",
       `script-src ${scriptSrc}${metrikaSrc}`,
@@ -79,7 +110,8 @@ const nextConfig = {
       "font-src 'self' data:",
       `connect-src ${connectSrc.join(' ')}${metrikaSrc} http://localhost:* ws://localhost:*`,
       "media-src 'self' blob: https:",
-      "frame-src 'self' https://oauth.yandex.ru https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://rutube.ru https://vk.com https://vkvideo.ru",
+      // Метрика вставляет iframe /metrika/match.html (mc.yandex.ru или mc.yandex.md)
+      `frame-src 'self' https://oauth.yandex.ru https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://rutube.ru https://vk.com https://vkvideo.ru${metrikaSrc}`,
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

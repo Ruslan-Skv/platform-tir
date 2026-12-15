@@ -131,7 +131,9 @@ docker compose -f docker-compose.infra.yml -f docker-compose.prod.yml up -d
 2. GitHub → Settings → Secrets and variables → Actions → **Variables** → создайте `NEXT_PUBLIC_YANDEX_METRIKA_ID` с номером счётчика.
 3. Запустите workflow **Build and push Docker images** (или сделайте push в `main`), затем на сервере `docker compose … pull && docker compose … up -d`.
 
-Без переменной счётчик не подключается, а CSP остаётся прежним (при включённом счётчике он разрешает `mc.yandex.ru`).
+Без переменной счётчик не подключается, а CSP остаётся прежним. При включённом счётчике CSP разрешает адреса Метрики в `script-src`, `connect-src` и `frame-src` — весь список из документации ([Установка счетчика на сайт с CSP](https://yandex.ru/support/metrica/code/install-counter-csp.html)), не только `mc.yandex.ru`: в режиме без сторонних cookie (когда браузер их блокирует) `tag.js` отправляет показы на `mc.yandex.md` и вставляет iframe `mc.yandex.md/metrika/match.html`. Список — в `frontend/next.config.js`.
+
+Ошибки в консоли при проверке: `net::ERR_ABORTED 499` на `tag.js` — это не сайт: так локальный блокировщик рекламы (например, Kaspersky с перехватом HTTPS) подменяет скрипт Метрики пустым ответом.
 
 Проверка: в DevTools → Network есть запросы к `mc.yandex.ru/watch`; в Метрике — «Настройка» → «Проверка счётчика». Параметры счётчика (карта кликов, Вебвизор, точный показатель отказов) — в `frontend/src/features/yandex-metrika/yandex-metrika.ts`.
 
