@@ -1,6 +1,14 @@
 import { apiFetch } from '@/shared/lib/api-fetch';
+import type { HeroNote } from '@/shared/lib/hero-notes';
 
-import type { BlindsFaqItem, BlindsStep, ProductCharacteristicItem } from './blinds';
+import type {
+  BlindsFaqItem,
+  BlindsInfoCard,
+  BlindsMaterialGroup,
+  BlindsMaterialItem,
+  BlindsStep,
+  ProductCharacteristicItem,
+} from './blinds';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -14,7 +22,14 @@ function getAuthHeaders(): HeadersInit {
   return headers;
 }
 
-export type { BlindsFaqItem, BlindsStep, ProductCharacteristicItem };
+export type {
+  BlindsFaqItem,
+  BlindsInfoCard,
+  BlindsMaterialGroup,
+  BlindsMaterialItem,
+  BlindsStep,
+  ProductCharacteristicItem,
+};
 
 export interface AdminBlindsCategory {
   id: string;
@@ -47,8 +62,6 @@ export interface AdminBlindsProduct {
   controlType: string | null;
   characteristics: ProductCharacteristicItem[] | null;
   advantages: string[];
-  /** Цена «от», ₽/м² с монтажом */
-  priceFrom: number | null;
   badge: string | null;
   sortOrder: number;
   isActive: boolean;
@@ -65,20 +78,22 @@ export interface AdminBlindsSettings {
   heroImageUrl: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
+  /** Пункты с иконками в шапке страницы; null — стандартные пункты */
+  heroNotes: HeroNote[] | null;
+  advantagesShow: boolean;
+  advantagesTitle: string | null;
+  advantages: BlindsInfoCard[] | null;
   comparisonShow: boolean;
   comparisonTitle: string | null;
   comparisonNote: string | null;
   comparisonShowMount: boolean;
   comparisonShowMaterial: boolean;
   comparisonShowControl: boolean;
-  comparisonShowPrice: boolean;
-  calcShow: boolean;
-  calcTitle: string | null;
-  calcNote: string | null;
-  calcMountPrice: number;
-  calcMotorPrice: number;
-  calcNoDrillPrice: number;
-  calcMinOrder: number;
+  materialsShow: boolean;
+  materialsTitle: string | null;
+  materials: BlindsMaterialGroup[] | null;
+  materialsComparisonShow: boolean;
+  materialsComparisonNote: string | null;
   steps: BlindsStep[] | null;
   /** Показывать блок «Этапы работ» */
   stepsShow: boolean;
@@ -120,7 +135,6 @@ export interface CreateBlindsProductDto {
   controlType?: string;
   characteristics?: ProductCharacteristicItem[];
   advantages?: string[];
-  priceFrom?: number;
   badge?: string;
   sortOrder?: number;
   isActive?: boolean;
@@ -135,20 +149,22 @@ export interface UpdateBlindsSettingsDto {
   heroImageUrl?: string;
   seoTitle?: string;
   seoDescription?: string;
+  /** null — очистить (на сайте покажутся стандартные пункты) */
+  heroNotes?: HeroNote[] | null;
+  advantagesShow?: boolean;
+  advantagesTitle?: string;
+  advantages?: BlindsInfoCard[];
   comparisonShow?: boolean;
   comparisonTitle?: string;
   comparisonNote?: string;
   comparisonShowMount?: boolean;
   comparisonShowMaterial?: boolean;
   comparisonShowControl?: boolean;
-  comparisonShowPrice?: boolean;
-  calcShow?: boolean;
-  calcTitle?: string;
-  calcNote?: string;
-  calcMountPrice?: number;
-  calcMotorPrice?: number;
-  calcNoDrillPrice?: number;
-  calcMinOrder?: number;
+  materialsShow?: boolean;
+  materialsTitle?: string;
+  materials?: BlindsMaterialGroup[];
+  materialsComparisonShow?: boolean;
+  materialsComparisonNote?: string;
   steps?: BlindsStep[];
   stepsShow?: boolean;
   faq?: BlindsFaqItem[];

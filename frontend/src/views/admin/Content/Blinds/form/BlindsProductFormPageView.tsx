@@ -70,8 +70,6 @@ export function BlindsProductFormPageView({ model }: BlindsProductFormPageViewPr
     setMaterial,
     controlType,
     setControlType,
-    priceFrom,
-    setPriceFrom,
     badge,
     setBadge,
     advantages,
@@ -297,20 +295,6 @@ export function BlindsProductFormPageView({ model }: BlindsProductFormPageViewPr
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>Характеристики</legend>
           <div className={styles.fieldRow}>
-            <div className={styles.field}>
-              <label className={styles.label}>Цена «от», ₽/м²</label>
-              <input
-                type="number"
-                min={0}
-                value={priceFrom}
-                onChange={(e) => setPriceFrom(e.target.value)}
-                placeholder="790"
-                className={styles.input}
-              />
-              <span className={styles.hint}>
-                Используется в карточке, таблице сравнения и калькуляторе стоимости.
-              </span>
-            </div>
             <div className={styles.field}>
               <label className={styles.label}>Метка карточки (бейдж)</label>
               <input

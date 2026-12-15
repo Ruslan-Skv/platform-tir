@@ -93,6 +93,8 @@ COPY prisma/seed-windows.cjs ./prisma/seed-windows.cjs
 COPY prisma/seed-stretch-ceilings.cjs ./prisma/seed-stretch-ceilings.cjs
 # Сид раздела «Мебель» (настройки + категории и изделия, для запуска в контейнере)
 COPY prisma/seed-furniture.cjs ./prisma/seed-furniture.cjs
+# Сид раздела «Жалюзи» (настройки + категории и изделия, для запуска в контейнере)
+COPY prisma/seed-blinds.cjs ./prisma/seed-blinds.cjs
 # Зачистка осиротевших файлов uploads/knowledge (запускается вручную в контейнере)
 COPY prisma/cleanup-knowledge-uploads.cjs ./prisma/cleanup-knowledge-uploads.cjs
 # Разовый перенос base64-картинок каталога ремонта из БД в uploads/service-catalog (запускается вручную в контейнере)

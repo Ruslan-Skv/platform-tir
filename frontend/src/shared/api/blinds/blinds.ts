@@ -1,5 +1,6 @@
 import { apiFetch } from '@/shared/lib/api-fetch';
 import { serverFetch } from '@/shared/lib/fetch-with-timeout';
+import type { HeroNote } from '@/shared/lib/hero-notes';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -21,6 +22,32 @@ export interface BlindsFaqItem {
   answer: string;
 }
 
+/** Карточка «заголовок + текст» (преимущества жалюзи на заказ). */
+export interface BlindsInfoCard {
+  title: string;
+  text: string;
+}
+
+/** Карточка ткани, материала или механизма внутри группы (Blackout, Алюминий, Электропривод и т.д.). */
+export interface BlindsMaterialItem {
+  name: string;
+  tagline: string | null;
+  description: string;
+  imageUrl: string | null;
+  advantages: string[];
+  /** Значения параметров группы — по порядку params (строки таблицы сравнения) */
+  values: string[];
+}
+
+/** Группа тканей, материалов или механизмов (ткани, ламели, управление, установка) с параметрами для таблицы сравнения. */
+export interface BlindsMaterialGroup {
+  name: string;
+  description: string | null;
+  /** Названия параметров — строки таблицы сравнения группы */
+  params: string[];
+  items: BlindsMaterialItem[];
+}
+
 /** Система/модель изделия в категории (UNI-2, зебра MINI, ламели 89 мм и т.д.). */
 export interface BlindsProduct {
   id: string;
@@ -40,8 +67,6 @@ export interface BlindsProduct {
   controlType: string | null;
   characteristics: ProductCharacteristicItem[] | null;
   advantages: string[];
-  /** Цена «от», ₽/м² с монтажом */
-  priceFrom: number | null;
   badge: string | null;
   sortOrder: number;
   isActive: boolean;
@@ -59,7 +84,7 @@ export interface BlindsCategory {
   products: BlindsProduct[];
 }
 
-/** Настройки публичной страницы «Жалюзи». */
+/** Настройки публичной страницы «Жалюзи». Цен и калькулятора нет: раздел не привязан к ценам. */
 export interface BlindsPageSettings {
   id: string;
   title: string;
@@ -68,20 +93,25 @@ export interface BlindsPageSettings {
   heroImageUrl: string | null;
   seoTitle: string | null;
   seoDescription: string | null;
+  /** Пункты с иконками в шапке страницы; null — стандартные пункты */
+  heroNotes: HeroNote[] | null;
+  advantagesShow: boolean;
+  advantagesTitle: string | null;
+  advantages: BlindsInfoCard[] | null;
+  // Таблица сравнения изделий (систем)
   comparisonShow: boolean;
   comparisonTitle: string | null;
   comparisonNote: string | null;
   comparisonShowMount: boolean;
   comparisonShowMaterial: boolean;
   comparisonShowControl: boolean;
-  comparisonShowPrice: boolean;
-  calcShow: boolean;
-  calcTitle: string | null;
-  calcNote: string | null;
-  calcMountPrice: number;
-  calcMotorPrice: number;
-  calcNoDrillPrice: number;
-  calcMinOrder: number;
+  // Ткани, материалы и механизмы: группы с карточками и сравнением по параметрам
+  materialsShow: boolean;
+  materialsTitle: string | null;
+  materials: BlindsMaterialGroup[] | null;
+  /** Показывать таблицу сравнения под карточками каждой группы */
+  materialsComparisonShow: boolean;
+  materialsComparisonNote: string | null;
   steps: BlindsStep[] | null;
   /** Показывать блок «Этапы работ» */
   stepsShow: boolean;

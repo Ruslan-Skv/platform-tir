@@ -10,6 +10,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { HeroNoteItemDto } from '../../../common/dto/hero-note.dto';
 
 /** Вопрос-ответ блока FAQ на публичной странице. */
 export class FaqItemDto {
@@ -31,6 +32,70 @@ export class StepItemDto {
   @IsString()
   @MinLength(1, { message: 'Описание этапа обязательно' })
   description: string;
+}
+
+/** Карточка «заголовок + текст» (преимущества жалюзи на заказ). */
+export class InfoCardItemDto {
+  @IsString()
+  @MinLength(1, { message: 'Заголовок обязателен' })
+  title: string;
+
+  @IsString()
+  @MinLength(1, { message: 'Описание обязательно' })
+  text: string;
+}
+
+/** Карточка ткани, материала или механизма внутри группы (Blackout, Алюминий, Электропривод и т.д.). */
+export class MaterialItemDto {
+  @IsString()
+  @MinLength(1, { message: 'Название обязательно' })
+  name: string;
+
+  @IsString()
+  @IsOptional()
+  tagline?: string;
+
+  @IsString()
+  @MinLength(1, { message: 'Описание обязательно' })
+  description: string;
+
+  @IsString()
+  @IsOptional()
+  imageUrl?: string;
+
+  /** Сильные стороны — список в карточке */
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  advantages?: string[];
+
+  /** Значения параметров группы (строки таблицы сравнения) — по порядку params */
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  values?: string[];
+}
+
+/** Группа тканей, материалов или механизмов (ткани, ламели, управление, установка) с параметрами для таблицы сравнения. */
+export class MaterialGroupDto {
+  @IsString()
+  @MinLength(1, { message: 'Название группы обязательно' })
+  name: string;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  /** Названия параметров — строки таблицы сравнения группы */
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  params?: string[];
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MaterialItemDto)
+  items: MaterialItemDto[];
 }
 
 export class UpdateBlindsSettingsDto {
@@ -58,7 +123,29 @@ export class UpdateBlindsSettingsDto {
   @IsOptional()
   seoDescription?: string;
 
-  // Таблица сравнения изделий
+  // Пункты с иконками в шапке страницы
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => HeroNoteItemDto)
+  @IsOptional()
+  heroNotes?: HeroNoteItemDto[] | null;
+
+  // Преимущества жалюзи на заказ
+  @IsBoolean()
+  @IsOptional()
+  advantagesShow?: boolean;
+
+  @IsString()
+  @IsOptional()
+  advantagesTitle?: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => InfoCardItemDto)
+  @IsOptional()
+  advantages?: InfoCardItemDto[];
+
+  // Таблица сравнения изделий (систем)
   @IsBoolean()
   @IsOptional()
   comparisonShow?: boolean;
@@ -83,46 +170,28 @@ export class UpdateBlindsSettingsDto {
   @IsOptional()
   comparisonShowControl?: boolean;
 
+  // Ткани, материалы и механизмы + таблицы сравнения по группам
   @IsBoolean()
   @IsOptional()
-  comparisonShowPrice?: boolean;
-
-  // Калькулятор стоимости
-  @IsBoolean()
-  @IsOptional()
-  calcShow?: boolean;
+  materialsShow?: boolean;
 
   @IsString()
   @IsOptional()
-  calcTitle?: string;
+  materialsTitle?: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MaterialGroupDto)
+  @IsOptional()
+  materials?: MaterialGroupDto[];
+
+  @IsBoolean()
+  @IsOptional()
+  materialsComparisonShow?: boolean;
 
   @IsString()
   @IsOptional()
-  calcNote?: string;
-
-  /** Монтаж одного изделия, ₽ */
-  @IsInt()
-  @Min(0)
-  @IsOptional()
-  calcMountPrice?: number;
-
-  /** Опция «Электропривод», ₽ за изделие */
-  @IsInt()
-  @Min(0)
-  @IsOptional()
-  calcMotorPrice?: number;
-
-  /** Опция «Крепление без сверления», ₽ за изделие */
-  @IsInt()
-  @Min(0)
-  @IsOptional()
-  calcNoDrillPrice?: number;
-
-  /** Минимальная сумма заказа калькулятора, ₽ */
-  @IsInt()
-  @Min(0)
-  @IsOptional()
-  calcMinOrder?: number;
+  materialsComparisonNote?: string;
 
   // Этапы работы
   @IsArray()

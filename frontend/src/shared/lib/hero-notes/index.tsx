@@ -33,6 +33,15 @@ export const DEFAULT_STRETCH_CEILINGS_HERO_NOTES: HeroNote[] = [
   { icon: 'CurrencyDollar', text: 'Без предоплаты' },
 ];
 
+/** Стандартные пункты раздела «Жалюзи» — пока не заполнены в админке. */
+export const DEFAULT_BLINDS_HERO_NOTES: HeroNote[] = [
+  { icon: 'Clock', text: 'Бесплатный замер' },
+  { icon: 'Clock', text: 'Изготовление от 2 дней' },
+  { icon: 'WrenchScrewdriver', text: 'Монтаж за один визит' },
+  { icon: 'ShieldCheck', text: 'Гарантия до 3 лет' },
+  { icon: 'CurrencyDollar', text: 'Фиксация цены в договоре' },
+];
+
 /** Пункты из настроек раздела; если список пуст — стандартные. */
 export function resolveHeroNotes(
   notes: HeroNote[] | null | undefined,

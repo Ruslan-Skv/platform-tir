@@ -1,19 +1,21 @@
 /**
- * Наполнение раздела «Жалюзи»: настройки страницы (hero, калькулятор, этапы,
- * FAQ), категории изделий (рулонные, зебра, вертикальные, горизонтальные,
- * плиссе) и их системы. Контент — в prisma/data/blinds-section.json
- * (источники: kapri51.ru, foroom.ru, fis51.ru).
+ * Наполнение раздела «Жалюзи»: настройки страницы (hero, преимущества, ткани
+ * и механизмы со сравнением, этапы, FAQ), категории изделий (рулонные, зебра,
+ * вертикальные, горизонтальные, плиссе) и их системы.
+ * Контент — в prisma/data/blinds-section.json. Цен и калькулятора в разделе нет.
  *
  * Запуск из каталога backend:
  *   npm run prisma:seed-blinds-section
+ * На проде (в контейнере нет ts-node) — прод-версия без типов:
+ *   docker compose exec backend node prisma/seed-blinds.cjs
  *
  * Режимы:
  *   по умолчанию — только создаёт недостающее (категории/изделия/настройки),
  *                  существующие записи НЕ трогает (защита правок, сделанных в админке);
  *                  пункт меню при этом обновляет на /blinds;
- *   BLINDS_FORCE=1 — дополнительно обновляет контент существующих категорий
- *                  и изделий данными из JSON (настройки страницы
- *                  всё равно не перезаписывает).
+ *   BLINDS_FORCE=1 — дополнительно обновляет контент существующих категорий,
+ *                  изделий и настройки страницы данными из JSON (загруженные в админке
+ *                  изображения, видео изделий и переключатели блоков сохраняются).
  *
  * Идемпотентно: повторный запуск безопасен.
  */
@@ -47,7 +49,6 @@ type SeedProduct = {
   mountType: string | null;
   material: string | null;
   controlType: string | null;
-  priceFrom: number | null;
   advantages: string[];
   characteristics: { label: string; value: string }[];
   badge: string | null;
@@ -62,6 +63,19 @@ type SeedCategory = {
   products: SeedProduct[];
 };
 
+type SeedMaterialGroup = {
+  name: string;
+  description: string;
+  params: string[];
+  items: {
+    name: string;
+    tagline: string;
+    description: string;
+    advantages: string[];
+    values: string[];
+  }[];
+};
+
 const { settings: seedSettings, categories } = data as {
   settings: {
     title: string;
@@ -69,37 +83,98 @@ const { settings: seedSettings, categories } = data as {
     description: string;
     seoTitle: string;
     seoDescription: string;
-    calcTitle: string;
-    calcNote: string;
+    heroNotes: { icon: string | null; text: string }[];
+    advantagesTitle: string;
+    advantages: { title: string; text: string }[];
+    comparisonTitle: string;
+    comparisonNote: string;
+    materialsTitle: string;
+    materialsComparisonNote: string;
+    materials: SeedMaterialGroup[];
     steps: { title: string; description: string }[];
     faq: { question: string; answer: string }[];
   };
   categories: SeedCategory[];
 };
 
+/** Ключ картинки карточки материала в сохранённом JSON: «группа → материал». */
+function materialImageKey(groupName: string, itemName: string): string {
+  return `${groupName}\u0000${itemName}`;
+}
+
+/** Картинки карточек материалов, загруженные в админке (по сохранённому в БД JSON). */
+function collectMaterialImages(materials: unknown): Map<string, string> {
+  const images = new Map<string, string>();
+  if (!Array.isArray(materials)) return images;
+  for (const group of materials as { name?: unknown; items?: unknown }[]) {
+    if (typeof group?.name !== 'string' || !Array.isArray(group.items)) continue;
+    for (const item of group.items as { name?: unknown; imageUrl?: unknown }[]) {
+      if (typeof item?.name === 'string' && typeof item.imageUrl === 'string' && item.imageUrl) {
+        images.set(materialImageKey(group.name, item.name), item.imageUrl);
+      }
+    }
+  }
+  return images;
+}
+
+/** Возвращает карточки материалов из JSON, подставляя картинки, загруженные в админке. */
+function withSavedMaterialImages(groups: SeedMaterialGroup[], saved: unknown) {
+  const images = collectMaterialImages(saved);
+  return groups.map((group) => ({
+    name: group.name,
+    description: group.description,
+    params: group.params,
+    items: group.items.map((item) => ({
+      ...item,
+      imageUrl: images.get(materialImageKey(group.name, item.name)) ?? null,
+    })),
+  }));
+}
+
 async function seedPageSettings() {
   const existing = await prisma.blindsPageBlock.findUnique({
     where: { id: 'main' },
   });
-  if (existing) {
+  if (existing && !FORCE) {
     console.log('ℹ️ Жалюзи: настройки страницы уже существуют — не трогаем (правки админки)');
     return;
   }
+
+  const content = {
+    title: seedSettings.title,
+    subtitle: seedSettings.subtitle,
+    description: seedSettings.description,
+    seoTitle: seedSettings.seoTitle,
+    seoDescription: seedSettings.seoDescription,
+    heroNotes: seedSettings.heroNotes,
+    advantagesTitle: seedSettings.advantagesTitle,
+    comparisonTitle: seedSettings.comparisonTitle,
+    comparisonNote: seedSettings.comparisonNote,
+    materialsTitle: seedSettings.materialsTitle,
+    materialsComparisonNote: seedSettings.materialsComparisonNote,
+    advantages: seedSettings.advantages,
+    materials: withSavedMaterialImages(seedSettings.materials, existing?.materials),
+    steps: seedSettings.steps,
+    faq: seedSettings.faq,
+  };
+
+  if (existing) {
+    // FORCE: обновляем тексты и JSON-контент, но сохраняем изображения и переключатели,
+    // выставленные в админке (hero, CTA-фон, показ блоков и т.д.)
+    await prisma.blindsPageBlock.update({ where: { id: 'main' }, data: content });
+    console.log('✅ Жалюзи: настройки страницы обновлены контентом из JSON (FORCE)');
+    return;
+  }
+
   await prisma.blindsPageBlock.create({
     data: {
       id: 'main',
-      title: seedSettings.title,
-      subtitle: seedSettings.subtitle,
-      description: seedSettings.description,
-      seoTitle: seedSettings.seoTitle,
-      seoDescription: seedSettings.seoDescription,
-      calcTitle: seedSettings.calcTitle,
-      calcNote: seedSettings.calcNote,
-      steps: seedSettings.steps,
-      faq: seedSettings.faq,
+      ...content,
     },
   });
-  console.log('✅ Жалюзи: созданы настройки страницы (hero, калькулятор, этапы, FAQ)');
+  console.log(
+    '✅ Жалюзи: созданы настройки страницы (hero, преимущества, ткани и механизмы, этапы, FAQ)',
+  );
 }
 
 async function seedCategoriesWithProducts() {
@@ -149,7 +224,6 @@ async function seedCategoriesWithProducts() {
         mountType: product.mountType,
         material: product.material,
         controlType: product.controlType,
-        priceFrom: product.priceFrom,
         characteristics: product.characteristics,
         advantages: product.advantages,
         badge: product.badge,
@@ -162,21 +236,24 @@ async function seedCategoriesWithProducts() {
         await prisma.blindsProduct.create({ data: payload });
         createdProducts++;
       } else if (FORCE) {
-        await prisma.blindsProduct.update({ where: { slug: product.slug }, data: payload });
+        // Видео, как и картинки, добавляют в админке: если в JSON его нет — сохраняем добавленное
+        const videoUrl = product.videoUrl || existingProduct.videoUrl;
+        await prisma.blindsProduct.update({
+          where: { slug: product.slug },
+          data: { ...payload, videoUrl },
+        });
         updatedProducts++;
       }
     }
     console.log(
       `✅ Жалюзи: категория ${category.name} — изделий: ${category.products.length}` +
-        (FORCE ? '' : ' (существующие записи не менялись)')
+        (FORCE ? '' : ' (существующие записи не менялись)'),
     );
   }
 
   console.log(
     `📊 Жалюзи: создано категорий ${createdCategories}, изделий ${createdProducts}` +
-      (FORCE
-        ? `, обновлено категорий ${updatedCategories}, изделий ${updatedProducts}`
-        : '')
+      (FORCE ? `, обновлено категорий ${updatedCategories}, изделий ${updatedProducts}` : ''),
   );
 }
 
@@ -235,7 +312,7 @@ async function main() {
   console.log(
     FORCE
       ? '⚡ Режим: BLINDS_FORCE=1 (обновление контента)'
-      : '🛡️ Режим: только недостающее (правки админки не трогаем)'
+      : '🛡️ Режим: только недостающее (правки админки не трогаем)',
   );
   await seedPageSettings();
   await seedCategoriesWithProducts();
@@ -246,6 +323,7 @@ async function main() {
     prisma.blindsProduct.count(),
   ]);
   console.log(`✅ Жалюзи: итого в БД категорий ${categoryCount}, изделий ${productCount}`);
+  console.log('ℹ️ На проде: docker compose exec backend node prisma/seed-blinds.cjs');
 }
 
 main()

@@ -10,8 +10,14 @@ import { CreateBlindsProductDto } from './dto/create-blinds-product.dto';
 import { UpdateBlindsProductDto } from './dto/update-blinds-product.dto';
 import { UpdateBlindsSettingsDto } from './dto/update-blinds-settings.dto';
 import { uploadsBaseUrl } from '../../common/utils/uploads-url';
+import { toHeroNotesJson } from '../../common/utils/hero-notes.util';
 import { ProductCharacteristicItemDto } from './dto/create-blinds-product.dto';
-import { FaqItemDto, StepItemDto } from './dto/update-blinds-settings.dto';
+import {
+  FaqItemDto,
+  InfoCardItemDto,
+  MaterialGroupDto,
+  StepItemDto,
+} from './dto/update-blinds-settings.dto';
 
 /** Приводит DTO-классы к plain-объектам для Json-поля Prisma. */
 function toCharacteristicJson(
@@ -31,6 +37,11 @@ function toStepsJson(items?: StepItemDto[]): Prisma.InputJsonValue | undefined {
   return items.map((item) => ({ title: item.title, description: item.description }));
 }
 
+function toInfoCardsJson(items?: InfoCardItemDto[]): Prisma.InputJsonValue | undefined {
+  if (!items) return undefined;
+  return items.map((item) => ({ title: item.title, text: item.text }));
+}
+
 /**
  * Строка из админки: undefined — не менять, пустая строка/пробелы — очистить (null), иначе значение.
  * Нужно, чтобы «Убрать изображение/цвет» в админке реально очищал поля в БД.
@@ -39,6 +50,23 @@ function emptyToNull(value?: string): string | null | undefined {
   if (value === undefined) return undefined;
   const trimmed = value.trim();
   return trimmed === '' ? null : trimmed;
+}
+
+function toMaterialsJson(items?: MaterialGroupDto[]): Prisma.InputJsonValue | undefined {
+  if (!items) return undefined;
+  return items.map((group) => ({
+    name: group.name,
+    description: emptyToNull(group.description) ?? null,
+    params: group.params ?? [],
+    items: group.items.map((item) => ({
+      name: item.name,
+      tagline: emptyToNull(item.tagline) ?? null,
+      description: item.description,
+      imageUrl: emptyToNull(item.imageUrl) ?? null,
+      advantages: item.advantages ?? [],
+      values: item.values ?? [],
+    })),
+  }));
 }
 
 @Injectable()
@@ -177,7 +205,6 @@ export class BlindsService {
         controlType: emptyToNull(dto.controlType) ?? null,
         characteristics: toCharacteristicJson(dto.characteristics),
         advantages: dto.advantages ?? [],
-        priceFrom: dto.priceFrom ?? null,
         badge: emptyToNull(dto.badge) ?? null,
         sortOrder: dto.sortOrder ?? 0,
         isActive: dto.isActive ?? true,
@@ -221,7 +248,6 @@ export class BlindsService {
           characteristics: toCharacteristicJson(dto.characteristics),
         }),
         ...(dto.advantages !== undefined && { advantages: dto.advantages }),
-        ...(dto.priceFrom !== undefined && { priceFrom: dto.priceFrom }),
         ...(dto.badge !== undefined && { badge: emptyToNull(dto.badge) }),
         ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
         ...(dto.isActive !== undefined && { isActive: dto.isActive }),
@@ -251,20 +277,21 @@ export class BlindsService {
         heroImageUrl: null,
         seoTitle: null,
         seoDescription: null,
+        heroNotes: null,
+        advantagesShow: true,
+        advantagesTitle: null,
+        advantages: null,
         comparisonShow: true,
         comparisonTitle: null,
         comparisonNote: null,
         comparisonShowMount: true,
         comparisonShowMaterial: true,
         comparisonShowControl: true,
-        comparisonShowPrice: true,
-        calcShow: true,
-        calcTitle: null,
-        calcNote: null,
-        calcMountPrice: 300,
-        calcMotorPrice: 5500,
-        calcNoDrillPrice: 400,
-        calcMinOrder: 2500,
+        materialsShow: true,
+        materialsTitle: null,
+        materials: null,
+        materialsComparisonShow: true,
+        materialsComparisonNote: null,
         steps: null,
         stepsShow: true,
         faq: null,
@@ -292,20 +319,21 @@ export class BlindsService {
         heroImageUrl: emptyToNull(dto.heroImageUrl) ?? null,
         seoTitle: emptyToNull(dto.seoTitle) ?? null,
         seoDescription: emptyToNull(dto.seoDescription) ?? null,
+        heroNotes: toHeroNotesJson(dto.heroNotes),
+        advantagesShow: dto.advantagesShow ?? true,
+        advantagesTitle: emptyToNull(dto.advantagesTitle) ?? null,
+        advantages: toInfoCardsJson(dto.advantages),
         comparisonShow: dto.comparisonShow ?? true,
         comparisonTitle: emptyToNull(dto.comparisonTitle) ?? null,
         comparisonNote: emptyToNull(dto.comparisonNote) ?? null,
         comparisonShowMount: dto.comparisonShowMount ?? true,
         comparisonShowMaterial: dto.comparisonShowMaterial ?? true,
         comparisonShowControl: dto.comparisonShowControl ?? true,
-        comparisonShowPrice: dto.comparisonShowPrice ?? true,
-        calcShow: dto.calcShow ?? true,
-        calcTitle: emptyToNull(dto.calcTitle) ?? null,
-        calcNote: emptyToNull(dto.calcNote) ?? null,
-        calcMountPrice: dto.calcMountPrice ?? 300,
-        calcMotorPrice: dto.calcMotorPrice ?? 5500,
-        calcNoDrillPrice: dto.calcNoDrillPrice ?? 400,
-        calcMinOrder: dto.calcMinOrder ?? 2500,
+        materialsShow: dto.materialsShow ?? true,
+        materialsTitle: emptyToNull(dto.materialsTitle) ?? null,
+        materials: toMaterialsJson(dto.materials),
+        materialsComparisonShow: dto.materialsComparisonShow ?? true,
+        materialsComparisonNote: emptyToNull(dto.materialsComparisonNote) ?? null,
         steps: toStepsJson(dto.steps),
         stepsShow: dto.stepsShow ?? true,
         faq: toFaqJson(dto.faq),
@@ -327,6 +355,12 @@ export class BlindsService {
         ...(dto.seoDescription !== undefined && {
           seoDescription: emptyToNull(dto.seoDescription),
         }),
+        ...(dto.heroNotes !== undefined && { heroNotes: toHeroNotesJson(dto.heroNotes) }),
+        ...(dto.advantagesShow !== undefined && { advantagesShow: dto.advantagesShow }),
+        ...(dto.advantagesTitle !== undefined && {
+          advantagesTitle: emptyToNull(dto.advantagesTitle),
+        }),
+        ...(dto.advantages !== undefined && { advantages: toInfoCardsJson(dto.advantages) }),
         ...(dto.comparisonShow !== undefined && { comparisonShow: dto.comparisonShow }),
         ...(dto.comparisonTitle !== undefined && {
           comparisonTitle: emptyToNull(dto.comparisonTitle),
@@ -343,16 +377,17 @@ export class BlindsService {
         ...(dto.comparisonShowControl !== undefined && {
           comparisonShowControl: dto.comparisonShowControl,
         }),
-        ...(dto.comparisonShowPrice !== undefined && {
-          comparisonShowPrice: dto.comparisonShowPrice,
+        ...(dto.materialsShow !== undefined && { materialsShow: dto.materialsShow }),
+        ...(dto.materialsTitle !== undefined && {
+          materialsTitle: emptyToNull(dto.materialsTitle),
         }),
-        ...(dto.calcShow !== undefined && { calcShow: dto.calcShow }),
-        ...(dto.calcTitle !== undefined && { calcTitle: emptyToNull(dto.calcTitle) }),
-        ...(dto.calcNote !== undefined && { calcNote: emptyToNull(dto.calcNote) }),
-        ...(dto.calcMountPrice !== undefined && { calcMountPrice: dto.calcMountPrice }),
-        ...(dto.calcMotorPrice !== undefined && { calcMotorPrice: dto.calcMotorPrice }),
-        ...(dto.calcNoDrillPrice !== undefined && { calcNoDrillPrice: dto.calcNoDrillPrice }),
-        ...(dto.calcMinOrder !== undefined && { calcMinOrder: dto.calcMinOrder }),
+        ...(dto.materials !== undefined && { materials: toMaterialsJson(dto.materials) }),
+        ...(dto.materialsComparisonShow !== undefined && {
+          materialsComparisonShow: dto.materialsComparisonShow,
+        }),
+        ...(dto.materialsComparisonNote !== undefined && {
+          materialsComparisonNote: emptyToNull(dto.materialsComparisonNote),
+        }),
         ...(dto.steps !== undefined && { steps: toStepsJson(dto.steps) }),
         ...(dto.stepsShow !== undefined && { stepsShow: dto.stepsShow }),
         ...(dto.faq !== undefined && { faq: toFaqJson(dto.faq) }),

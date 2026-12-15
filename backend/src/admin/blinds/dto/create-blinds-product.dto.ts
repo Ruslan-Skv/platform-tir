@@ -62,11 +62,6 @@ export class CreateBlindsProductDto {
   @IsOptional()
   advantages?: string[];
 
-  /** Цена «от», ₽/м² с монтажом */
-  @IsInt()
-  @IsOptional()
-  priceFrom?: number;
-
   @IsString()
   @IsOptional()
   badge?: string;

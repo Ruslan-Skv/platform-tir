@@ -1,37 +1,32 @@
 'use client';
 
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ClockIcon,
-  CurrencyDollarIcon,
-  ShieldCheckIcon,
-  WrenchScrewdriverIcon,
-} from '@heroicons/react/24/outline';
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 
 import Link from 'next/link';
 
-import type { BlindsProduct } from '@/shared/api/blinds';
+import type { BlindsMaterialGroup, BlindsProduct } from '@/shared/api/blinds';
+import { DEFAULT_BLINDS_HERO_NOTES, HeroNoteIcon, resolveHeroNotes } from '@/shared/lib/hero-notes';
 import { StepsTimeline } from '@/shared/ui/StepsTimeline';
 import { VideoPlayer } from '@/shared/ui/VideoPlayer';
 
-import { BlindsCalculator } from './BlindsCalculator';
+import { BlindsAdvantagesAccordion, BlindsMaterialAccordion } from './BlindsAccordions';
 import { BlindsCtaBlock } from './BlindsCtaBlock';
 import styles from './BlindsPage.module.css';
 import type { BlindsPageModel } from './hooks/useBlindsPage';
 
-const RUBLE_FORMAT = new Intl.NumberFormat('ru-RU');
-
+const DEFAULT_ADVANTAGES_TITLE = 'Преимущества жалюзи на заказ';
+const DEFAULT_MATERIALS_TITLE = 'Ткани, материалы и механизмы';
 const DEFAULT_COMPARISON_TITLE = 'Сравнение систем жалюзи';
 const DEFAULT_COMPARISON_NOTE =
-  'Цены указаны за квадратный метр изделия «под ключ» с изготовлением и монтажом. ' +
-  'Характеристики приведены по данным производителей — подберём систему под ваше окно на бесплатном замере.';
+  'Характеристики приведены по данным производителей и указаны ориентировочно. ' +
+  'Подберём систему, ткань и способ установки под ваше окно на бесплатном замере.';
+const DEFAULT_MATERIALS_COMPARISON_NOTE =
+  'Свойства указаны ориентировочно — так ткани и механизмы ведут себя при обычной домашней ' +
+  'эксплуатации. Стоимость показана относительно: «бюджетно», «средне», «дорого». ' +
+  'Точную смету мастер составит после бесплатного замера.';
 
-function formatPriceFromM2(priceFrom: number | null): string | null {
-  if (priceFrom == null) return null;
-  return `от ${RUBLE_FORMAT.format(priceFrom)} ₽/м²`;
-}
+/** Колонка таблицы сравнения систем: ключ поля изделия и подпись. */
+type ComparisonColumn = { key: 'mountType' | 'material' | 'controlType'; title: string };
 
 function pluralProducts(count: number): string {
   if (count === 1) return 'изделие';
@@ -54,7 +49,6 @@ function ProductCard({
     ...(product.controlType ? [{ label: 'Управление', value: product.controlType }] : []),
     ...(product.characteristics ?? []),
   ];
-  const priceLabel = formatPriceFromM2(product.priceFrom);
 
   return (
     <article className={styles.productCard}>
@@ -81,7 +75,7 @@ function ProductCard({
         {specs.length > 0 && (
           <dl className={styles.specsList}>
             {specs.map((spec, index) => (
-              // Подписи могут повторяться (напр., «Установка» и в способе установки, и в характеристиках)
+              // Подписи могут повторяться (напр., «Установка» и в характеристиках)
               <div key={`${spec.label}-${index}`} className={styles.specsRow}>
                 <dt>{spec.label}</dt>
                 <dd>{spec.value}</dd>
@@ -106,14 +100,117 @@ function ProductCard({
             <VideoPlayer lazy url={product.videoUrl} title={`${product.name} — видео`} />
           </div>
         )}
-
-        {priceLabel && (
-          <div className={styles.productFooter}>
-            <span className={styles.priceFrom}>{priceLabel}</span>
-          </div>
-        )}
       </div>
     </article>
+  );
+}
+
+/** Таблица сравнения изделий (систем): строка — изделие, колонки — установка, материал, управление. */
+function ComparisonBlock({
+  products,
+  categoryNameByProductId,
+  columns,
+  title,
+  note,
+}: {
+  products: BlindsProduct[];
+  categoryNameByProductId: Map<string, string>;
+  columns: ComparisonColumn[];
+  title: string;
+  note: string;
+}) {
+  return (
+    <section className={styles.comparisonSection} aria-label="Сравнение систем">
+      <h2 className={styles.sectionTitle}>{title}</h2>
+      <div className={styles.tableScroll}>
+        <table className={styles.comparisonTable}>
+          <thead>
+            <tr>
+              <th scope="col">Изделие</th>
+              {columns.map((column) => (
+                <th key={column.key} scope="col">
+                  {column.title}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {products.map((product) => (
+              <tr key={product.slug}>
+                <th scope="row">
+                  <span className={styles.comparisonCategory}>
+                    {categoryNameByProductId.get(product.id)}
+                  </span>
+                  {product.name}
+                </th>
+                {columns.map((column) => (
+                  <td key={column.key}>{product[column.key] ?? '—'}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={styles.comparisonNote}>{note}</p>
+    </section>
+  );
+}
+
+/** Группа тканей, материалов или механизмов: аккордеон карточек и таблица сравнения по параметрам группы. */
+function MaterialGroupBlock({
+  group,
+  showComparison,
+  getImageUrl,
+}: {
+  group: BlindsMaterialGroup;
+  showComparison: boolean;
+  getImageUrl: (url: string | null | undefined) => string;
+}) {
+  const params = group.params ?? [];
+  const items = group.items ?? [];
+  if (items.length === 0) return null;
+
+  return (
+    <div className={styles.materialGroup}>
+      <div className={styles.materialGroupHeader}>
+        <h3 className={styles.materialGroupTitle}>{group.name}</h3>
+        {group.description && (
+          <p className={styles.materialGroupDescription}>{group.description}</p>
+        )}
+      </div>
+
+      <BlindsMaterialAccordion group={group} getImageUrl={getImageUrl} />
+
+      {showComparison && params.length > 0 && (
+        <div className={styles.materialComparison}>
+          <h4 className={styles.materialComparisonTitle}>Сравнение по параметрам</h4>
+          <div className={styles.tableScroll}>
+            <table className={styles.comparisonTable} aria-label={`Сравнение: ${group.name}`}>
+              <thead>
+                <tr>
+                  <th scope="col">Параметр</th>
+                  {items.map((item) => (
+                    <th key={item.name} scope="col">
+                      {item.name}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {params.map((param, paramIndex) => (
+                  <tr key={`${param}-${paramIndex}`}>
+                    <th scope="row">{param}</th>
+                    {items.map((item) => (
+                      <td key={item.name}>{item.values?.[paramIndex] || '—'}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -148,34 +245,31 @@ export function BlindsPageView({ model }: { model: BlindsPageModel }) {
     getImageUrl,
   } = model;
 
-  const comparisonRows = categories.flatMap((category) =>
-    category.products.map((product) => ({ category, product }))
-  );
-
-  const comparisonColumns = [
-    settings.comparisonShowMount !== false && { key: 'mount', title: 'Установка' },
-    settings.comparisonShowMaterial !== false && { key: 'material', title: 'Материал' },
-    settings.comparisonShowControl !== false && { key: 'control', title: 'Управление' },
-    settings.comparisonShowPrice !== false && { key: 'price', title: 'Цена за м²' },
-  ].filter(Boolean) as { key: string; title: string }[];
-
-  const comparisonCellValue = (product: BlindsProduct, key: string): string => {
-    switch (key) {
-      case 'mount':
-        return product.mountType ?? '—';
-      case 'material':
-        return product.material ?? '—';
-      case 'control':
-        return product.controlType ?? '—';
-      case 'price':
-        return product.priceFrom != null ? `от ${RUBLE_FORMAT.format(product.priceFrom)} ₽` : '—';
-      default:
-        return '—';
-    }
-  };
-
+  const advantages = settings.advantages ?? [];
+  const materials = settings.materials ?? [];
   const steps = settings.steps ?? [];
   const faq = settings.faq ?? [];
+  const heroNotes = resolveHeroNotes(settings.heroNotes, DEFAULT_BLINDS_HERO_NOTES);
+
+  // Таблица сравнения систем: строки — все изделия раздела по порядку категорий
+  const comparisonProducts = categories.flatMap((category) => category.products);
+  const categoryNameByProductId = new Map<string, string>();
+  for (const category of categories) {
+    for (const product of category.products) {
+      categoryNameByProductId.set(product.id, category.name);
+    }
+  }
+  const comparisonColumns: ComparisonColumn[] = [
+    ...(settings.comparisonShowMount !== false
+      ? [{ key: 'mountType' as const, title: 'Установка' }]
+      : []),
+    ...(settings.comparisonShowMaterial !== false
+      ? [{ key: 'material' as const, title: 'Материал' }]
+      : []),
+    ...(settings.comparisonShowControl !== false
+      ? [{ key: 'controlType' as const, title: 'Управление' }]
+      : []),
+  ];
 
   return (
     <div className={styles.page}>
@@ -195,26 +289,12 @@ export function BlindsPageView({ model }: { model: BlindsPageModel }) {
               <p className={styles.heroDescription}>{settings.description}</p>
             )}
             <ul className={styles.heroNotes}>
-              <li>
-                <ClockIcon aria-hidden="true" />
-                Бесплатный замер
-              </li>
-              <li>
-                <ClockIcon aria-hidden="true" />
-                Изготовление от 2 дней
-              </li>
-              <li>
-                <WrenchScrewdriverIcon aria-hidden="true" />
-                Монтаж за один визит
-              </li>
-              <li>
-                <ShieldCheckIcon aria-hidden="true" />
-                Гарантия до 3 лет
-              </li>
-              <li>
-                <CurrencyDollarIcon aria-hidden="true" />
-                Фиксация цены в договоре
-              </li>
+              {heroNotes.map((note) => (
+                <li key={note.text}>
+                  <HeroNoteIcon icon={note.icon} />
+                  {note.text}
+                </li>
+              ))}
             </ul>
           </div>
           {settings.heroImageUrl && (
@@ -223,6 +303,13 @@ export function BlindsPageView({ model }: { model: BlindsPageModel }) {
             </div>
           )}
         </section>
+
+        {settings.advantagesShow !== false && advantages.length > 0 && (
+          <BlindsAdvantagesAccordion
+            items={advantages}
+            title={settings.advantagesTitle?.trim() || DEFAULT_ADVANTAGES_TITLE}
+          />
+        )}
 
         {categories.length > 0 && (
           <section className={styles.categoriesSection} aria-label="Типы изделий">
@@ -309,48 +396,37 @@ export function BlindsPageView({ model }: { model: BlindsPageModel }) {
           </section>
         )}
 
-        {settings.comparisonShow !== false && comparisonRows.length > 0 && (
-          <section className={styles.comparisonSection} aria-label="Сравнение систем">
-            <h2 className={styles.sectionTitle}>
-              {settings.comparisonTitle?.trim() || DEFAULT_COMPARISON_TITLE}
-            </h2>
-            <div className={styles.tableScroll}>
-              <table className={styles.comparisonTable}>
-                <thead>
-                  <tr>
-                    <th scope="col">Изделие</th>
-                    {comparisonColumns.map((column) => (
-                      <th key={column.key} scope="col">
-                        {column.title}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {comparisonRows.map(({ category, product }) => (
-                    <tr key={product.slug}>
-                      <th scope="row">
-                        <span className={styles.comparisonCategory}>{category.name}</span>
-                        {product.name}
-                      </th>
-                      {comparisonColumns.map((column) => (
-                        <td key={column.key}>{comparisonCellValue(product, column.key)}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {settings.comparisonNote?.trim() ? (
-              <p className={styles.comparisonNote}>{settings.comparisonNote.trim()}</p>
-            ) : settings.comparisonNote === null ? (
-              <p className={styles.comparisonNote}>{DEFAULT_COMPARISON_NOTE}</p>
-            ) : null}
-          </section>
-        )}
+        {settings.comparisonShow !== false &&
+          comparisonColumns.length > 0 &&
+          comparisonProducts.length > 0 && (
+            <ComparisonBlock
+              products={comparisonProducts}
+              categoryNameByProductId={categoryNameByProductId}
+              columns={comparisonColumns}
+              title={settings.comparisonTitle?.trim() || DEFAULT_COMPARISON_TITLE}
+              note={settings.comparisonNote?.trim() || DEFAULT_COMPARISON_NOTE}
+            />
+          )}
 
-        {settings.calcShow !== false && categories.length > 0 && (
-          <BlindsCalculator settings={settings} categories={categories} />
+        {settings.materialsShow !== false && materials.length > 0 && (
+          <section className={styles.materialsSection} aria-label="Ткани, материалы и механизмы">
+            <h2 className={styles.sectionTitle}>
+              {settings.materialsTitle?.trim() || DEFAULT_MATERIALS_TITLE}
+            </h2>
+            {materials.map((group, groupIndex) => (
+              <MaterialGroupBlock
+                key={`${groupIndex}-${group.name}`}
+                group={group}
+                showComparison={settings.materialsComparisonShow !== false}
+                getImageUrl={getImageUrl}
+              />
+            ))}
+            {settings.materialsComparisonShow !== false && (
+              <p className={styles.comparisonNote}>
+                {settings.materialsComparisonNote?.trim() || DEFAULT_MATERIALS_COMPARISON_NOTE}
+              </p>
+            )}
+          </section>
         )}
 
         {settings.stepsShow !== false && steps.length > 0 && <StepsTimeline steps={steps} />}

@@ -1999,6 +1999,8 @@ model BlindsCategory {
 }
 
 /// Система/модель изделия в категории (UNI-2, MINI, зебра, ламели 89 мм и т.д.).
+/// Описывает вид системы (установка, материал, управление). Цены в разделе нет:
+/// ткани, механизмы и способы установки описаны в общем блоке страницы.
 model BlindsProduct {
   id              String         @id @default(cuid())
   categoryId      String
@@ -2018,7 +2020,6 @@ model BlindsProduct {
   /// Дополнительные характеристики пары «название — значение» ([{ label, value }])
   characteristics Json?
   advantages      String[] // Список преимуществ карточки
-  priceFrom       Int? // Цена «от», ₽/м² с монтажом
   badge           String? // Метка карточки («Хит», «Blackout»)
   sortOrder       Int            @default(0)
   isActive        Boolean        @default(true)
@@ -2030,7 +2031,8 @@ model BlindsProduct {
   @@map("blinds_products")
 }
 
-/// Настройки публичной страницы «Жалюзи» (герой-блок + SEO + калькулятор + FAQ + этапы), единственная запись с id="main".
+/// Настройки публичной страницы «Жалюзи» (герой-блок + SEO + преимущества + материалы + сравнение + FAQ + этапы),
+/// единственная запись с id="main". Цен и калькулятора нет: раздел не привязан к конкретным ценам.
 model BlindsPageBlock {
   id             String  @id @default("main")
   title          String  @default("Жалюзи")
@@ -2040,27 +2042,33 @@ model BlindsPageBlock {
   seoTitle       String?
   seoDescription String? @db.Text
 
-  // Таблица сравнения изделий
+  /// Пункты с иконками в шапке страницы ([{ icon, text }]); null — стандартные пункты
+  heroNotes Json?
+
+  // Преимущества жалюзи на заказ
+  advantagesShow  Boolean @default(true)
+  advantagesTitle String?
+  /// Преимущества ([{ title, text }])
+  advantages      Json?
+
+  // Таблица сравнения изделий (систем)
   comparisonShow         Boolean @default(true)
   comparisonTitle        String?
   comparisonNote         String? @db.Text
   comparisonShowMount    Boolean @default(true)
   comparisonShowMaterial Boolean @default(true)
   comparisonShowControl  Boolean @default(true)
-  comparisonShowPrice    Boolean @default(true)
 
-  // Калькулятор стоимости
-  calcShow         Boolean @default(true)
-  calcTitle        String?
-  calcNote         String? @db.Text
-  /// Монтаж одного изделия, ₽
-  calcMountPrice   Int     @default(300)
-  /// Опция «Электропривод», ₽ за изделие
-  calcMotorPrice   Int     @default(5500)
-  /// Опция «Крепление без сверления», ₽ за изделие
-  calcNoDrillPrice Int     @default(400)
-  /// Минимальная сумма заказа калькулятора, ₽
-  calcMinOrder     Int     @default(2500)
+  // Ткани, материалы и механизмы: группы (ткани, ламели, управление, установка)
+  // с карточками и сравнением по параметрам
+  materialsShow           Boolean @default(true)
+  materialsTitle          String?
+  /// Группы материалов ([{ name, description, params: string[], items: [{ name, tagline, description, imageUrl, advantages, values: string[] }] }])
+  /// params — названия параметров (строки таблицы сравнения), values у карточки — значения по порядку params
+  materials               Json?
+  /// Показывать таблицу сравнения под карточками каждой группы
+  materialsComparisonShow Boolean @default(true)
+  materialsComparisonNote String? @db.Text
 
   // Этапы работ ([{ title, description }])
   steps     Json?

@@ -44,7 +44,6 @@ export function useBlindsProductFormPage(productId?: string) {
   const [mountType, setMountType] = useState('');
   const [material, setMaterial] = useState('');
   const [controlType, setControlType] = useState('');
-  const [priceFrom, setPriceFrom] = useState('');
   const [badge, setBadge] = useState('');
   const [advantages, setAdvantages] = useState<string[]>([]);
   const [characteristics, setCharacteristics] = useState<CharacteristicRow[]>([]);
@@ -100,7 +99,6 @@ export function useBlindsProductFormPage(productId?: string) {
       setMountType(data.mountType ?? '');
       setMaterial(data.material ?? '');
       setControlType(data.controlType ?? '');
-      setPriceFrom(data.priceFrom != null ? String(data.priceFrom) : '');
       setBadge(data.badge ?? '');
       setAdvantages(data.advantages ?? []);
       setCharacteristics(toRows(data.characteristics));
@@ -165,7 +163,6 @@ export function useBlindsProductFormPage(productId?: string) {
         mountType: mountType.trim(),
         material: material.trim(),
         controlType: controlType.trim(),
-        priceFrom: priceFrom.trim() ? Number(priceFrom) : undefined,
         badge: badge.trim(),
         advantages: advantages.map((a) => a.trim()).filter(Boolean),
         characteristics: characteristics
@@ -234,8 +231,6 @@ export function useBlindsProductFormPage(productId?: string) {
     setMaterial,
     controlType,
     setControlType,
-    priceFrom,
-    setPriceFrom,
     badge,
     setBadge,
     advantages,

@@ -3,9 +3,11 @@
 import Link from 'next/link';
 
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
+import { HeroNotesEditor } from '@/shared/ui/HeroNotesEditor';
 
 import { getBlindsImageUrl } from '../form/blinds-form.utils';
 import styles from './BlindsPage.module.css';
+import { MaterialGroupsEditor } from './MaterialGroupsEditor';
 import type { BlindsAdminPageModel } from './hooks/useBlindsPage';
 
 type BlindsAdminPageViewProps = {
@@ -24,6 +26,9 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
     handleSettingsFileSelect,
     uploadingCtaImage,
     handleCtaFileSelect,
+    addAdvantage,
+    updateAdvantage,
+    removeAdvantage,
     addStep,
     updateStep,
     removeStep,
@@ -41,6 +46,49 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
   } = model;
 
   const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
+
+  /** Редактор карточек преимуществ («заголовок + текст»). */
+  const renderAdvantages = () =>
+    settingsForm ? (
+      <>
+        {settingsForm.advantages.map((item, index) => (
+          <div key={index} className={styles.itemBlock}>
+            <div className={styles.itemBlockHeader}>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок карточки {index + 1}</label>
+                <input
+                  type="text"
+                  value={item.title}
+                  onChange={(e) => updateAdvantage(index, 'title', e.target.value)}
+                  placeholder="Например: Установка без сверления"
+                  className={styles.input}
+                />
+              </div>
+              <button
+                type="button"
+                className={styles.removeRowBtn}
+                onClick={() => removeAdvantage(index)}
+              >
+                Удалить
+              </button>
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label}>Текст карточки</label>
+              <textarea
+                value={item.text}
+                onChange={(e) => updateAdvantage(index, 'text', e.target.value)}
+                placeholder="Короткое описание (2–3 предложения)"
+                className={styles.textarea}
+                rows={3}
+              />
+            </div>
+          </div>
+        ))}
+        <button type="button" className={styles.addRowBtn} onClick={addAdvantage}>
+          + Добавить преимущество
+        </button>
+      </>
+    ) : null;
 
   return (
     <div className={styles.page}>
@@ -135,6 +183,18 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
                   </label>
                 )}
               </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Пункты с иконками под описанием</label>
+                <HeroNotesEditor
+                  notes={settingsForm.heroNotes}
+                  onChange={(notes) => updateSettingsField('heroNotes', notes)}
+                  placeholder="Например: Изготовление от 2 дней"
+                />
+                <span className={styles.hint}>
+                  Показываются в шапке страницы под описанием. Если удалить все пункты, на сайте
+                  останутся стандартные.
+                </span>
+              </div>
               <div className={styles.fieldRow}>
                 <div className={styles.field}>
                   <label className={styles.label}>SEO title</label>
@@ -173,6 +233,34 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
             <div className={styles.subformDivider} />
 
             <div className={styles.form}>
+              <h3 className={styles.subformTitle}>Преимущества жалюзи на заказ</h3>
+              <div className={styles.field}>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.advantagesShow}
+                    onChange={(e) => updateSettingsField('advantagesShow', e.target.checked)}
+                    className={styles.checkbox}
+                  />
+                  Показывать блок преимуществ на странице
+                </label>
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок блока</label>
+                <input
+                  type="text"
+                  value={settingsForm.advantagesTitle}
+                  onChange={(e) => updateSettingsField('advantagesTitle', e.target.value)}
+                  placeholder="Преимущества жалюзи на заказ"
+                  className={styles.input}
+                />
+              </div>
+              {renderAdvantages()}
+            </div>
+
+            <div className={styles.subformDivider} />
+
+            <div className={styles.form}>
               <h3 className={styles.subformTitle}>Таблица сравнения изделий</h3>
               <div className={styles.field}>
                 <label className={styles.checkboxLabel}>
@@ -202,7 +290,7 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
                     type="text"
                     value={settingsForm.comparisonNote}
                     onChange={(e) => updateSettingsField('comparisonNote', e.target.value)}
-                    placeholder="Цены указаны за квадратный метр «под ключ»…"
+                    placeholder="Характеристики приведены по данным производителей…"
                     className={styles.input}
                   />
                 </div>
@@ -241,15 +329,6 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
                     />
                     Управление
                   </label>
-                  <label className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.comparisonShowPrice}
-                      onChange={(e) => updateSettingsField('comparisonShowPrice', e.target.checked)}
-                      className={styles.checkbox}
-                    />
-                    Цена за м²
-                  </label>
                 </div>
               </div>
             </div>
@@ -257,91 +336,55 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
             <div className={styles.subformDivider} />
 
             <div className={styles.form}>
-              <h3 className={styles.subformTitle}>Калькулятор стоимости</h3>
+              <h3 className={styles.subformTitle}>Ткани, материалы и механизмы</h3>
               <div className={styles.field}>
                 <label className={styles.checkboxLabel}>
                   <input
                     type="checkbox"
-                    checked={settingsForm.calcShow}
-                    onChange={(e) => updateSettingsField('calcShow', e.target.checked)}
+                    checked={settingsForm.materialsShow}
+                    onChange={(e) => updateSettingsField('materialsShow', e.target.checked)}
                     className={styles.checkbox}
                   />
-                  Показывать калькулятор на странице
+                  Показывать блок тканей, материалов и механизмов на странице
                 </label>
               </div>
-              <div className={styles.fieldRow}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Заголовок калькулятора</label>
-                  <input
-                    type="text"
-                    value={settingsForm.calcTitle}
-                    onChange={(e) => updateSettingsField('calcTitle', e.target.value)}
-                    placeholder="Калькулятор стоимости жалюзи"
-                    className={styles.input}
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label className={styles.label}>Примечание под калькулятором</label>
-                  <input
-                    type="text"
-                    value={settingsForm.calcNote}
-                    onChange={(e) => updateSettingsField('calcNote', e.target.value)}
-                    placeholder="Расчёт предварительный: точную смету составит мастер…"
-                    className={styles.input}
-                  />
-                </div>
-              </div>
-              <div className={styles.fieldRow}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Монтаж изделия, ₽</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={settingsForm.calcMountPrice}
-                    onChange={(e) => updateSettingsField('calcMountPrice', Number(e.target.value))}
-                    className={styles.input}
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label className={styles.label}>Опция «Электропривод», ₽</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={settingsForm.calcMotorPrice}
-                    onChange={(e) => updateSettingsField('calcMotorPrice', Number(e.target.value))}
-                    className={styles.input}
-                  />
-                </div>
-              </div>
-              <div className={styles.fieldRow}>
-                <div className={styles.field}>
-                  <label className={styles.label}>Опция «Без сверления», ₽</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={settingsForm.calcNoDrillPrice}
-                    onChange={(e) =>
-                      updateSettingsField('calcNoDrillPrice', Number(e.target.value))
-                    }
-                    className={styles.input}
-                  />
-                </div>
-                <div className={styles.field}>
-                  <label className={styles.label}>Минимальная сумма заказа, ₽</label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={settingsForm.calcMinOrder}
-                    onChange={(e) => updateSettingsField('calcMinOrder', Number(e.target.value))}
-                    className={styles.input}
-                  />
-                </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Заголовок блока</label>
+                <input
+                  type="text"
+                  value={settingsForm.materialsTitle}
+                  onChange={(e) => updateSettingsField('materialsTitle', e.target.value)}
+                  placeholder="Ткани, материалы и механизмы"
+                  className={styles.input}
+                />
               </div>
               <div className={styles.field}>
+                <label className={styles.checkboxLabel}>
+                  <input
+                    type="checkbox"
+                    checked={settingsForm.materialsComparisonShow}
+                    onChange={(e) =>
+                      updateSettingsField('materialsComparisonShow', e.target.checked)
+                    }
+                    className={styles.checkbox}
+                  />
+                  Показывать таблицу сравнения под карточками каждой группы
+                </label>
+              </div>
+              <div className={styles.field}>
+                <label className={styles.label}>Примечание под таблицами сравнения</label>
+                <input
+                  type="text"
+                  value={settingsForm.materialsComparisonNote}
+                  onChange={(e) => updateSettingsField('materialsComparisonNote', e.target.value)}
+                  placeholder="Стоимость показана относительно — «бюджетно», «средне», «дорого»…"
+                  className={styles.input}
+                />
                 <span className={styles.hint}>
-                  Цена изделий для калькулятора берётся из поля «Цена от, ₽/м²» активных изделий.
+                  Абсолютные цены в разделе не указываем — только относительные уровни стоимости.
                 </span>
               </div>
+              <MaterialGroupsEditor model={model} />
             </div>
 
             <div className={styles.subformDivider} />
@@ -409,7 +452,7 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
                     type="text"
                     value={item.question}
                     onChange={(e) => updateFaqItem(index, 'question', e.target.value)}
-                    placeholder="Сколько стоят жалюзи?"
+                    placeholder="От чего зависит стоимость жалюзи?"
                     className={styles.input}
                   />
                   <div className={`${styles.dynamicRow} ${styles.dynamicRowSpacing}`}>
@@ -454,7 +497,7 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
                 <textarea
                   value={settingsForm.ctaText}
                   onChange={(e) => updateSettingsField('ctaText', e.target.value)}
-                  placeholder="Расскажите про окна и бюджет — предложим систему и ткань, рассчитаем стоимость с изготовлением и монтажом, ответим на вопросы. Замер с каталогами тканей — бесплатный, монтаж — за один визит."
+                  placeholder="Расскажите про окна и задачи — предложим систему и ткань, рассчитаем стоимость с изготовлением и монтажом, ответим на вопросы. Замер с каталогами тканей — бесплатный, монтаж — за один визит."
                   rows={3}
                   className={styles.textarea}
                 />
@@ -683,7 +726,7 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
                       <th>Категория</th>
                       <th>Установка</th>
                       <th>Материал</th>
-                      <th>Цена от, ₽/м²</th>
+                      <th>Управление</th>
                       <th>Порядок</th>
                       <th>Статус</th>
                       <th>Действия</th>
@@ -705,7 +748,7 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
                         </td>
                         <td>{product.mountType ?? '—'}</td>
                         <td>{product.material ?? '—'}</td>
-                        <td>{product.priceFrom ?? '—'}</td>
+                        <td>{product.controlType ?? '—'}</td>
                         <td>{product.sortOrder}</td>
                         <td>
                           <button
