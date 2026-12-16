@@ -3,6 +3,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 import styles from './Snowfall.module.css';
+import {
+  DUNE_WAVES,
+  PILE_BUMP_SHARE,
+  duneShareAt,
+  nextBumpHeight,
+  nextSnowLevel,
+  resolveMaxPile,
+} from './snow-pile';
 
 interface Flake {
   x: number;
@@ -32,10 +40,6 @@ const SPRITE_VARIANTS = 4;
 const PILE_COLUMN_WIDTH = 4;
 /** Интервал «оседания» сугробов, мс. */
 const PILE_SETTLE_INTERVAL = 200;
-/** Скорость равномерного роста слоя снега внизу, px/сек (рост замедляется по мере наполнения). */
-const PILE_BASE_RISE_PER_SECOND = 0.035;
-/** Максимальная высота сугробов — доля высоты экрана (не меньше 24px). */
-const PILE_MAX_RATIO = 0.1;
 
 function randomBetween(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -134,8 +138,9 @@ function createFlake(
 /**
  * Новогоднее украшение: падающий снег с накоплением внизу экрана.
  * Крупные снежинки — вращающиеся кристаллы (спрайты), мелкие — точки.
- * Внизу экрана снег накапливается: равномерный слой растёт со временем,
- * в местах приземления появляются бугорки, которые плавно «оседают».
+ * Внизу экрана снег накапливается дюнами: уровень покрова растёт со временем и не поднимается
+ * выше десятой части высоты экрана; в местах приземления снежинок появляются небольшие
+ * бугорки, которые плавно «оседают».
  * Canvas на весь экран с pointer-events: none — прокрутке и кликам не мешает.
  * При prefers-reduced-motion не рендерится.
  */
@@ -158,16 +163,22 @@ export function Snowfall() {
     if (!canvas || !context) return;
 
     const sprites = Array.from({ length: SPRITE_VARIANTS }, (_, i) => createSnowflakeSprite(i));
+    // рельеф дюн у каждого запуска свой
+    const dunePhases = DUNE_WAVES.map(() => Math.random() * Math.PI * 2);
 
     let width = 0;
     let height = 0;
     let flakes: Flake[] = [];
-    /** Локальные бугорки поверх равномерного слоя. */
+    /** Небольшие бугорки поверх дюн в местах приземления снежинок. */
     let bumps = new Float32Array(0);
     let bumpsSettled = new Float32Array(0);
-    /** Равномерный слой снега, px. */
-    let baseSnow = 0;
+    /** Уровень снежного покрова: 0 — снега нет, 1 — дюны достигли максимальной высоты. */
+    let level = 0;
+    /** Максимальная высота покрова и её доля для бугорков, px. */
     let maxPile = 0;
+    let bumpMax = 0;
+    /** Время жизни сугробов, сек: по нему дюны медленно дрейфуют. */
+    let elapsed = 0;
     let lastSettleAt = 0;
     let frameId = 0;
     let lastTime = performance.now();
@@ -175,9 +186,14 @@ export function Snowfall() {
     const columnAt = (x: number) =>
       Math.min(bumps.length - 1, Math.max(0, Math.floor(x / PILE_COLUMN_WIDTH)));
 
-    /** Высота сугроба в колонке — без жёсткого потолка: рост останавливается
-     *  плавным насыщением, поэтому верх сохраняет форму дюн, а не прямую линию. */
-    const pileHeightAt = (column: number) => baseSnow + bumps[column];
+    /** Высота снега в колонке: дюны плюс бугорки. Дюны оставляют бугоркам часть maxPile,
+     *  поэтому снег не поднимается выше десятой части экрана, а верх остаётся рельефным. */
+    const pileHeightAt = (column: number, time: number) =>
+      maxPile *
+        (1 - PILE_BUMP_SHARE) *
+        level *
+        duneShareAt((column + 0.5) * PILE_COLUMN_WIDTH, width, time, dunePhases) +
+      bumps[column];
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -187,19 +203,20 @@ export function Snowfall() {
       canvas.height = Math.round(height * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      maxPile = resolveMaxPile(height);
+      bumpMax = maxPile * PILE_BUMP_SHARE;
+
       const columns = Math.max(1, Math.ceil(width / PILE_COLUMN_WIDTH));
       const nextBumps = new Float32Array(columns);
       if (bumps.length > 0) {
-        // переносим уже выпавший снег при изменении ширины (например, поворот экрана)
+        // переносим уже выпавший снег при изменении размера окна (например, поворот экрана)
         for (let i = 0; i < columns; i += 1) {
           const position = (i / (columns - 1 || 1)) * (bumps.length - 1);
-          nextBumps[i] = bumps[Math.round(position)] ?? 0;
+          nextBumps[i] = Math.min(bumpMax, bumps[Math.round(position)] ?? 0);
         }
       }
       bumps = nextBumps;
       bumpsSettled = new Float32Array(columns);
-      maxPile = Math.max(24, Math.round(height * PILE_MAX_RATIO));
-      baseSnow = Math.min(baseSnow, maxPile);
 
       const target = Math.min(MAX_FLAKES, Math.max(40, Math.floor(width / 10)));
       flakes = Array.from({ length: target }, () =>
@@ -207,16 +224,12 @@ export function Snowfall() {
       );
     };
 
-    /** Приземление снежинки: бугорок в точке падения с расползанием на соседей.
-     *  Чем выше зрелость покрова (baseSnow → maxPile), тем меньше добавка —
-     *  «уплотнение»: сугробы перестают расти, сохраняя форму. */
+    /** Приземление снежинки: бугорок в точке падения с расползанием на соседей. */
     const deposit = (column: number, amount: number) => {
-      const room = Math.max(0, 1 - baseSnow / maxPile);
       for (let k = -1; k <= 1; k += 1) {
         const i = column + k;
         if (i < 0 || i >= bumps.length) continue;
-        const weight = k === 0 ? 0.5 : 0.25;
-        bumps[i] += amount * weight * room;
+        bumps[i] = nextBumpHeight(bumps[i], amount * (k === 0 ? 0.5 : 0.25), bumpMax);
       }
     };
 
@@ -234,18 +247,18 @@ export function Snowfall() {
       bumpsSettled = swap;
     };
 
-    const drawPile = () => {
+    const drawPile = (time: number) => {
       if (bumps.length === 0) return;
       context.fillStyle = '#fff';
       context.globalAlpha = 0.95;
       context.beginPath();
       context.moveTo(0, height + 1);
-      context.lineTo(0, height - pileHeightAt(0));
+      context.lineTo(0, height - pileHeightAt(0, time));
       let prevX = 0;
-      let prevY = height - pileHeightAt(0);
+      let prevY = height - pileHeightAt(0, time);
       for (let i = 1; i < bumps.length; i += 1) {
         const x = i * PILE_COLUMN_WIDTH;
-        const y = height - pileHeightAt(i);
+        const y = height - pileHeightAt(i, time);
         // сглаживаем сугробы кривыми через середины отрезков
         context.quadraticCurveTo(prevX, prevY, (prevX + x) / 2, (prevY + y) / 2);
         prevX = x;
@@ -265,16 +278,17 @@ export function Snowfall() {
       }
       const dt = Math.min((time - lastTime) / 1000, 0.05);
       lastTime = time;
+      elapsed += dt;
 
-      // равномерный слой растёт с насыщением: чем ближе к maxPile, тем медленнее
-      baseSnow += PILE_BASE_RISE_PER_SECOND * dt * Math.max(0, 1 - baseSnow / maxPile);
+      // уровень снега растёт с насыщением: чем ближе к максимуму, тем медленнее
+      level = nextSnowLevel(level, dt);
       if (time - lastSettleAt >= PILE_SETTLE_INTERVAL) {
         lastSettleAt = time;
         settlePile();
       }
 
       context.clearRect(0, 0, width, height);
-      drawPile();
+      drawPile(elapsed);
 
       context.fillStyle = '#fff';
       for (const flake of flakes) {
@@ -282,7 +296,7 @@ export function Snowfall() {
         flake.swayPhase += flake.swaySpeed * dt;
         flake.rotation += flake.rotationSpeed * dt;
         const x = flake.x + Math.sin(flake.swayPhase) * flake.swayAmplitude;
-        const surfaceY = height - pileHeightAt(columnAt(x));
+        const surfaceY = height - pileHeightAt(columnAt(x), elapsed);
         if (flake.y + flake.radius >= surfaceY) {
           deposit(columnAt(x), flake.radius * 2.2);
           Object.assign(flake, createFlake(width, height, false, sprites.length));
