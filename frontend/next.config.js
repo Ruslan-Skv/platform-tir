@@ -99,24 +99,42 @@ const nextConfig = {
           'https://yastatic.net',
           // показ может уйти и на поддомен: префикс задаётся настройкой счётчика
           'https://*.mc.yandex.ru',
-        ].join(' ')
-      : '';
-    const metrikaSrc = metrikaOrigins ? ` ${metrikaOrigins}` : '';
-    const csp = [
-      "default-src 'self'",
-      `script-src ${scriptSrc}${metrikaSrc}`,
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https:",
-      "font-src 'self' data:",
-      `connect-src ${connectSrc.join(' ')}${metrikaSrc} http://localhost:* ws://localhost:*`,
-      "media-src 'self' blob: https:",
-      // Метрика вставляет iframe /metrika/match.html (mc.yandex.ru или mc.yandex.md)
-      `frame-src 'self' https://oauth.yandex.ru https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://rutube.ru https://vk.com https://vkvideo.ru${metrikaSrc}`,
-      "object-src 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "frame-ancestors 'self'",
-    ].join('; ');
+        ]
+      : [];
+    const metrikaSrc = metrikaOrigins.length ? ` ${metrikaOrigins.join(' ')}` : '';
+    // К счётчикам Метрика подключается и по wss — тот же список без yastatic.net
+    const metrikaWssSrc = metrikaOrigins
+      .filter((origin) => !origin.includes('yastatic.net'))
+      .map((origin) => origin.replace('https:', 'wss:'));
+    // Вебвизор и карты кликов/ссылок/скроллинга вставляют iframe из blob:
+    const metrikaFrameSrc = metrikaSrc ? `${metrikaSrc} blob:` : '';
+    // Карты кликов/ссылок/скроллинга показывают страницу сайта во фрейме в интерфейсе Метрики
+    const metrikaFrameAncestors =
+      "frame-ancestors 'self' metrika.yandex.ru analytics.yandex.by analytics.yandex.com " +
+      'analytics.yandex.com.tr analytics.yandex.kz analytics.yandex.ru metr.yandex.by metr.yandex.com ' +
+      'metr.yandex.com.tr metr.yandex.kz metr.yandex.ru metrica.ya.ru metrica.yandex metrica.yandex.by ' +
+      'metrica.yandex.com metrica.yandex.com.tr metrica.yandex.kz metrica.yandex.ru metrika.ya.ru ' +
+      'metrika.yandex metrika.yandex.by metrika.yandex.com metrika.yandex.com.tr metrika.yandex.kz ' +
+      'metrika.yandex.uz';
+    const buildCsp = (frameAncestors) =>
+      [
+        "default-src 'self'",
+        `script-src ${scriptSrc}${metrikaSrc}`,
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: https:",
+        "font-src 'self' data:",
+        `connect-src ${connectSrc.join(' ')}${metrikaSrc}${metrikaWssSrc.length ? ` ${metrikaWssSrc.join(' ')}` : ''} http://localhost:* ws://localhost:*`,
+        "media-src 'self' blob: https:",
+        // Метрика вставляет iframe /metrika/match.html (mc.yandex.ru или mc.yandex.md)
+        `frame-src 'self' https://oauth.yandex.ru https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://rutube.ru https://vk.com https://vkvideo.ru${metrikaFrameSrc}`,
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        frameAncestors,
+      ].join('; ');
+    // Админка и API остаются только во фреймах своего origin
+    const csp = buildCsp("frame-ancestors 'self'");
+    const cspPublic = buildCsp(metrikaSrc ? metrikaFrameAncestors : "frame-ancestors 'self'");
 
     return [
       {
@@ -135,6 +153,17 @@ const nextConfig = {
           { key: 'Content-Security-Policy', value: csp },
         ],
       },
+      // Публичные страницы Метрика встраивает во фрейм для карт кликов/ссылок/скроллинга —
+      // для них frame-ancestors из её документации. Совпадающее правило ниже перекрывает
+      // CSP первого; админка и API остаются с 'self'
+      ...(metrikaSrc
+        ? [
+            {
+              source: '/((?!admin(?:/|$)|api/).*)',
+              headers: [{ key: 'Content-Security-Policy', value: cspPublic }],
+            },
+          ]
+        : []),
       // Статика public/ с фиксированными именами (фоны, иконки, шрифты):
       // сутки без immutable — повторные заходы без запросов к серверу,
       // а изменения после деплоя подхватываются в течение дня.
