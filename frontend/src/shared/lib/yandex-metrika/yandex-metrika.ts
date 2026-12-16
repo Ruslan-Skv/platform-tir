@@ -4,7 +4,7 @@
  * и выполняются после загрузки — как в официальном коде счётчика.
  */
 
-type YmMethod = 'init' | 'hit' | 'destruct' | 'params';
+type YmMethod = 'init' | 'hit' | 'destruct' | 'params' | 'reachGoal';
 
 type Ym = ((counterId: number, method: YmMethod, ...args: unknown[]) => void) & {
   /** Очередь вызовов до загрузки tag.js. */
@@ -19,13 +19,29 @@ declare global {
   }
 }
 
-/** Параметры инициализации — как в коде счётчика, который Метрика выдаёт по умолчанию. */
+/**
+ * Параметры инициализации. Первые четыре — как в коде счётчика, который Метрика выдаёт
+ * по умолчанию; `ecommerce` включает сбор данных электронной коммерции из `window.dataLayer`.
+ */
 const INIT_OPTIONS = {
   clickmap: true,
   trackLinks: true,
   accurateTrackBounce: true,
   webvisor: true,
-};
+  ecommerce: 'dataLayer',
+} as const;
+
+/** Валюта сайта: в ней передаются цены товаров и доход целей. */
+export const YANDEX_METRIKA_CURRENCY = 'RUB';
+
+/** Параметр визита — по нему в Метрике группируют отчёты и строят сегменты. */
+export type YandexMetrikaVisitParams = Record<string, string | number | boolean | null>;
+
+/** Доход цели — Метрика показывает его в отчётах по цели. */
+export interface YandexMetrikaGoalParams {
+  order_price: number;
+  currency: string;
+}
 
 /** Счётчик, работающий в текущей загрузке страницы (null — не подключён или отключён). */
 let activeCounterId: number | null = null;
@@ -34,11 +50,18 @@ let stopTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingNotFoundPath: string | null = null;
 /** Адрес, на который параметр 404 уже отправлен, — от повторной отправки в том же показе. */
 let lastNotFoundParamsHref: string | null = null;
+/** Параметры визита, заданные до подключения счётчика: уйдут одним вызовом при подключении. */
+let pendingVisitParams: YandexMetrikaVisitParams = {};
 
 /** Номер счётчика из NEXT_PUBLIC_YANDEX_METRIKA_ID; пустой или некорректный — счётчик выключен. */
 export function getYandexMetrikaCounterId(): number | null {
   const raw = process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID?.trim();
   return raw && /^\d+$/.test(raw) ? Number(raw) : null;
+}
+
+/** Подключён ли счётчик: пока нет, цели и события адресовать некому. */
+export function isYandexMetrikaActive(): boolean {
+  return activeCounterId !== null;
 }
 
 /** Очередь вызовов до загрузки tag.js — как в официальном коде счётчика. */
@@ -65,6 +88,7 @@ export function startYandexMetrika(counterId: number): boolean {
   if (activeCounterId === counterId) return false;
   activeCounterId = counterId;
   getYm()(counterId, 'init', INIT_OPTIONS);
+  flushVisitParams();
   flushNotFoundVisitParams();
   return true;
 }
@@ -89,12 +113,45 @@ function flushNotFoundVisitParams(): void {
   const href = window.location.href;
   if (href === lastNotFoundParamsHref) return;
   lastNotFoundParamsHref = href;
-  getYm()(activeCounterId, 'params', { 'Страница 404': path });
+  setYandexMetrikaVisitParams({ 'Страница 404': path });
+}
+
+/**
+ * Параметры визита — видны в отчёте «Параметры визитов» и пригодны для сегментации.
+ * Пока счётчик не работает (ещё не подключён), параметры ждут и уходят одним вызовом
+ * при подключении.
+ */
+export function setYandexMetrikaVisitParams(params: YandexMetrikaVisitParams): void {
+  pendingVisitParams = { ...pendingVisitParams, ...params };
+  flushVisitParams();
+}
+
+function flushVisitParams(): void {
+  // Счётчик ещё не подключён: параметры уйдут при подключении
+  if (!activeCounterId || Object.keys(pendingVisitParams).length === 0) return;
+  const params = pendingVisitParams;
+  pendingVisitParams = {};
+  getYm()(activeCounterId, 'params', params);
 }
 
 /** Показ страницы — при каждом переходе внутри SPA. `url` — абсолютный адрес. */
 export function trackYandexMetrikaPageview(counterId: number, url: string): void {
   window.ym?.(counterId, 'hit', url);
+}
+
+/**
+ * Достижение цели типа «JavaScript-событие»: цель с таким идентификатором создаётся
+ * в настройках счётчика Метрики (идентификаторы — в yandex-metrika-goals.ts).
+ * Без работающего счётчика вызов пропускается: цель адресована визиту, которого нет.
+ */
+export function trackYandexMetrikaGoal(goal: string, params?: YandexMetrikaGoalParams): void {
+  if (!activeCounterId) return;
+  const ym = getYm();
+  if (params) {
+    ym(activeCounterId, 'reachGoal', goal, params);
+  } else {
+    ym(activeCounterId, 'reachGoal', goal);
+  }
 }
 
 /**
@@ -109,6 +166,7 @@ export function stopYandexMetrika(counterId: number): void {
     stopTimer = null;
     activeCounterId = null;
     pendingNotFoundPath = null;
+    pendingVisitParams = {};
     window.ym?.(counterId, 'destruct');
   }, 0);
 }

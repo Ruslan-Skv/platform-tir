@@ -18,6 +18,7 @@ import {
 } from '@/shared/lib/auth-session';
 import { canRunBackgroundNetwork } from '@/shared/lib/browser-network';
 import { formatAuthHttpError } from '@/shared/lib/nest-error-message';
+import { YANDEX_METRIKA_GOALS, trackYandexMetrikaGoal } from '@/shared/lib/yandex-metrika';
 
 export type UserRole =
   | 'SUPER_ADMIN'
@@ -328,6 +329,7 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
       persistTokenResponse(payload);
       setToken(payload.access_token);
       setUser(payload.user as User);
+      trackYandexMetrikaGoal(YANDEX_METRIKA_GOALS.login);
 
       return { success: true };
     } catch (error) {
@@ -383,6 +385,7 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
         persistTokenResponse(payload);
         setToken(payload.access_token);
         setUser(payload.user as User);
+        trackYandexMetrikaGoal(YANDEX_METRIKA_GOALS.signUp);
 
         return { success: true };
       } catch (error) {

@@ -1,16 +1,20 @@
 /**
  * Обратная связь по сайту: одно состояние модалки на все входы в неё; отправка уходит
  * на сервер с адресом страницы и согласием; по ошибке состояние получает текст ошибки.
+ * Принятое сообщение отмечается в Метрике целью.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import React, { useState } from 'react';
 
 import { createSitePlatformFeedback } from '@/shared/api/site-feedback';
+import { startYandexMetrika } from '@/shared/lib/yandex-metrika';
 
 import { SiteFeedbackProvider, useSiteFeedback } from './SiteFeedbackContext';
 
 jest.mock('@/shared/api/site-feedback', () => ({ createSitePlatformFeedback: jest.fn() }));
+
+const COUNTER_ID = 12345;
 
 const createFeedbackMock = createSitePlatformFeedback as jest.Mock;
 
@@ -52,8 +56,17 @@ const renderProvider = () =>
     </SiteFeedbackProvider>
   );
 
+/** Цели, отправленные в очередь счётчика */
+function sentGoals(): string[] {
+  return (window.ym?.a ?? [])
+    .filter((call) => call[1] === 'reachGoal')
+    .map((call) => String(call[2]));
+}
+
 beforeEach(() => {
   createFeedbackMock.mockReset();
+  delete window.ym;
+  startYandexMetrika(COUNTER_ID);
 });
 
 describe('SiteFeedbackProvider', () => {
@@ -107,6 +120,26 @@ describe('SiteFeedbackProvider', () => {
     await waitFor(() =>
       expect(screen.getByText('state: Не удалось отправить сообщение')).toBeInTheDocument()
     );
+  });
+
+  it('принятое сообщение отмечается в Метрике целью обратной связи', async () => {
+    createFeedbackMock.mockResolvedValue({});
+    renderProvider();
+
+    fireEvent.click(screen.getByRole('button', { name: 'submit' }));
+
+    await waitFor(() => expect(screen.getByText('result: true')).toBeInTheDocument());
+    expect(sentGoals()).toEqual(['site_feedback_sent']);
+  });
+
+  it('сообщение, отклонённое сервером, целью не считается', async () => {
+    createFeedbackMock.mockRejectedValue(new Error('Сервер недоступен'));
+    renderProvider();
+
+    fireEvent.click(screen.getByRole('button', { name: 'submit' }));
+
+    await waitFor(() => expect(screen.getByText('result: false')).toBeInTheDocument());
+    expect(sentGoals()).toEqual([]);
   });
 
   it('без провайдера хук не работает: вход в обратную связь обязан им обёртываться', () => {

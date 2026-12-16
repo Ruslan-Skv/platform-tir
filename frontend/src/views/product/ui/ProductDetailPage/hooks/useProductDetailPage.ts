@@ -25,6 +25,7 @@ import { useCart, useCompare, useWishlist } from '@/shared/lib/hooks';
 import { useCanEditCatalogOnPublic } from '@/shared/lib/hooks/useCanEditCatalogOnPublic';
 import { usePublicSiteEditMode } from '@/shared/lib/hooks/usePublicSiteEditMode';
 import { isPublicPriceDraftDirty } from '@/shared/lib/public-price-draft';
+import { trackYandexMetrikaProductView } from '@/shared/lib/yandex-metrika';
 
 import {
   type AttributeItem,
@@ -246,6 +247,7 @@ export function useProductDetailPage({ slug }: ProductDetailPageProps) {
 
         const data: ProductData = await response.json();
         setProduct(data);
+        trackYandexMetrikaProductView(data);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Произошла ошибка');
       } finally {

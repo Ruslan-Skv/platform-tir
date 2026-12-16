@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { CreateReviewDto, Review, ReviewsSettings } from '@/shared/api/reviews';
 import { createReview, getProductReviews, getReviewsSettings } from '@/shared/api/reviews';
+import { YANDEX_METRIKA_GOALS, trackYandexMetrikaGoal } from '@/shared/lib/yandex-metrika';
 
 import styles from './ProductReviewsSection.module.css';
 
@@ -116,6 +117,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
       }
       await createReview(productId, dto);
       setFormSuccess(true);
+      trackYandexMetrikaGoal(YANDEX_METRIKA_GOALS.reviewSent);
       setFormComment('');
       setFormRating(5);
       setFormUserName('');

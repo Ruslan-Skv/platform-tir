@@ -26,6 +26,7 @@ import { SiteDecorations } from '@/widgets/site-decorations';
 
 import { MobileBottomNav } from '../MobileBottomNav/MobileBottomNav';
 import { ScrollToTopButton } from '../ScrollToTopButton/ScrollToTopButton';
+import { YandexMetrikaVisitParams } from './YandexMetrikaVisitParams';
 
 interface SiteLayoutProps {
   children: React.ReactNode;
@@ -49,6 +50,7 @@ export const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
 
   return (
     <UserAuthProvider>
+      <YandexMetrikaVisitParams />
       <MobileCatalogColumnsSync />
       <CompareProvider>
         <SitePublicConfigProvider>

@@ -14,6 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import * as compareApi from '@/shared/api/compare';
 import { COMPARE_PRODUCTS_QUERY_KEY } from '@/shared/lib/hooks/useCompareProducts';
+import { YANDEX_METRIKA_GOALS, trackYandexMetrikaGoal } from '@/shared/lib/yandex-metrika';
 
 interface CompareContextValue {
   compare: string[];
@@ -168,6 +169,7 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
     async (productId: string) => {
       await compareApi.addToCompare(productId);
       setCompare((prev) => (prev.includes(productId) ? prev : [...prev, productId]));
+      trackYandexMetrikaGoal(YANDEX_METRIKA_GOALS.addToCompare);
       await queryClient.invalidateQueries({ queryKey: COMPARE_PRODUCTS_QUERY_KEY });
     },
     [queryClient]

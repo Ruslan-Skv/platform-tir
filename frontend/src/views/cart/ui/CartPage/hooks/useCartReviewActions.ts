@@ -12,6 +12,7 @@ import {
   getUserOrders,
   submitOrderFromCart,
 } from '@/shared/api/user-orders';
+import { trackYandexMetrikaOrderSubmitted } from '@/shared/lib/yandex-metrika';
 
 type DeliveryPayload = {
   deliveryAddress: { street: string; city: string };
@@ -106,6 +107,12 @@ export function useCartReviewActions({
       if (options?.addToPendingReview === true)
         fullPayload = { ...fullPayload, addToPendingReview: true };
       const returnedOrder = await submitOrderFromCart(fullPayload);
+      // Заказы до отправки: если заказ дополняли, новые позиции отделяются от уже учтённых
+      trackYandexMetrikaOrderSubmitted(returnedOrder, [
+        approvedOrder,
+        pendingReviewOrder,
+        returnedForCorrectionOrder,
+      ]);
       setShowAddToApprovedModal(false);
       setShowAddToPendingReviewModal(false);
       await refreshCart();

@@ -14,6 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import * as wishlistApi from '@/shared/api/wishlist';
 import { WISHLIST_PRODUCTS_QUERY_KEY } from '@/shared/lib/hooks/useWishlistProducts';
+import { YANDEX_METRIKA_GOALS, trackYandexMetrikaGoal } from '@/shared/lib/yandex-metrika';
 
 interface WishlistContextValue {
   wishlist: string[];
@@ -151,6 +152,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
     async (productId: string) => {
       await wishlistApi.addToWishlist(productId);
       setWishlist((prev) => (prev.includes(productId) ? prev : [...prev, productId]));
+      trackYandexMetrikaGoal(YANDEX_METRIKA_GOALS.addToWishlist);
       await refreshCount();
       await queryClient.invalidateQueries({ queryKey: WISHLIST_PRODUCTS_QUERY_KEY });
     },

@@ -8,6 +8,7 @@ import {
   submitMeasurementForm,
   submitQuoteForm,
 } from '@/shared/api/forms';
+import { YANDEX_METRIKA_GOALS, trackYandexMetrikaLeadForm } from '@/shared/lib/yandex-metrika';
 
 import type {
   CallbackFormData,
@@ -77,6 +78,7 @@ export const FormProvider: React.FC<{ children: React.ReactNode }> = ({ children
           consentAccepted: true,
         });
         setFormSubmission({ loading: false, success: true, error: null });
+        trackYandexMetrikaLeadForm(YANDEX_METRIKA_GOALS.measurementFormSent);
         return true;
       } catch (error) {
         setFormSubmission({
@@ -102,6 +104,7 @@ export const FormProvider: React.FC<{ children: React.ReactNode }> = ({ children
         consentAccepted: true,
       });
       setFormSubmission({ loading: false, success: true, error: null });
+      trackYandexMetrikaLeadForm(YANDEX_METRIKA_GOALS.callbackFormSent);
       return true;
     } catch (error) {
       setFormSubmission({
@@ -126,6 +129,7 @@ export const FormProvider: React.FC<{ children: React.ReactNode }> = ({ children
           consentAccepted: true,
         });
         setFormSubmission({ loading: false, success: true, error: null });
+        trackYandexMetrikaLeadForm(YANDEX_METRIKA_GOALS.directorMessageSent);
         return true;
       } catch (error) {
         setFormSubmission({
@@ -157,6 +161,7 @@ export const FormProvider: React.FC<{ children: React.ReactNode }> = ({ children
         consentAccepted: true,
       });
       setFormSubmission({ loading: false, success: true, error: null });
+      trackYandexMetrikaLeadForm(YANDEX_METRIKA_GOALS.quoteFormSent);
       return true;
     } catch (error) {
       setFormSubmission({

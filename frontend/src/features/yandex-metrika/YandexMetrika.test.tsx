@@ -4,14 +4,22 @@
  */
 import { cleanup, render } from '@testing-library/react';
 
-import { YandexMetrika, trackYandexMetrikaNotFoundPage } from './index';
+import { trackYandexMetrikaNotFoundPage } from '@/shared/lib/yandex-metrika';
+
+import { YandexMetrika } from './index';
 
 const COUNTER_ID = 12345;
 
 const INIT_CALL = [
   COUNTER_ID,
   'init',
-  { clickmap: true, trackLinks: true, accurateTrackBounce: true, webvisor: true },
+  {
+    clickmap: true,
+    trackLinks: true,
+    accurateTrackBounce: true,
+    webvisor: true,
+    ecommerce: 'dataLayer',
+  },
 ];
 
 const mockState = {

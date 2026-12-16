@@ -6,6 +6,12 @@ import * as cartApi from '@/shared/api/cart';
 import { type CartItem, type CartServiceItem, parseCartPrice } from '@/shared/api/cart';
 import { type UserOrder, getUserOrders } from '@/shared/api/user-orders';
 import { AuthRequiredForCartError, emitCartAuthRequired } from '@/shared/lib/cart-auth-required';
+import {
+  trackYandexMetrikaCartItemAdded,
+  trackYandexMetrikaCartItemRemoved,
+  trackYandexMetrikaCartServiceAdded,
+  trackYandexMetrikaCartServiceRemoved,
+} from '@/shared/lib/yandex-metrika';
 
 interface CartContextValue {
   cart: CartItem[];
@@ -49,6 +55,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
   const lastTokenRef = React.useRef<string | null>(null);
   const refreshInFlightRef = React.useRef<Promise<void> | null>(null);
+  // Колбэки удаления получают только номер позиции, а для Метрики нужна вся позиция целиком
+  const cartRef = React.useRef<CartItem[]>([]);
+  cartRef.current = cart;
+  const cartServiceItemsRef = React.useRef<CartServiceItem[]>([]);
+  cartServiceItemsRef.current = cartServiceItems;
 
   const getOrderServiceCategoryKeys = useCallback((orders: UserOrder[]): string[] => {
     const activeStatuses = new Set(['PENDING_REVIEW', 'RETURNED_FOR_CORRECTION', 'APPROVED']);
@@ -223,6 +234,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           openingSide,
           cardVariantId
         );
+        trackYandexMetrikaCartItemAdded(newItem, quantity);
         setCart((prev) => {
           const existingIndex = prev.findIndex(
             (item) =>
@@ -261,7 +273,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         | { rooms: { name: string; items: { itemId: string; quantity: number }[] }[] }
     ) => {
       try {
-        await cartApi.addServiceToCart(categoryId, payload);
+        const serviceItem = await cartApi.addServiceToCart(categoryId, payload);
+        trackYandexMetrikaCartServiceAdded(serviceItem);
         await refreshCart();
       } catch (error) {
         if (error instanceof cartApi.CartDuplicateError) {
@@ -281,7 +294,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const removeCartServiceItemById = useCallback(
     async (itemId: string) => {
       try {
+        const removed = cartServiceItemsRef.current.find((item) => item.id === itemId);
         await cartApi.removeCartServiceItemById(itemId);
+        if (removed) trackYandexMetrikaCartServiceRemoved(removed);
         await refreshCart();
       } catch (error) {
         if (error instanceof Error && error.message === 'Необходима авторизация') {
@@ -297,6 +312,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     async (componentId: string, quantity: number = 1) => {
       try {
         const newItem = await cartApi.addComponentToCart(componentId, quantity);
+        trackYandexMetrikaCartItemAdded(newItem, quantity);
         setCart((prev) => {
           // Для комплектующих ищем по componentId (где componentId не null и совпадает, а productId null)
           const existingIndex = prev.findIndex(
@@ -329,7 +345,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const removeFromCartInternal = useCallback(async (productId: string) => {
     try {
+      const removed = cartRef.current.find(
+        (item) =>
+          item.productId != null &&
+          item.componentId == null &&
+          String(item.productId) === String(productId)
+      );
       await cartApi.removeFromCart(productId);
+      if (removed) trackYandexMetrikaCartItemRemoved(removed);
       setCart((prev) =>
         prev.filter((item) => item.productId === null || item.productId !== productId)
       );
@@ -343,7 +366,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const removeCartItemById = useCallback(async (itemId: string) => {
     try {
+      const removed = cartRef.current.find((item) => item.id === itemId);
       await cartApi.removeCartItemById(itemId);
+      if (removed) trackYandexMetrikaCartItemRemoved(removed);
       setCart((prev) => prev.filter((item) => item.id !== itemId));
     } catch (error) {
       if (error instanceof Error && error.message === 'Необходима авторизация') {
@@ -424,7 +449,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const removeComponentFromCartInternal = useCallback(async (componentId: string) => {
     try {
+      const removed = cartRef.current.find(
+        (item) => item.componentId !== null && String(item.componentId) === String(componentId)
+      );
       await cartApi.removeComponentFromCart(componentId);
+      if (removed) trackYandexMetrikaCartItemRemoved(removed);
       setCart((prev) =>
         prev.filter((item) => item.componentId === null || item.componentId !== componentId)
       );

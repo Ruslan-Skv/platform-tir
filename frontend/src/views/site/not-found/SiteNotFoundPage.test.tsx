@@ -12,6 +12,9 @@ const mockTrackNotFound = jest.fn();
 
 jest.mock('@/features/yandex-metrika', () => ({
   YandexMetrika: () => <div data-testid="metrika" />,
+}));
+
+jest.mock('@/shared/lib/yandex-metrika', () => ({
   trackYandexMetrikaNotFoundPage: (...args: unknown[]) => mockTrackNotFound(...args),
 }));
 

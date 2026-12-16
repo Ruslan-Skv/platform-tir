@@ -2,7 +2,8 @@
 
 import { useContext, useEffect } from 'react';
 
-import { YandexMetrika, trackYandexMetrikaNotFoundPage } from '@/features/yandex-metrika';
+import { YandexMetrika } from '@/features/yandex-metrika';
+import { trackYandexMetrikaNotFoundPage } from '@/shared/lib/yandex-metrika';
 import { NotFoundPage } from '@/shared/ui/NotFoundPage';
 import { InsideSiteLayoutContext } from '@/widgets/site-layout';
 

@@ -6,6 +6,7 @@ import {
   type SitePlatformFeedbackType,
   createSitePlatformFeedback,
 } from '@/shared/api/site-feedback';
+import { YANDEX_METRIKA_GOALS, trackYandexMetrikaGoal } from '@/shared/lib/yandex-metrika';
 
 /** Проверенное сообщение об обратной связи — форма собрала, отправляет провайдер */
 export interface SiteFeedbackData {
@@ -58,6 +59,7 @@ export const SiteFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ 
         consentAccepted: true,
       });
       setSubmission({ loading: false, success: true, error: null });
+      trackYandexMetrikaGoal(YANDEX_METRIKA_GOALS.siteFeedbackSent);
       return true;
     } catch (error) {
       setSubmission({

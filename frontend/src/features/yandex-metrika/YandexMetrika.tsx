@@ -10,7 +10,7 @@ import {
   startYandexMetrika,
   stopYandexMetrika,
   trackYandexMetrikaPageview,
-} from './yandex-metrika';
+} from '@/shared/lib/yandex-metrika';
 
 /** Закрытая часть приложения: на её адресах счётчик не запускается (включая 404 внутри /admin). */
 const PRIVATE_PATH_PREFIX = '/admin';
