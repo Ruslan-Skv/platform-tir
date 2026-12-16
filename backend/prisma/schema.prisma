@@ -726,6 +726,16 @@ model SiteDisclaimerBlock {
   @@map("site_disclaimer_block")
 }
 
+/// SEO главной страницы: title и description, которые редактируют в админке.
+model SiteSeoBlock {
+  id              String   @id @default("main")
+  metaTitle       String
+  metaDescription String
+  updatedAt       DateTime @updatedAt
+
+  @@map("site_seo_block")
+}
+
 model CareersPageBlock {
   id          String   @id @default("main")
   pageTitle   String   @default("Вакансии")

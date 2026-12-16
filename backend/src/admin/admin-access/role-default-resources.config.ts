@@ -127,6 +127,7 @@ export const ROLE_DEFAULT_RESOURCES: Partial<Record<UserRole, string[]>> = {
     'admin.settings.checkout',
     'admin.settings.seller-legal',
     'admin.settings.site-disclaimer',
+    'admin.settings.site-seo',
     'admin.settings.public-offer',
     'admin.settings.delivery',
     'admin.settings.admin-link',

@@ -406,6 +406,11 @@ export const ADMIN_RESOURCES: AdminResourceItem[] = [
     path: '/admin/settings/site-disclaimer',
   },
   {
+    id: 'admin.settings.site-seo',
+    label: 'SEO главной страницы',
+    path: '/admin/settings/site-seo',
+  },
+  {
     id: 'admin.settings.public-offer',
     label: 'Публичные оферты',
     path: '/admin/settings/public-offers',

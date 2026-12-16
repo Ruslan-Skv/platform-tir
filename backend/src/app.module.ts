@@ -44,6 +44,7 @@ import { SitePublicModule } from './site-public/site-public.module';
 import { SitePlatformFeedbackModule } from './site-platform-feedback/site-platform-feedback.module';
 import { SellerLegalModule } from './seller-legal/seller-legal.module';
 import { SiteDisclaimerModule } from './site-disclaimer/site-disclaimer.module';
+import { SiteSeoModule } from './site-seo/site-seo.module';
 import { PublicOfferModule } from './public-offer/public-offer.module';
 import { PrismaClientExceptionFilter } from './common/filters/prisma-client-exception.filter';
 
@@ -115,6 +116,7 @@ import { PrismaClientExceptionFilter } from './common/filters/prisma-client-exce
     SitePlatformFeedbackModule,
     SellerLegalModule,
     SiteDisclaimerModule,
+    SiteSeoModule,
     PublicOfferModule,
     AdminAccessModule,
   ],

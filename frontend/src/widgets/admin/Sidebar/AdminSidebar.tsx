@@ -729,6 +729,11 @@ const baseNavItems: NavItem[] = [
         resourceId: 'admin.settings.site-disclaimer',
       },
       {
+        label: 'SEO главной страницы',
+        href: '/admin/settings/site-seo',
+        resourceId: 'admin.settings.site-seo',
+      },
+      {
         label: 'Публичные оферты',
         href: '/admin/settings/public-offers',
         resourceId: 'admin.settings.public-offer',

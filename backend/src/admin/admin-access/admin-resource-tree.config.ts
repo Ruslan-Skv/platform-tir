@@ -115,6 +115,7 @@ export const ADMIN_RESOURCE_PARENT: Readonly<Record<string, string>> = {
   'admin.settings.checkout': 'admin.settings',
   'admin.settings.seller-legal': 'admin.settings',
   'admin.settings.site-disclaimer': 'admin.settings',
+  'admin.settings.site-seo': 'admin.settings',
   'admin.settings.public-offer': 'admin.settings',
   'admin.settings.delivery': 'admin.settings',
   'admin.settings.admin-link': 'admin.settings',

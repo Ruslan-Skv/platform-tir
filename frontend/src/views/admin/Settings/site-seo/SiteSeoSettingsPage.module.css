@@ -1,0 +1,94 @@
+.loading {
+  color: var(--admin-text-muted);
+}
+
+.form {
+  display: grid;
+  gap: var(--admin-space-2xl);
+  max-width: 42rem;
+}
+
+.field {
+  display: grid;
+  gap: var(--admin-space-sm);
+  font-size: var(--admin-font-size-base);
+  color: var(--admin-text-secondary);
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  padding: var(--admin-space-md) var(--admin-space-lg);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  font: inherit;
+  color: var(--admin-text-primary);
+  background: var(--admin-surface);
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--admin-space-lg);
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-text-muted);
+}
+
+.counter {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.counterOver {
+  color: var(--admin-warning-text);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-lg);
+  font-size: var(--admin-font-size-base);
+  color: var(--admin-text-secondary);
+}
+
+.actionsHint {
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-text-muted);
+}
+
+.defaultsButton {
+  flex-shrink: 0;
+  padding: var(--admin-space-md) var(--admin-space-2xl);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-surface);
+  color: var(--admin-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.defaultsButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.submitButton {
+  padding: var(--admin-space-md) var(--admin-space-2xl);
+  border: none;
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.submitButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

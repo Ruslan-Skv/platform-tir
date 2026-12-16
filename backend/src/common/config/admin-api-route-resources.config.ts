@@ -134,6 +134,7 @@ const ADMIN_API_ROUTE_RESOURCE_PREFIXES_RAW: ReadonlyArray<{
     prefix: '/api/v1/admin/settings/site-disclaimer',
     resourceId: 'admin.settings.site-disclaimer',
   },
+  { prefix: '/api/v1/admin/settings/site-seo', resourceId: 'admin.settings.site-seo' },
   { prefix: '/api/v1/admin/settings/public-offers', resourceId: 'admin.settings.public-offer' },
   // Договоры и оформление
   {
