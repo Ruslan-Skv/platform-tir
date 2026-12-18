@@ -5,7 +5,7 @@ import type {
 } from '@/shared/api/admin-contract-document-packages';
 import type { CrmDirection, CrmUser, Measurement } from '@/shared/api/admin-crm';
 import { remoteSigningStatusLabel } from '@/shared/api/contract-documents/admin-contract-document-signing';
-import { normalizeSearchText } from '@/shared/lib/search-text';
+import { normalizeSearchText } from '@/shared/lib/search';
 
 import { PACKAGE_KIND_DIRECTION_SLUG } from '../../../config';
 import { CONTRACT_DOCUMENT_PACKAGE_KIND_LABELS } from '../../../config/contractDocumentsListKinds';

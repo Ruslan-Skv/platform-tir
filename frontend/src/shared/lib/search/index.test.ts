@@ -1,4 +1,4 @@
-import { normalizeSearchText } from './search-text';
+import { normalizeSearchText } from './index';
 
 /** Кириллические двойники — через коды: в тексте теста их не отличить от латинских. */
 const CYR = { р: '\u0440', Р: '\u0420', о: '\u043e', с: '\u0441', е: '\u0435' } as const;
