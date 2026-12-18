@@ -1,15 +1,27 @@
 'use client';
 
+import { ClipboardDocumentCheckIcon } from '@heroicons/react/24/outline';
+
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useAuth } from '@/features/auth';
 import type {
   OdpzhDeadlineWarningLevel,
   OdpzhScheduleRow,
   OdpzhScheduleStatus,
+  OdpzhWorkOrderDistribution,
 } from '@/shared/api/crm/admin-odpzh-schedules';
+import { AdminSaveNotice } from '@/shared/ui/admin/AdminSaveNotice';
+import { AdminTableIconButton } from '@/shared/ui/admin/AdminTableIconButton';
 import { AdminTablePagination } from '@/shared/ui/admin/AdminTablePagination';
 import { AdminListRefreshButton } from '@/shared/ui/admin/AdminToolbarIconButton';
 import dataTableStyles from '@/shared/ui/admin/DataTable/DataTable.module.css';
+import { AdvanceSheetInstallerPickerModal } from '@/views/admin/CRM/InstallerAdvanceSheets/shared/AdvanceSheetInstallerPickerModal';
+import { InstallerAdvanceSheetCreateModal } from '@/views/admin/CRM/InstallerAdvanceSheets/shared/InstallerAdvanceSheetCreateModal';
+import {
+  formatIasCreatedMessage,
+  isIasSheetAuthor,
+} from '@/views/admin/CRM/InstallerAdvanceSheets/shared/installer-advance-sheets-page.constants';
 import { CollapsibleFiltersPanel } from '@/views/admin/CRM/shared/CollapsibleFiltersPanel';
 import { PaidPercentBadge } from '@/views/admin/CRM/shared/PaidPercentBadge';
 import { SalaryAdvancesHoverTooltip } from '@/views/admin/CRM/shared/SalaryAdvancesHoverTooltip';
@@ -18,6 +30,13 @@ import {
   ADMIN_LIST_PAGE_LIMIT_OPTIONS,
   type AdminListPageLimit,
 } from '@/views/admin/CRM/shared/list-pagination';
+import { PackageWorkOrdersHubIcon } from '@/views/admin/ContractDocuments/packages/platform/hub/workOrders/PackageWorkOrdersHubIcon';
+import { PackageWorkOrdersHubListModal } from '@/views/admin/ContractDocuments/packages/platform/hub/workOrders/PackageWorkOrdersHubListModal';
+import {
+  packageWorkOrderDistributionClassName,
+  packageWorkOrderDistributionTitleSuffix,
+} from '@/views/admin/ContractDocuments/packages/platform/hub/workOrders/packageWorkOrderDistribution';
+import { formatPackageWorkOrderHubModalTitle } from '@/views/admin/ContractDocuments/packages/platform/hub/workOrders/packageWorkOrderHubTabs';
 import cdBase from '@/views/admin/ContractDocuments/styles/base.module.css';
 import cdHub from '@/views/admin/ContractDocuments/styles/contracts-list-hub.module.css';
 import cdWorkspace from '@/views/admin/ContractDocuments/styles/estimates-workspace.module.css';
@@ -49,6 +68,9 @@ const STATUS_SECTIONS: Array<{ status: OdpzhScheduleStatus; label: string }> = [
   { status: 'INSTALLATIONS_DONE', label: 'Выполненные монтажи' },
   { status: 'CLOSED', label: 'Закрытые' },
 ];
+
+/** Число колонок таблицы — для colSpan строк секций и пустого списка. */
+const TABLE_COL_SPAN = 10;
 
 export const ODPZH_DIRECTION_LABELS: Record<string, string> = {
   WINDOWS: 'Окна',
@@ -180,6 +202,113 @@ function SalaryCellValue({ salary }: { salary: OdpzhScheduleRow['salary'] }) {
   );
 }
 
+/**
+ * Колонка «Монтаж»: монтажники договора (каждый на своей строке) и под ними
+ * ближайший запланированный монтаж либо метка «Монтаж выполнен».
+ * Нет ни монтажников, ни монтажа — один прочерк.
+ */
+function InstallationCell({ item }: { item: OdpzhScheduleRow }) {
+  const hasInstallation = item.allInstallationsDone || item.nearestInstallationDate != null;
+  if (item.installerNames.length === 0 && !hasInstallation) {
+    return (
+      <td className={styles.installCell}>
+        <span className={styles.noInstaller} title="Монтажник ещё не назначен">
+          —
+        </span>
+      </td>
+    );
+  }
+  return (
+    <td className={styles.installCell}>
+      <div className={styles.installCol}>
+        {item.installerNames.length ? (
+          item.installerNames.map((name) => (
+            <span key={name} className={styles.installerName} title={name}>
+              {name}
+            </span>
+          ))
+        ) : (
+          <span className={styles.noInstaller} title="Монтажник ещё не назначен">
+            —
+          </span>
+        )}
+        {item.allInstallationsDone ? (
+          <span
+            className={styles.doneBadge}
+            title={`Все монтажи выполнены (${item.installationsDoneCount} из ${item.installationsTotalCount})`}
+          >
+            <span>Монтаж выполнен</span>
+            <span>{formatDate(item.lastCompletedInstallationDate)}</span>
+          </span>
+        ) : (
+          <span
+            className={nearestDateClass(item.nearestInstallationDate)}
+            title={
+              item.installationsDoneCount > 0
+                ? `Выполнено монтажей: ${item.installationsDoneCount} из ${item.installationsTotalCount}`
+                : undefined
+            }
+          >
+            {formatDate(item.nearestInstallationDate)}
+          </span>
+        )}
+      </div>
+    </td>
+  );
+}
+
+/** Распределение неизвестно (ответ бэкенда прежней версии): иконка «Заказ-наряды» без подсветки. */
+const NO_WORK_ORDER_DISTRIBUTION: OdpzhWorkOrderDistribution = {
+  status: null,
+  totalRows: 0,
+  assignedRows: 0,
+};
+
+/**
+ * Колонка «Действия» (как в план-графике ремонта): заказ-наряды договора — иконка
+ * подсвечена, когда позиции заказ-наряда распределены мастерам; ведомость авансов
+ * по договору — только ролям с правом создания ведомостей.
+ */
+function ActionsCell({
+  item,
+  canCreateAdvanceSheet,
+  onOpenWorkOrders,
+  onCreateAdvanceSheet,
+}: {
+  item: OdpzhScheduleRow;
+  canCreateAdvanceSheet: boolean;
+  onOpenWorkOrders: (item: OdpzhScheduleRow) => void;
+  onCreateAdvanceSheet: (item: OdpzhScheduleRow) => void;
+}) {
+  const distribution = item.workOrderDistribution ?? NO_WORK_ORDER_DISTRIBUTION;
+  return (
+    <td>
+      <div className={styles.actions}>
+        <AdminTableIconButton
+          aria-label="Заказ-наряды"
+          className={packageWorkOrderDistributionClassName(distribution.status)}
+          title={
+            formatPackageWorkOrderHubModalTitle(item.contractNumber ?? undefined) +
+            packageWorkOrderDistributionTitleSuffix(distribution)
+          }
+          onClick={() => onOpenWorkOrders(item)}
+        >
+          <PackageWorkOrdersHubIcon />
+        </AdminTableIconButton>
+        {canCreateAdvanceSheet ? (
+          <AdminTableIconButton
+            aria-label="Создать ведомость"
+            title="Создать ведомость авансов по договору"
+            onClick={() => onCreateAdvanceSheet(item)}
+          >
+            <ClipboardDocumentCheckIcon aria-hidden />
+          </AdminTableIconButton>
+        ) : null}
+      </div>
+    </td>
+  );
+}
+
 export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageModel }) {
   const {
     statusFilter,
@@ -202,6 +331,49 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
     statusCounts,
     refresh,
   } = model;
+
+  const { user } = useAuth();
+  /** Создание ведомостей авансов — только роли-авторы ведомостей (как в план-графике ремонта). */
+  const canCreateAdvanceSheets = isIasSheetAuthor(user?.role);
+
+  const [successVisible, setSuccessVisible] = useState(false);
+  const [successText, setSuccessText] = useState('');
+  /** Договор, для которого открыта модалка «Заказ-наряды» (id строки — это id пакета). */
+  const [workOrdersHubPackageId, setWorkOrdersHubPackageId] = useState<string | null>(null);
+  /** Договор + мастер, для которых открыта модалка создания ведомости авансов. */
+  const [advanceSheetContext, setAdvanceSheetContext] = useState<{
+    item: OdpzhScheduleRow;
+    installerId?: string;
+  } | null>(null);
+  /**
+   * Модалка создания смонтирована постоянно и управляется этим флагом —
+   * иначе открытие/закрытие обходилось бы без анимаций (условный рендер).
+   */
+  const [createSheetOpen, setCreateSheetOpen] = useState(false);
+  /** Договор с несколькими прикреплёнными мастерами — ждёт выбора в мини-модалке. */
+  const [advanceSheetPickItem, setAdvanceSheetPickItem] = useState<OdpzhScheduleRow | null>(null);
+  const [installerPickerOpen, setInstallerPickerOpen] = useState(false);
+
+  const flashSuccess = (text: string) => {
+    setSuccessText(text);
+    setSuccessVisible(true);
+    window.setTimeout(() => setSuccessVisible(false), 2800);
+  };
+
+  /**
+   * Ведомость создаётся на одного мастера. Если в «Заказ-нарядах» договора
+   * прикреплён ровно один мастер — подставляем его сразу; если несколько — предлагаем выбрать.
+   */
+  const openAdvanceSheet = (item: OdpzhScheduleRow) => {
+    const attached = item.attachedInstallers ?? [];
+    if (attached.length > 1) {
+      setAdvanceSheetPickItem(item);
+      setInstallerPickerOpen(true);
+      return;
+    }
+    setAdvanceSheetContext({ item, installerId: attached[0]?.id });
+    setCreateSheetOpen(true);
+  };
 
   const countTitle = `${items.length} в выборке`;
 
@@ -308,14 +480,19 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
       <div className={cdHub.editorHeader}>
         <div className={cdHub.contractsListHeaderLeft}>
           <div className={cdHub.contractsHeaderTitleRow}>
-            <div className={cdHub.contractsListHeaderTitleGroup}>
-              <h1 className={cdHub.title}>План-график ОДПЖ</h1>
-              <OdpzhSchedulesRulesInfoTip />
+            <div className={cdHub.contractsHeaderTitleCluster}>
+              <div className={cdHub.contractsListHeaderTitleGroup}>
+                <h1 className={cdHub.title}>План-график ОДПЖ</h1>
+                <OdpzhSchedulesRulesInfoTip />
+              </div>
+              <span className={cdHub.contractsListCount} title={countTitle}>
+                <span className={cdHub.contractsListCountDesktop}>{countTitle}</span>
+                <span className={cdHub.contractsListCountMobile}>{items.length}</span>
+              </span>
+              <AdminSaveNotice visible={successVisible} className={styles.headerSuccessNotice}>
+                {successText}
+              </AdminSaveNotice>
             </div>
-            <span className={cdHub.contractsListCount} title={countTitle}>
-              <span className={cdHub.contractsListCountDesktop}>{countTitle}</span>
-              <span className={cdHub.contractsListCountMobile}>{items.length}</span>
-            </span>
           </div>
         </div>
         <div className={cdHub.contractsHeaderIconActionsDesktop}>
@@ -439,11 +616,9 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
               <table className={styles.table}>
                 <thead>
                   <tr>
-                    <th>№</th>
-                    <th>Дата</th>
+                    <th>№ / дата</th>
                     <th>Направление</th>
-                    <th>Клиент</th>
-                    <th>Адрес</th>
+                    <th>Клиент / адрес</th>
                     <th>Стоимость</th>
                     <th
                       title={
@@ -454,10 +629,10 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
                       З/п
                     </th>
                     <th>Срок договора</th>
-                    <th>Монтажники</th>
                     <th>Монтаж</th>
                     <th>Примечание</th>
                     <th>Статус</th>
+                    <th>Действия</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -467,7 +642,7 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
                         <tr
                           className={`${styles.statusSectionRow} ${styles[`statusSectionRow${section.id}`]}`}
                         >
-                          <td colSpan={12}>
+                          <td colSpan={TABLE_COL_SPAN}>
                             {section.label} (
                             {statusTotals.get(section.id as OdpzhScheduleStatus) ?? 0})
                           </td>
@@ -479,6 +654,12 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
                             <div className={styles.contractCol}>
                               <div className={styles.contractNumber}>
                                 {item.contractNumber ?? '—'}
+                                {item.contractDate ? (
+                                  <span className={styles.contractDate} title="Дата договора">
+                                    {' '}
+                                    от {formatDate(item.contractDate)}
+                                  </span>
+                                ) : null}
                               </div>
                               {item.objectDescription ? (
                                 <div className={styles.subline} title={item.objectDescription}>
@@ -487,12 +668,19 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
                               ) : null}
                             </div>
                           </td>
-                          <td className={styles.nowrap}>{formatDate(item.contractDate)}</td>
                           <td className={styles.nowrap}>
                             {ODPZH_DIRECTION_LABELS[item.kind] ?? item.kind}
                           </td>
-                          <td>{item.customerName ?? '—'}</td>
-                          <td>{item.customerAddress ?? '—'}</td>
+                          <td>
+                            <div className={styles.customerCell}>
+                              <div>{item.customerName ?? '—'}</div>
+                              {item.customerAddress ? (
+                                <span className={styles.subline} title={item.customerAddress}>
+                                  {item.customerAddress}
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
                           <td className={styles.sum}>
                             <div className={styles.sumCol}>
                               <div>{formatSum(item.contractSum)}</div>
@@ -518,50 +706,26 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
                           >
                             <DeadlineCell item={item} />
                           </td>
-                          <td className={styles.installerCell}>
-                            {item.installerNames.length
-                              ? item.installerNames.map((name) => (
-                                  <span key={name} className={styles.installerName} title={name}>
-                                    {name}
-                                  </span>
-                                ))
-                              : '—'}
-                          </td>
-                          <td className={styles.installCell}>
-                            {item.allInstallationsDone ? (
-                              <span
-                                className={styles.doneBadge}
-                                title={`Все монтажи выполнены (${item.installationsDoneCount} из ${item.installationsTotalCount})`}
-                              >
-                                <span>Монтаж выполнен</span>
-                                <span>{formatDate(item.lastCompletedInstallationDate)}</span>
-                              </span>
-                            ) : (
-                              <span
-                                className={nearestDateClass(item.nearestInstallationDate)}
-                                title={
-                                  item.installationsDoneCount > 0
-                                    ? `Выполнено монтажей: ${item.installationsDoneCount} из ${item.installationsTotalCount}`
-                                    : undefined
-                                }
-                              >
-                                {formatDate(item.nearestInstallationDate)}
-                              </span>
-                            )}
-                          </td>
+                          <InstallationCell item={item} />
                           <td className={styles.noteCell} title={item.managerNote ?? undefined}>
                             {item.managerNote ?? '—'}
                           </td>
                           <td className={styles.statusCell}>
                             <StatusBadge item={item} />
                           </td>
+                          <ActionsCell
+                            item={item}
+                            canCreateAdvanceSheet={canCreateAdvanceSheets}
+                            onOpenWorkOrders={(row) => setWorkOrdersHubPackageId(row.id)}
+                            onCreateAdvanceSheet={openAdvanceSheet}
+                          />
                         </tr>
                       ))}
                     </Fragment>
                   ))}
                   {!loading && items.length === 0 ? (
                     <tr>
-                      <td colSpan={12} className={styles.empty}>
+                      <td colSpan={TABLE_COL_SPAN} className={styles.empty}>
                         Нет договоров в этом разделе
                       </td>
                     </tr>
@@ -589,6 +753,57 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
           />
         </div>
       )}
+
+      {workOrdersHubPackageId ? (
+        <PackageWorkOrdersHubListModal
+          packageId={workOrdersHubPackageId}
+          isOpen
+          onClose={() => setWorkOrdersHubPackageId(null)}
+          onUpdated={() => void refresh()}
+        />
+      ) : null}
+
+      <AdvanceSheetInstallerPickerModal
+        isOpen={installerPickerOpen}
+        onClose={() => setInstallerPickerOpen(false)}
+        contractNumber={advanceSheetPickItem?.contractNumber}
+        installers={advanceSheetPickItem?.attachedInstallers ?? []}
+        onPick={(installerId) => {
+          setInstallerPickerOpen(false);
+          if (!advanceSheetPickItem) return;
+          setAdvanceSheetContext({ item: advanceSheetPickItem, installerId });
+          setCreateSheetOpen(true);
+        }}
+        onPickFromRegistry={() => {
+          setInstallerPickerOpen(false);
+          if (!advanceSheetPickItem) return;
+          setAdvanceSheetContext({ item: advanceSheetPickItem });
+          setCreateSheetOpen(true);
+        }}
+      />
+
+      <InstallerAdvanceSheetCreateModal
+        isOpen={createSheetOpen}
+        onClose={() => setCreateSheetOpen(false)}
+        installerId={advanceSheetContext?.installerId}
+        items={
+          advanceSheetContext
+            ? [
+                {
+                  packageId: advanceSheetContext.item.id,
+                  label:
+                    [advanceSheetContext.item.contractNumber, advanceSheetContext.item.customerName]
+                      .filter(Boolean)
+                      .join(' — ') || 'Договор без номера',
+                },
+              ]
+            : undefined
+        }
+        onCreated={(sheet) => {
+          flashSuccess(formatIasCreatedMessage(sheet));
+          void refresh();
+        }}
+      />
     </div>
   );
 }

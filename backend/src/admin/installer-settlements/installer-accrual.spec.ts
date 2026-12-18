@@ -2,6 +2,7 @@ import { ContractDocumentPackageKind } from '@prisma/client';
 
 import {
   computeInstallerAccrual,
+  computePackageWorkOrderDistribution,
   installerSalaryOverpaid,
   parseInstallerGradePercent,
 } from './installer-accrual';
@@ -530,5 +531,58 @@ describe('computeInstallerAccrual: углы потолков', () => {
     expect(accrued.size).toBe(1);
     expect(accrued.get('master-a')?.lineCount).toBe(1);
     expect(accrued.get('master-a')?.total).toBeCloseTo(570, 6);
+  });
+});
+
+describe('computePackageWorkOrderDistribution', () => {
+  const estimate = (lines: Array<ReturnType<typeof ROOM_LINE>>) => ({
+    estimate: { snapshot: { rooms: [{ name: 'Зал', lines }] } },
+  });
+
+  it('все позиции назначены мастерам — full', () => {
+    expect(
+      computePackageWorkOrderDistribution({
+        ...estimate([ROOM_LINE('Полы', 'м²', 10, 1000), ROOM_LINE('Плинтус', 'м', 4, 200)]),
+        finalEstimateInstallerAssignments: {
+          'Зал::Полы::м²': { installerId: 'master-a' },
+          'Зал::Плинтус::м': { installerId: 'master-b' },
+        },
+      }),
+    ).toEqual({ status: 'full', totalRows: 2, assignedRows: 2 });
+  });
+
+  it('часть позиций назначена — partial; пустой id мастера — не назначение', () => {
+    expect(
+      computePackageWorkOrderDistribution({
+        ...estimate([ROOM_LINE('Полы', 'м²', 10, 1000), ROOM_LINE('Плинтус', 'м', 4, 200)]),
+        finalEstimateInstallerAssignments: {
+          'Зал::Полы::м²': { installerId: 'master-a' },
+          'Зал::Плинтус::м': { installerId: '  ' },
+        },
+      }),
+    ).toEqual({ status: 'partial', totalRows: 2, assignedRows: 1 });
+  });
+
+  it('без назначений или без позиций в заказ-наряде — null', () => {
+    expect(
+      computePackageWorkOrderDistribution(estimate([ROOM_LINE('Полы', 'м²', 10, 1000)])),
+    ).toEqual({ status: null, totalRows: 1, assignedRows: 0 });
+    expect(computePackageWorkOrderDistribution(null)).toEqual({
+      status: null,
+      totalRows: 0,
+      assignedRows: 0,
+    });
+  });
+
+  it('строки «Углы» потолков не считаются позициями сметы — как на фронтенде', () => {
+    const info = computePackageWorkOrderDistribution({
+      ...estimate([ROOM_LINE('Монтаж потолка', 'м²', 17.03, 6386.25)]),
+      ceilingsSpecification: { ceilings: [{ extras: [{ name: 'Углы', qty: '11' }] }] },
+      finalEstimateInstallerAssignments: {
+        'Зал::Монтаж потолка::м²': { installerId: 'master-a' },
+      },
+    });
+
+    expect(info).toEqual({ status: 'full', totalRows: 1, assignedRows: 1 });
   });
 });

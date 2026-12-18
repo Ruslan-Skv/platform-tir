@@ -39,6 +39,20 @@ export type OdpzhScheduleEntry = {
 /** Уровень предупреждения по сроку договора (≤20 / ≤10 / ≤3 дн. или просрочка). */
 export type OdpzhDeadlineWarningLevel = 'D20' | 'D10' | 'D3' | 'OVERDUE';
 
+/** Мастер, прикреплённый к договору в модалке «Заказ-наряды» (из справочника монтажников). */
+export type OdpzhAttachedInstaller = {
+  id: string;
+  fullName: string;
+  grade: string;
+};
+
+/** Распределение позиций заказ-наряда по мастерам: 'full' — все, 'partial' — часть, null — ничего. */
+export type OdpzhWorkOrderDistribution = {
+  status: 'full' | 'partial' | null;
+  totalRows: number;
+  assignedRows: number;
+};
+
 export type OdpzhScheduleRow = {
   id: string;
   contractNumber: string | null;
@@ -66,6 +80,13 @@ export type OdpzhScheduleRow = {
   deadlineDaysLeft: number | null;
   deadlineWarning: OdpzhDeadlineWarningLevel | null;
   installerNames: string[];
+  /**
+   * Мастера, прикреплённые в модалке «Заказ-наряды» — выбор мастера для ведомости авансов.
+   * Может отсутствовать в ответе бэкенда прежней версии (до его обновления).
+   */
+  attachedInstallers?: OdpzhAttachedInstaller[];
+  /** Распределение позиций заказ-наряда по мастерам — подсветка иконки «Заказ-наряды»; может отсутствовать (см. выше). */
+  workOrderDistribution?: OdpzhWorkOrderDistribution;
   nearestInstallationDate: string | null;
   lastInstallationDate: string | null;
   /** Сколько монтажей выполнено / всего. */

@@ -4,13 +4,11 @@ import { ContractDocumentPackageStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import {
   buildOdpzhScheduleRow,
+  loadOdpzhScheduleInstallers,
   type OdpzhScheduleRow,
 } from '../odpzh-schedules/odpzh-schedules.service';
 import { ODPZH_SCHEDULE_KINDS } from '../odpzh-schedules/odpzh-schedule.shared';
-import {
-  asFormDataRecord,
-  selectedInstallerIds,
-} from '../installation-schedules/installation-schedule.shared';
+import { asFormDataRecord } from '../installation-schedules/installation-schedule.shared';
 import { explainPackageListPipelineStatus } from './list-pipeline/package-list-pipeline-status';
 import { loadContractCalcSettingsResolver } from './calc-settings/contract-calc-settings.service';
 
@@ -160,23 +158,13 @@ export class ContractDocumentPackageDiagnosticExportService {
       row: null,
     };
     if (appliesToKind) {
-      // Имена монтажников — как их собирает план-график ОДПЖ.
-      const installerIds = new Set<string>();
-      for (const entry of pkg.installationSchedules) {
-        if (entry.deletedAt) continue;
-        for (const id of entry.installerIds) installerIds.add(id);
-      }
-      for (const id of selectedInstallerIds(asFormDataRecord(pkg.formData))) {
-        installerIds.add(id);
-      }
-      const installerNamesById = new Map<string, string>();
-      if (installerIds.size > 0) {
-        const masters = await this.prisma.installerMaster.findMany({
-          where: { id: { in: [...installerIds] } },
-          select: { id: true, fullName: true },
-        });
-        for (const master of masters) installerNamesById.set(master.id, master.fullName);
-      }
+      // Мастера — как их собирает план-график ОДПЖ (он видит только неудалённые записи монтажей).
+      const installersById = await loadOdpzhScheduleInstallers(this.prisma, [
+        {
+          formData: pkg.formData,
+          installationSchedules: pkg.installationSchedules.filter((e) => !e.deletedAt),
+        },
+      ]);
 
       let exclusionReason: string | null = null;
       if (pkg.status !== ContractDocumentPackageStatus.CONTRACT_CONCLUDED) {
@@ -213,7 +201,7 @@ export class ContractDocumentPackageDiagnosticExportService {
                 completedAt: e.completedAt,
               })),
           },
-          installerNamesById,
+          installersById,
           workStartMinPayPct,
         ),
       };

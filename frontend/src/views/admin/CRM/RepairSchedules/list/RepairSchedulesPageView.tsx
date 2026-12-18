@@ -10,6 +10,7 @@ import {
   AdminListRefreshButton,
   AdminToolbarTrashButton,
 } from '@/shared/ui/admin/AdminToolbarIconButton';
+import { AdvanceSheetInstallerPickerModal } from '@/views/admin/CRM/InstallerAdvanceSheets/shared/AdvanceSheetInstallerPickerModal';
 import { InstallerAdvanceSheetCreateModal } from '@/views/admin/CRM/InstallerAdvanceSheets/shared/InstallerAdvanceSheetCreateModal';
 import { InstallerAdvanceSheetDetailModal } from '@/views/admin/CRM/InstallerAdvanceSheets/shared/InstallerAdvanceSheetDetailModal';
 import {
@@ -32,7 +33,6 @@ import cdWorkspace from '@/views/admin/ContractDocuments/styles/estimates-worksp
 import styles from '../shared/RepairSchedules.module.css';
 import { REPAIR_STATUS_GROUP_LABELS, repairStatusChangeTexts } from '../shared/repair-schedules';
 import { buildRepairObjectGroups } from '../shared/repairObjectGroups';
-import { AdvanceSheetInstallerPickerModal } from './AdvanceSheetInstallerPickerModal';
 import { RepairProjectForm } from './RepairProjectForm';
 import { RepairScheduleTrashModal } from './RepairScheduleTrashModal';
 import { RepairSchedulesGanttTimeline } from './RepairSchedulesGanttTimeline';

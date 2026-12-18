@@ -10,7 +10,9 @@ import {
 import { loadContractCalcSettingsResolver } from '../contract-document-packages/calc-settings/contract-calc-settings.service';
 import {
   type InstallerSalarySummary,
+  computePackageWorkOrderDistribution,
   installerSalaryOverpaid,
+  type PackageWorkOrderDistributionInfo,
 } from '../installer-settlements/installer-accrual';
 import { InstallerSalarySummariesService } from '../installer-settlements/installer-salary-summaries.service';
 import {
@@ -25,6 +27,14 @@ import {
   type OdpzhScheduleKind,
   type OdpzhScheduleStatus,
 } from './odpzh-schedule.shared';
+
+/** Мастер, прикреплённый к договору в модалке «Заказ-наряды» (из справочника монтажников). */
+export type OdpzhAttachedInstaller = {
+  id: string;
+  fullName: string;
+  /** Разряд справочника — подсказка при выборе мастера для ведомости авансов. */
+  grade: string;
+};
 
 export type OdpzhScheduleRow = {
   id: string;
@@ -51,6 +61,10 @@ export type OdpzhScheduleRow = {
   deadlineDaysLeft: number | null;
   deadlineWarning: OdpzhDeadlineWarningLevel | null;
   installerNames: string[];
+  /** Мастера, прикреплённые в модалке «Заказ-наряды» — выбор мастера для ведомости авансов. */
+  attachedInstallers: OdpzhAttachedInstaller[];
+  /** Распределение позиций заказ-наряда по мастерам — подсветка иконки «Заказ-наряды». */
+  workOrderDistribution: PackageWorkOrderDistributionInfo;
   /** Ближайший запланированный монтаж (сегодня или позже). */
   nearestInstallationDate: string | null;
   /** Дата последнего монтажа по графику (dateEnd либо date). */
@@ -124,12 +138,40 @@ export type OdpzhPackageRecord = Prisma.ContractDocumentPackageGetPayload<{
 }>;
 
 /**
+ * Мастера пакетов план-графика — из записей графика монтажей и заказ-нарядов пакетов
+ * (selectedRepairInstallerIds): id → мастер справочника. Одним запросом на выборку.
+ */
+export async function loadOdpzhScheduleInstallers(
+  prisma: PrismaService,
+  packages: Pick<OdpzhPackageRecord, 'formData' | 'installationSchedules'>[],
+): Promise<Map<string, OdpzhAttachedInstaller>> {
+  const installerIds = new Set<string>();
+  for (const pkg of packages) {
+    for (const entry of pkg.installationSchedules) {
+      for (const id of entry.installerIds) installerIds.add(id);
+    }
+    for (const id of selectedInstallerIds(asFormDataRecord(pkg.formData))) {
+      installerIds.add(id);
+    }
+  }
+  const installersById = new Map<string, OdpzhAttachedInstaller>();
+  if (installerIds.size > 0) {
+    const masters = await prisma.installerMaster.findMany({
+      where: { id: { in: [...installerIds] } },
+      select: { id: true, fullName: true, grade: true },
+    });
+    for (const master of masters) installersById.set(master.id, master);
+  }
+  return installersById;
+}
+
+/**
  * Строка план-графика ОДПЖ по одному пакету (чистая функция — используется и списком
  * план-графика, и диагностической выгрузкой пакета, чтобы обе стороны видели одинаково).
  */
 export function buildOdpzhScheduleRow(
   pkg: OdpzhPackageRecord,
-  installerNamesById: Map<string, string>,
+  installersById: Map<string, OdpzhAttachedInstaller>,
   workStartMinPayPct?: number | null,
 ): OdpzhScheduleRow {
   const formData = asFormDataRecord(pkg.formData);
@@ -194,13 +236,13 @@ export function buildOdpzhScheduleRow(
       if (name) installerNames.add(name);
     }
     for (const id of entry.installerIds) {
-      const name = installerNamesById.get(id);
+      const name = installersById.get(id)?.fullName;
       if (name) installerNames.add(name);
     }
   }
   if (installerNames.size === 0) {
     for (const id of selectedInstallerIds(formData)) {
-      const name = installerNamesById.get(id);
+      const name = installersById.get(id)?.fullName;
       if (name) installerNames.add(name);
     }
   }
@@ -234,6 +276,10 @@ export function buildOdpzhScheduleRow(
     deadlineDaysLeft,
     deadlineWarning,
     installerNames: [...installerNames],
+    attachedInstallers: [...new Set(selectedInstallerIds(formData))]
+      .map((id) => installersById.get(id))
+      .filter((installer): installer is OdpzhAttachedInstaller => Boolean(installer)),
+    workOrderDistribution: computePackageWorkOrderDistribution(formData),
     nearestInstallationDate,
     lastInstallationDate,
     installationsDoneCount,
@@ -406,24 +452,9 @@ export class OdpzhSchedulesService {
       orderBy: { createdAt: 'asc' },
     });
 
-    // Имена монтажников из записей графика и заказ-нарядов пакета.
-    const installerIds = new Set<string>();
-    for (const pkg of packages) {
-      for (const entry of pkg.installationSchedules) {
-        for (const id of entry.installerIds) installerIds.add(id);
-      }
-      for (const id of selectedInstallerIds(asFormDataRecord(pkg.formData))) {
-        installerIds.add(id);
-      }
-    }
-    const installerNamesById = new Map<string, string>();
-    if (installerIds.size > 0) {
-      const masters = await this.prisma.installerMaster.findMany({
-        where: { id: { in: [...installerIds] } },
-        select: { id: true, fullName: true },
-      });
-      for (const master of masters) installerNamesById.set(master.id, master.fullName);
-    }
+    // Мастера из записей графика и заказ-нарядов пакетов: имена монтажников в строке,
+    // прикреплённые к договору мастера — для ведомостей авансов.
+    const installersById = await loadOdpzhScheduleInstallers(this.prisma, packages);
 
     const rows: OdpzhScheduleRow[] = [];
     // Порог оплаты «В работе» — на момент подписания договора: смена настройки не меняет
@@ -433,7 +464,7 @@ export class OdpzhSchedulesService {
       if (searchNorm && !packageMatchesListSearch(pkg.formData, searchNorm)) continue;
       const row = buildOdpzhScheduleRow(
         pkg,
-        installerNamesById,
+        installersById,
         calcSettings.forPackage(pkg).repairWorkStartMinPayPercent,
       );
       if (params.status && params.status !== row.status) continue;

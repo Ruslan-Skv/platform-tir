@@ -1,9 +1,9 @@
 'use client';
 
 import { Modal } from '@/shared/ui/Modal';
-import { formatIasGradeShort } from '@/views/admin/CRM/InstallerAdvanceSheets/shared/installer-advance-sheets-page.constants';
 
 import styles from './AdvanceSheetInstallerPickerModal.module.css';
+import { formatIasGradeShort } from './installer-advance-sheets-page.constants';
 
 /** Кандидат из прикреплённых к договору мастеров («Заказ-наряды»). */
 export type AdvanceSheetInstallerOption = {

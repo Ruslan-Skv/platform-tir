@@ -506,3 +506,42 @@ export function computeInstallerAccrual(params: {
   }
   return result;
 }
+
+/** Распределение позиций заказ-наряда по мастерам: 'full' — все, 'partial' — часть, null — ничего. */
+export type PackageWorkOrderDistribution = 'full' | 'partial' | null;
+
+export type PackageWorkOrderDistributionInfo = {
+  status: PackageWorkOrderDistribution;
+  totalRows: number;
+  assignedRows: number;
+};
+
+/**
+ * Распределение позиций заказ-наряда (строк итоговой сметы) по мастерам — для подсветки
+ * иконки «Заказ-наряды» в списках договоров. Порт `getPackageWorkOrderDistributionInfo`
+ * с фронтенда: без позиций или без назначений — null.
+ */
+export function computePackageWorkOrderDistribution(
+  formData: unknown,
+): PackageWorkOrderDistributionInfo {
+  const form = (
+    formData && typeof formData === 'object' ? (formData as FormDataForAccrual) : {}
+  ) as FormDataForAccrual;
+  const rows = buildFinalEstimateRows(form);
+  const assignments =
+    form.finalEstimateInstallerAssignments &&
+    typeof form.finalEstimateInstallerAssignments === 'object'
+      ? form.finalEstimateInstallerAssignments
+      : {};
+  const assignedRows = rows.filter((row) => {
+    const installerId = assignments[row.key]?.installerId;
+    return typeof installerId === 'string' && Boolean(installerId.trim());
+  }).length;
+  const status: PackageWorkOrderDistribution =
+    rows.length === 0 || assignedRows === 0
+      ? null
+      : assignedRows === rows.length
+        ? 'full'
+        : 'partial';
+  return { status, totalRows: rows.length, assignedRows };
+}

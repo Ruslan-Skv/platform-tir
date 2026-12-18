@@ -31,6 +31,8 @@ function makeRow(index: number, overrides: Partial<OdpzhScheduleRow> = {}): Odpz
     deadlineDaysLeft: 5,
     deadlineWarning: null,
     installerNames: [],
+    attachedInstallers: [],
+    workOrderDistribution: { status: null, totalRows: 0, assignedRows: 0 },
     nearestInstallationDate: null,
     lastInstallationDate: null,
     installationsDoneCount: 0,

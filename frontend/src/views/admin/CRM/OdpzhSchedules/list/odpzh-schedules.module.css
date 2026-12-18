@@ -52,16 +52,33 @@
   white-space: nowrap;
 }
 
-/* Монтажники: каждый на своей строке, длинное ФИО — с многоточием (полностью — в title). */
-.table td.installerCell {
+/* «Монтаж»: монтажники (каждый на своей строке, длинное ФИО — с многоточием, полностью —
+   в title) и под ними дата или метка монтажа. */
+.table td.installCell {
   max-width: 220px;
 }
 
-.table td.installerCell .installerName {
+.installCol {
+  display: grid;
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.installCol .installerName {
   display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.installCol .noInstaller {
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-xs, 12px);
+}
+
+/* Метка «Монтаж выполнен» — по содержимому, а не на всю ширину ячейки-сетки. */
+.installCol .doneBadge {
+  justify-self: start;
 }
 
 .nearestDate {
@@ -197,10 +214,45 @@
   white-space: nowrap;
 }
 
-.contractCol .subline {
+.contractCol .subline,
+.customerCell .subline {
   color: var(--admin-text-muted, #6b7280);
   font-size: var(--admin-font-size-xs, 12px);
   white-space: normal;
+}
+
+/* Дата договора рядом с номером. */
+.contractDate {
+  margin-left: 6px;
+  color: var(--admin-text-muted, #6b7280);
+  font-size: var(--admin-font-size-xs, 12px);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* «Клиент / адрес»: клиент + адрес второй строкой. */
+.customerCell {
+  display: grid;
+  gap: 2px;
+  line-height: 1.25;
+  max-width: 260px;
+  white-space: pre-wrap;
+}
+
+/* «Действия»: иконки в одну строку, не переносятся. */
+.actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: none;
+  white-space: nowrap;
+}
+
+/* Уведомление о созданной ведомости — в шапке рядом с заголовком. */
+.headerSuccessNotice {
+  min-width: 0;
 }
 
 /* «Примечание» менеджера из карточки договора. */
@@ -223,11 +275,6 @@
   font-weight: 600;
   line-height: 1.25;
   text-align: center;
-}
-
-/* «Монтаж»: дата или метка в 2 строки — длинные записи не расширяют колонку. */
-.installCell {
-  max-width: 132px;
 }
 
 /* «Статус»: длинные подписи («Монтажи выполнены») переносятся, колонка узкая. */
