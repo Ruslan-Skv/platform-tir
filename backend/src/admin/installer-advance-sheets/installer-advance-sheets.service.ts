@@ -181,17 +181,21 @@ export class InstallerAdvanceSheetsService {
       throw new BadRequestException('Мастер не найден в справочнике');
     }
 
-    // Товарные направления: наценка заказ-наряда на момент подписания договора — смена
-    // настройки не меняет начисления по заключённому договору.
+    // Товарные направления: наценка заказ-наряда и цена угла на момент подписания договора —
+    // смена настройки не меняет начисления по заключённому договору.
     let productMarkupPercent: number | undefined;
+    let ceilingsCornerPrice: number | null | undefined;
     if (isProductLikeKind(pkg.kind)) {
-      productMarkupPercent = calcSettings.forPackage(pkg).windowsWorkOrderMarkupPercent;
+      const settings = calcSettings.forPackage(pkg);
+      productMarkupPercent = settings.windowsWorkOrderMarkupPercent;
+      ceilingsCornerPrice = settings.ceilingsWorkOrderCornerPrice;
     }
 
     const accruedByInstaller = computeInstallerAccrual({
       kind: pkg.kind,
       formData: pkg.formData,
       ...(productMarkupPercent !== undefined ? { productMarkupPercent } : {}),
+      ...(ceilingsCornerPrice !== undefined ? { ceilingsCornerPrice } : {}),
       // Разряд мастера — на дату прикрепления к заказ-наряду договора (или переопределённый
       // для договора), как в «Расчёте мастеров».
       installerGradeById: gradeResolver.gradesForContract(pkg.formData, packageId),
@@ -210,7 +214,7 @@ export class InstallerAdvanceSheetsService {
       installerId,
       /** Есть назначения мастера в заказ-наряде; иначе остаток неизвестен. */
       hasAccruals: accrued !== null,
-      /** «Начислено» по заказ-наряду (строки сметы × коэффициенты направления). */
+      /** «Начислено» по заказ-наряду (строки сметы × коэффициенты направления + углы потолков). */
       accrued: accruedTotal,
       lineCount: accrued?.lineCount ?? 0,
       /** Выдано авансов по этому договору этому мастеру (удержания уходят в минус). */

@@ -4,6 +4,7 @@ import type { PrismaService } from '../../database/prisma.service';
 import { InstallerSalarySummariesService } from './installer-salary-summaries.service';
 
 const WINDOWS = ContractDocumentPackageKind.WINDOWS;
+const CEILINGS = ContractDocumentPackageKind.CEILINGS;
 const CONCLUDED = ContractDocumentPackageStatus.CONTRACT_CONCLUDED;
 const IN_PROGRESS = ContractDocumentPackageStatus.IN_PROGRESS;
 
@@ -12,13 +13,17 @@ const NOW = new Date('2026-12-12T10:20:30.000Z');
 
 const EPOCH = new Date('1970-01-01T00:00:00.000Z');
 
-/** Период настроек направления: значение имеет только наценка заказ-наряда. */
-function markupPeriod(dateFrom: Date, windowsWorkOrderMarkupPercent: number) {
+/** Период настроек направления: значение имеют только наценка заказ-наряда и цена угла. */
+function settingsPeriod(
+  kind: ContractDocumentPackageKind,
+  dateFrom: Date,
+  values: { windowsWorkOrderMarkupPercent: number; ceilingsWorkOrderCornerPrice?: number | null },
+) {
   return {
-    kind: WINDOWS,
+    kind,
     dateFrom,
-    windowsWorkOrderMarkupPercent,
-    ceilingsWorkOrderCornerPrice: null,
+    windowsWorkOrderMarkupPercent: values.windowsWorkOrderMarkupPercent,
+    ceilingsWorkOrderCornerPrice: values.ceilingsWorkOrderCornerPrice ?? null,
     repairWorkOrderMarkupPercent: null,
     repairWorkOrderTaxPercent: null,
     repairWorkStartMinPayPercent: null,
@@ -26,7 +31,24 @@ function markupPeriod(dateFrom: Date, windowsWorkOrderMarkupPercent: number) {
 }
 
 /** Наценка 33% действовала до 01.11.2026, затем — 50%. */
-const history = [markupPeriod(EPOCH, 33), markupPeriod(new Date('2026-11-01T10:00:00.000Z'), 50)];
+const history = [
+  settingsPeriod(WINDOWS, EPOCH, { windowsWorkOrderMarkupPercent: 33 }),
+  settingsPeriod(WINDOWS, new Date('2026-11-01T10:00:00.000Z'), {
+    windowsWorkOrderMarkupPercent: 50,
+  }),
+];
+
+/** Потолки: наценка 43%; цена угла 60 ₽ действовала до 01.12.2026, затем — 100 ₽. */
+const ceilingsHistory = [
+  settingsPeriod(CEILINGS, EPOCH, {
+    windowsWorkOrderMarkupPercent: 43,
+    ceilingsWorkOrderCornerPrice: 60,
+  }),
+  settingsPeriod(CEILINGS, new Date('2026-12-01T10:00:00.000Z'), {
+    windowsWorkOrderMarkupPercent: 43,
+    ceilingsWorkOrderCornerPrice: 100,
+  }),
+];
 
 /** Смета договора: одна строка на 10 000 ₽, назначен мастер inst-1. */
 const formData = {
@@ -45,13 +67,23 @@ const formData = {
   finalEstimateInstallerAssignments: { 'Кухня::Монтаж::шт': { installerId: 'inst-1' } },
 };
 
-function makePrisma() {
+/** Договор потолков: смета 10 000 ₽ и углы 11 шт — всё назначено мастеру inst-1. */
+const ceilingsFormData = {
+  ...formData,
+  ceilingsSpecification: { ceilings: [{ extras: [{ name: 'Углы', qty: '11' }] }] },
+  finalEstimateInstallerAssignments: {
+    'Кухня::Монтаж::шт': { installerId: 'inst-1' },
+    'ceilings-corners::Кухня': { installerId: 'inst-1' },
+  },
+};
+
+function makePrisma(settingsHistory: unknown[] = history) {
   const prisma = {
     contractDocumentPackageInstallerAdvance: { findMany: jest.fn().mockResolvedValue([]) },
     installerMaster: { findMany: jest.fn().mockResolvedValue([]) },
     installerMasterGrade: { findMany: jest.fn().mockResolvedValue([]) },
     installerAdvanceSheet: { findMany: jest.fn().mockResolvedValue([]) },
-    contractDocumentCalcSettingsPeriod: { findMany: jest.fn().mockResolvedValue(history) },
+    contractDocumentCalcSettingsPeriod: { findMany: jest.fn().mockResolvedValue(settingsHistory) },
   };
   return {
     prisma: prisma as unknown as PrismaService,
@@ -127,9 +159,12 @@ describe('InstallerSalarySummariesService.byPackages: наценка заказ-
 
   it('смена настройки, запланированная на будущее, з/п не меняет', async () => {
     const { prisma } = makePrisma();
-    prisma.contractDocumentCalcSettingsPeriod.findMany = jest
-      .fn()
-      .mockResolvedValue([...history, markupPeriod(new Date('2026-12-20T00:00:00.000Z'), 60)]);
+    prisma.contractDocumentCalcSettingsPeriod.findMany = jest.fn().mockResolvedValue([
+      ...history,
+      settingsPeriod(WINDOWS, new Date('2026-12-20T00:00:00.000Z'), {
+        windowsWorkOrderMarkupPercent: 60,
+      }),
+    ]);
 
     const result = await new InstallerSalarySummariesService(prisma).byPackages([
       {
@@ -142,5 +177,56 @@ describe('InstallerSalarySummariesService.byPackages: наценка заказ-
     ]);
 
     expect(result.get('draft')?.total).toBe(5000);
+  });
+});
+
+describe('InstallerSalarySummariesService.byPackages: углы потолков', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('полная з/п — итог заказ-наряда с углами; цена угла — на момент подписания договора', async () => {
+    const { prisma } = makePrisma(ceilingsHistory);
+    const pkg = {
+      kind: CEILINGS as ContractDocumentPackageKind,
+      status: CONCLUDED as ContractDocumentPackageStatus,
+      createdAt: new Date('2026-11-01T00:00:00.000Z'),
+    };
+
+    const result = await new InstallerSalarySummariesService(prisma).byPackages([
+      {
+        id: 'signed_before',
+        ...pkg,
+        formData: { ...ceilingsFormData, contractConcludedAt: '2026-11-20T10:00:00.000Z' },
+      },
+      {
+        id: 'signed_after',
+        ...pkg,
+        formData: { ...ceilingsFormData, contractConcludedAt: '2026-12-10T10:00:00.000Z' },
+      },
+    ]);
+
+    // 10 000 × (1 − 43%) + углы 11 × 60 и 11 × 100.
+    expect(result.get('signed_before')?.total).toBe(6360);
+    expect(result.get('signed_after')?.total).toBe(6800);
+  });
+
+  it('черновик — цена угла, действующая сейчас', async () => {
+    const { prisma } = makePrisma(ceilingsHistory);
+
+    const result = await new InstallerSalarySummariesService(prisma).byPackages([
+      {
+        id: 'draft',
+        kind: CEILINGS,
+        status: IN_PROGRESS,
+        formData: ceilingsFormData,
+        createdAt: new Date('2026-12-10T00:00:00.000Z'),
+      },
+    ]);
+
+    expect(result.get('draft')?.total).toBe(6800);
   });
 });

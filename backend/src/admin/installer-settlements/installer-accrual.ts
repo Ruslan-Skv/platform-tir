@@ -4,7 +4,9 @@ import { ContractDocumentPackageKind } from '@prisma/client';
  * Порт фронтендового расчёта «Начислено по заказ-наряду» мастера
  * (usePackageFinalEstimateWorkOrders.ts + finalEstimateSummary.ts):
  * строки итоговой сметы (смета + Д/с, минус исключённые) × коэффициенты
- * скидки / налога / наценки / разряда, назначенные на мастеров.
+ * скидки / налога / наценки / разряда, назначенные на мастеров;
+ * для товарных направлений — ещё строки «Углы» из спецификации потолков
+ * по цене настройки (окончательной, без скидки и наценки).
  * Изменения формул — синхронно с фронтендом.
  */
 
@@ -35,6 +37,11 @@ type EstimateSnapshot = {
   total?: unknown;
 } | null;
 
+/** Спецификация потолков: нужны блоки потолков и их строки «Доп.» (кол-во углов). */
+type CeilingsSpecificationForAccrual = {
+  ceilings?: Array<{ extras?: Array<{ name?: unknown; qty?: unknown }> | null } | null> | null;
+} | null;
+
 type FormDataForAccrual = {
   contract?: {
     discountPercent?: unknown;
@@ -43,6 +50,7 @@ type FormDataForAccrual = {
   };
   workOrder?: { taxPercent?: unknown; markupPercent?: unknown; gradeIncreasePercent?: unknown };
   estimate?: { snapshot?: EstimateSnapshot };
+  ceilingsSpecification?: CeilingsSpecificationForAccrual;
   addendumSlotCount?: unknown;
   addendumSlots?: Array<{
     snapshot?: EstimateSnapshot;
@@ -267,10 +275,13 @@ function toFiniteNumber(value: unknown): number {
 }
 
 /** Строки итоговой сметы: смета договора + Д/с (включённые минус исключённые) с частями по источникам. */
-function buildFinalEstimateRows(
-  form: FormDataForAccrual,
-): Array<{ key: string; sourceAmounts: Array<{ source: 'main' | number; amount: number }> }> {
+function buildFinalEstimateRows(form: FormDataForAccrual): Array<{
+  key: string;
+  roomName: string;
+  sourceAmounts: Array<{ source: 'main' | number; amount: number }>;
+}> {
   type Agg = {
+    roomName: string;
     includedAmount: number;
     excludedAmount: number;
     includedQty: number;
@@ -295,6 +306,7 @@ function buildFinalEstimateRows(
         const quantity = toFiniteNumber(line?.quantity);
         const amount = toFiniteNumber(line?.amount);
         const prev = acc.get(key) ?? {
+          roomName,
           includedAmount: 0,
           excludedAmount: 0,
           includedQty: 0,
@@ -326,6 +338,7 @@ function buildFinalEstimateRows(
 
   const rows: Array<{
     key: string;
+    roomName: string;
     sourceAmounts: Array<{ source: 'main' | number; amount: number }>;
   }> = [];
   for (const [key, item] of acc.entries()) {
@@ -340,9 +353,79 @@ function buildFinalEstimateRows(
       remainingExcluded -= src.amount - net;
       return { source: src.source, amount: net };
     });
-    rows.push({ key, sourceAmounts });
+    rows.push({ key, roomName: item.roomName, sourceAmounts });
   }
   return rows;
+}
+
+/** Префикс ключа строк «Углы» (из спецификации потолков) в заказ-нарядах: `префикс::помещение`. */
+const CEILINGS_CORNERS_LINE_KEY = 'ceilings-corners';
+
+/** Помещение строк заказ-наряда без помещений сметы (как на фронтенде). */
+const WORK_ORDER_NO_ROOMS_FALLBACK = 'Доп. работы';
+
+/** Кол-во из строки «Доп.» спецификации («5», «5,5»); пусто/мусор/отрицательное — null. */
+function parseCeilingsQty(raw: unknown): number | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 0 ? raw : null;
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.replace(/\s+/g, '').replace(',', '.');
+  if (!normalized) return null;
+  const n = Number(normalized);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/**
+ * Кол-во углов по каждому потолку спецификации (в порядке блоков, 0 — углов нет):
+ * сумма qty строк «Углы» блока «Доп.» потолка — как `ceilingsCornersQtyByCeiling` на фронтенде.
+ */
+function ceilingsCornersQtyByCeiling(spec: CeilingsSpecificationForAccrual): number[] {
+  if (!Array.isArray(spec?.ceilings)) return [];
+  return spec.ceilings.map((ceiling) => {
+    let sum = 0;
+    for (const extra of Array.isArray(ceiling?.extras) ? ceiling.extras : []) {
+      if (
+        String(extra?.name ?? '')
+          .trim()
+          .toLowerCase() !== 'углы'
+      )
+        continue;
+      const qty = parseCeilingsQty(extra?.qty);
+      if (qty != null && qty > 0) sum += qty;
+    }
+    return sum;
+  });
+}
+
+/**
+ * Строки «Углы» заказ-наряда потолков по помещениям: i-й потолок спецификации ↔ i-е помещение
+ * итоговой сметы (помещения — по алфавиту, как на фронтенде), лишние потолки — в последнее
+ * помещение; без помещений — «Доп. работы». Цена настройки окончательная — без скидки и наценки.
+ * Пусто: цена угла не задана или углов в спецификации нет.
+ */
+function buildCeilingsCornersRows(
+  form: FormDataForAccrual,
+  estimateRows: Array<{ roomName: string }>,
+  cornerPrice: number | null | undefined,
+): Array<{ key: string; quantity: number; amount: number }> {
+  if (cornerPrice == null || !(cornerPrice > 0)) return [];
+  const qtysByCeiling = ceilingsCornersQtyByCeiling(form.ceilingsSpecification ?? null);
+  if (!qtysByCeiling.some((qty) => qty > 0)) return [];
+
+  const roomNames = [...new Set(estimateRows.map((row) => row.roomName))].sort((a, b) =>
+    a.localeCompare(b, 'ru'),
+  );
+  const names = roomNames.length > 0 ? roomNames : [WORK_ORDER_NO_ROOMS_FALLBACK];
+  const qtyByRoom = new Map<string, number>();
+  qtysByCeiling.forEach((qty, ceilingIdx) => {
+    if (!(qty > 0)) return;
+    const roomName = names[Math.min(ceilingIdx, names.length - 1)]!;
+    qtyByRoom.set(roomName, (qtyByRoom.get(roomName) ?? 0) + qty);
+  });
+  return [...qtyByRoom.entries()].map(([roomName, quantity]) => ({
+    key: `${CEILINGS_CORNERS_LINE_KEY}::${roomName}`,
+    quantity,
+    amount: quantity * cornerPrice,
+  }));
 }
 
 /**
@@ -355,6 +438,11 @@ export function computeInstallerAccrual(params: {
   formData: unknown;
   /** Наценка заказ-наряда товарного направления (из настроек направления). */
   productMarkupPercent?: number;
+  /**
+   * Стоимость одного угла в заказ-наряде потолков, ₽ (из настроек направления на момент
+   * договора); не задана — строки «Углы» в начисление не попадают.
+   */
+  ceilingsCornerPrice?: number | null;
   /**
    * Разряды мастеров справочника для этого договора: id → разряд («5 разряд» и т.п.) —
    * на дату прикрепления мастера к заказ-наряду (собирает InstallerGradeResolver.gradesForContract).
@@ -387,7 +475,8 @@ export function computeInstallerAccrual(params: {
   const markupFactor = 1 - parseWorkOrderPercent(form.workOrder?.markupPercent) / 100;
 
   const result = new Map<string, AccruedInstallerTotal>();
-  for (const row of buildFinalEstimateRows(form)) {
+  const rows = buildFinalEstimateRows(form);
+  for (const row of rows) {
     const installerId = assignments[row.key]?.installerId;
     if (typeof installerId !== 'string' || !installerId.trim()) continue;
     const grade = rowGradePercent(form, installerId, params.installerGradeById);
@@ -398,6 +487,20 @@ export function computeInstallerAccrual(params: {
     const factor = product ? productMarkupFactor : taxFactor * markupFactor * (1 + grade / 100);
     const prev = result.get(installerId) ?? { installerId, total: 0, lineCount: 0 };
     prev.total += amountAfterDiscount * factor;
+    prev.lineCount += 1;
+    result.set(installerId, prev);
+  }
+
+  // Потолки: строки «Углы» — обычные позиции заказ-наряда с назначенным мастером;
+  // цена настройки окончательная — без скидки, наценки и разряда (как на фронтенде).
+  const cornersRows = product
+    ? buildCeilingsCornersRows(form, rows, params.ceilingsCornerPrice)
+    : [];
+  for (const corners of cornersRows) {
+    const installerId = assignments[corners.key]?.installerId;
+    if (typeof installerId !== 'string' || !installerId.trim()) continue;
+    const prev = result.get(installerId) ?? { installerId, total: 0, lineCount: 0 };
+    prev.total += corners.amount;
     prev.lineCount += 1;
     result.set(installerId, prev);
   }

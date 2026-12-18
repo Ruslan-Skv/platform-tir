@@ -288,3 +288,247 @@ describe('computeInstallerAccrual', () => {
     expect(accrued.get('master-x')?.total).toBeCloseTo(850, 6);
   });
 });
+
+describe('computeInstallerAccrual: углы потолков', () => {
+  const CEILINGS = ContractDocumentPackageKind.CEILINGS;
+  const noGrades = new Map<string, string>();
+
+  /** Строка «Доп.» потолка спецификации: для «Углы» qty — число углов. */
+  const extra = (name: string, qty: string) => ({ name, qty, unit: 'шт', unitPrice: '170' });
+  const spec = (...extrasPerCeiling: Array<Array<ReturnType<typeof extra>>>) => ({
+    ceilings: extrasPerCeiling.map((extras) => ({ extras })),
+  });
+
+  it('договор 3742п-7: смета × наценка + углы по цене настройки — как итог заказ-наряда мастера', () => {
+    const rooms = [
+      {
+        name: 'Комната',
+        lines: [ROOM_LINE('Установка багета разделителя', 'п.м.', 1.27, 508)],
+      },
+      {
+        name: 'Комната',
+        lines: [
+          ROOM_LINE('Монтаж потолка на ПВХ-профиль', 'м²', 17.03, 6386.25),
+          ROOM_LINE('Установка точечных светильников по прямой', 'шт', 10, 5250),
+          ROOM_LINE('Разводка дополнительной линии подсветки', 'точка', 10, 2250),
+          ROOM_LINE('Установка закладной', 'п.м.', 1.27, 666.75),
+          ROOM_LINE('Установка окантовочной ленты', 'п.м.', 17.5, 1050),
+          ROOM_LINE('Обвод труб', 'шт', 4, 1320),
+        ],
+      },
+      {
+        name: 'Помещение 2',
+        lines: [
+          ROOM_LINE('Монтаж потолка на ПВХ-профиль', 'м²', 7.69, 2883.75),
+          ROOM_LINE('Установка точечных светильников по прямой', 'шт', 4, 2100),
+          ROOM_LINE('Установка окантовочной ленты', 'п.м.', 15, 900),
+          ROOM_LINE('Разводка дополнительной линии подсветки', 'точка', 4, 900),
+        ],
+      },
+    ];
+    const accrued = computeInstallerAccrual({
+      kind: CEILINGS,
+      productMarkupPercent: 43,
+      ceilingsCornerPrice: 60,
+      installerGradeById: noGrades,
+      formData: {
+        contract: { discountPercent: '' },
+        estimate: { snapshot: { rooms } },
+        ceilingsSpecification: spec([extra('Углы', '5'), extra('Углы', '6'), extra('Брус', '2')]),
+        finalEstimateInstallerAssignments: {
+          ...Object.fromEntries(
+            rooms.flatMap((room) =>
+              room.lines.map((line) => [
+                `${room.name}::${line.name}::${line.unit}`,
+                { installerId: 'master-t' },
+              ]),
+            ),
+          ),
+          'ceilings-corners::Комната': { installerId: 'master-t' },
+        },
+      },
+    });
+
+    // Смета 24 214,75 × (1 − 43%) = 13 802,4075 + углы (5 + 6) × 60 = 660 → 14 462,4075;
+    // позиций: 11 строк сметы + 1 строка углов.
+    expect(accrued.size).toBe(1);
+    expect(accrued.get('master-t')?.total).toBeCloseTo(14462.4075, 6);
+    expect(accrued.get('master-t')?.lineCount).toBe(12);
+  });
+
+  it('i-й потолок ↔ i-е помещение сметы по алфавиту; лишние потолки — в последнее помещение', () => {
+    const accrued = computeInstallerAccrual({
+      kind: CEILINGS,
+      productMarkupPercent: 43,
+      ceilingsCornerPrice: 100,
+      installerGradeById: noGrades,
+      formData: {
+        // В смете спальня идёт первой, но помещения заказ-наряда — по алфавиту: Кухня, Спальня.
+        contract: { discountPercent: '50' },
+        estimate: {
+          snapshot: {
+            rooms: [
+              { name: 'Спальня', lines: [ROOM_LINE('Полы', 'м²', 10, 1000)] },
+              { name: 'Кухня', lines: [ROOM_LINE('Плитка', 'шт', 10, 1000)] },
+            ],
+          },
+        },
+        ceilingsSpecification: spec(
+          [extra('Углы', '2')],
+          [extra('Углы', '3')],
+          [extra('Углы', '4')],
+        ),
+        finalEstimateInstallerAssignments: {
+          'Кухня::Плитка::шт': { installerId: 'master-a' },
+          'ceilings-corners::Кухня': { installerId: 'master-a' },
+          'ceilings-corners::Спальня': { installerId: 'master-b' },
+        },
+      },
+    });
+
+    // master-a: плитка 1000 × (1 − 50%) × (1 − 43%) = 285 + углы 1-го потолка 2 × 100;
+    // master-b: углы 2-го потолка 3 × 100 + лишний 3-й потолок 4 × 100.
+    expect(accrued.get('master-a')?.total).toBeCloseTo(485, 6);
+    expect(accrued.get('master-a')?.lineCount).toBe(2);
+    expect(accrued.get('master-b')).toEqual({ installerId: 'master-b', total: 700, lineCount: 1 });
+  });
+
+  it('потолок без углов сохраняет нумерацию: 3-й потолок → 3-е помещение', () => {
+    const accrued = computeInstallerAccrual({
+      kind: CEILINGS,
+      productMarkupPercent: 43,
+      ceilingsCornerPrice: 60,
+      installerGradeById: noGrades,
+      formData: {
+        contract: { discountPercent: '' },
+        estimate: {
+          snapshot: {
+            rooms: [
+              { name: 'Кухня', lines: [ROOM_LINE('Монтаж', 'м²', 1, 100)] },
+              { name: 'Зал', lines: [ROOM_LINE('Монтаж', 'м²', 1, 100)] },
+              { name: 'Санузел', lines: [ROOM_LINE('Монтаж', 'м²', 1, 100)] },
+            ],
+          },
+        },
+        ceilingsSpecification: spec(
+          [extra('Углы', '1')],
+          [extra('Углы', '0')],
+          [extra('Углы', '5')],
+        ),
+        // По алфавиту: Зал, Кухня, Санузел — углы 3-го потолка попадают в санузел.
+        finalEstimateInstallerAssignments: {
+          'ceilings-corners::Санузел': { installerId: 'master-x' },
+        },
+      },
+    });
+
+    expect(accrued.get('master-x')).toEqual({ installerId: 'master-x', total: 300, lineCount: 1 });
+  });
+
+  it('без помещений сметы — блок «Доп. работы»', () => {
+    const accrued = computeInstallerAccrual({
+      kind: CEILINGS,
+      productMarkupPercent: 43,
+      ceilingsCornerPrice: 60,
+      installerGradeById: noGrades,
+      formData: {
+        contract: { discountPercent: '' },
+        ceilingsSpecification: spec([extra('Углы', '4')]),
+        finalEstimateInstallerAssignments: {
+          'ceilings-corners::Доп. работы': { installerId: 'master-x' },
+        },
+      },
+    });
+
+    expect(accrued.get('master-x')).toEqual({ installerId: 'master-x', total: 240, lineCount: 1 });
+  });
+
+  it('«Углы» — без учёта регистра и пробелов; количество «5,5» и «1 200»; другие строки не считаются', () => {
+    const accrued = computeInstallerAccrual({
+      kind: CEILINGS,
+      productMarkupPercent: 43,
+      ceilingsCornerPrice: 2,
+      installerGradeById: noGrades,
+      formData: {
+        contract: { discountPercent: '' },
+        ceilingsSpecification: spec([
+          extra(' УГЛЫ ', '5,5'),
+          extra('Углы', '1 200'),
+          extra('Угол', '100'),
+        ]),
+        finalEstimateInstallerAssignments: {
+          'ceilings-corners::Доп. работы': { installerId: 'master-x' },
+        },
+      },
+    });
+
+    // (5,5 + 1200) × 2
+    expect(accrued.get('master-x')?.total).toBeCloseTo(2411, 6);
+  });
+
+  it('цена угла не задана или нулевая — углы не начисляются', () => {
+    for (const ceilingsCornerPrice of [undefined, null, 0]) {
+      const accrued = computeInstallerAccrual({
+        kind: CEILINGS,
+        productMarkupPercent: 43,
+        ceilingsCornerPrice,
+        installerGradeById: noGrades,
+        formData: {
+          contract: { discountPercent: '' },
+          estimate: {
+            snapshot: { rooms: [{ name: 'Зал', lines: [ROOM_LINE('Монтаж', 'м²', 1, 1000)] }] },
+          },
+          ceilingsSpecification: spec([extra('Углы', '4')]),
+          finalEstimateInstallerAssignments: {
+            'Зал::Монтаж::м²': { installerId: 'master-a' },
+            'ceilings-corners::Зал': { installerId: 'master-a' },
+          },
+        },
+      });
+      // Только строка сметы: 1000 × (1 − 43%).
+      expect(accrued.get('master-a')?.lineCount).toBe(1);
+      expect(accrued.get('master-a')?.total).toBeCloseTo(570, 6);
+    }
+  });
+
+  it('не товарное направление — углы не начисляются даже при заданной цене', () => {
+    const accrued = computeInstallerAccrual({
+      kind: ContractDocumentPackageKind.REPAIR,
+      ceilingsCornerPrice: 60,
+      installerGradeById: noGrades,
+      formData: {
+        contract: { discountPercent: '' },
+        ceilingsSpecification: spec([extra('Углы', '4')]),
+        finalEstimateInstallerAssignments: {
+          'ceilings-corners::Доп. работы': { installerId: 'master-x' },
+        },
+      },
+    });
+
+    expect(accrued.size).toBe(0);
+  });
+
+  it('углы без назначенного мастера никому не начисляются', () => {
+    const accrued = computeInstallerAccrual({
+      kind: CEILINGS,
+      productMarkupPercent: 43,
+      ceilingsCornerPrice: 60,
+      installerGradeById: noGrades,
+      formData: {
+        contract: { discountPercent: '' },
+        estimate: {
+          snapshot: { rooms: [{ name: 'Зал', lines: [ROOM_LINE('Монтаж', 'м²', 1, 1000)] }] },
+        },
+        ceilingsSpecification: spec([extra('Углы', '2')], [extra('Углы', '3')]),
+        finalEstimateInstallerAssignments: {
+          'Зал::Монтаж::м²': { installerId: 'master-a' },
+          'ceilings-corners::Зал': { installerId: '' },
+        },
+      },
+    });
+
+    expect(accrued.size).toBe(1);
+    expect(accrued.get('master-a')?.lineCount).toBe(1);
+    expect(accrued.get('master-a')?.total).toBeCloseTo(570, 6);
+  });
+});

@@ -86,6 +86,8 @@ type CandidateRawRow = {
   addendumSlotCountText: string | null;
   assignments: unknown;
   estimateSnapshot: unknown;
+  /** Спецификация потолков — кол-во углов по потолкам для строк «Углы» заказ-наряда. */
+  ceilingsSpecification: unknown;
   addendumSnapshots: unknown[];
   addendumExcludedSnapshots: unknown[];
   addendumSlotDiscountTypes: unknown[];
@@ -223,6 +225,7 @@ export class InstallerSettlementsService {
             p."formData"->'addendumSlotCount' AS "addendumSlotCountText",
             p."formData"->'finalEstimateInstallerAssignments' AS "assignments",
             p."formData"->'estimate'->'snapshot' AS "estimateSnapshot",
+            p."formData"->'ceilingsSpecification' AS "ceilingsSpecification",
             ARRAY[
               p."formData"->'addendumSlots'->0->'snapshot',
               p."formData"->'addendumSlots'->1->'snapshot',
@@ -312,6 +315,7 @@ export class InstallerSettlementsService {
           gradeIncreasePercent: Number.isFinite(gradeRaw) ? gradeRaw : undefined,
         },
         estimate: { snapshot: (pkg.estimateSnapshot ?? null) as never },
+        ceilingsSpecification: (pkg.ceilingsSpecification ?? null) as never,
         addendumSlotCount: Number(pkg.addendumSlotCountText ?? 0) || 0,
         addendumSlots: (pkg.addendumSnapshots ?? []).map((snapshot, index) => ({
           snapshot: (snapshot ?? null) as never,
@@ -322,22 +326,25 @@ export class InstallerSettlementsService {
         })),
         finalEstimateInstallerAssignments: (pkg.assignments ?? null) as never,
       };
-      // Наценка заказ-наряда — на момент подписания договора: смена настройки не пересчитывает
-      // начисления по заключённым договорам (у черновика — действующая сейчас).
+      // Наценка заказ-наряда и цена угла — на момент подписания договора: смена настройки
+      // не пересчитывает начисления по заключённым договорам (у черновика — действующая сейчас).
       const calcMoment = contractCalcSettingsAnchor({
         status: pkg.packageStatus as ContractDocumentPackageStatus,
         formData,
         createdAt: pkg.packageCreatedAt,
       });
+      const calcSettingsForKind = isProductLikeKind(pkg.kind)
+        ? calcSettings.at(pkg.kind, calcMoment)
+        : null;
       accruedByPackage.set(
         pkg.id,
         computeInstallerAccrual({
           kind: pkg.kind,
           formData,
-          ...(isProductLikeKind(pkg.kind)
+          ...(calcSettingsForKind
             ? {
-                productMarkupPercent: calcSettings.at(pkg.kind, calcMoment)
-                  .windowsWorkOrderMarkupPercent,
+                productMarkupPercent: calcSettingsForKind.windowsWorkOrderMarkupPercent,
+                ceilingsCornerPrice: calcSettingsForKind.ceilingsWorkOrderCornerPrice,
               }
             : {}),
           installerGradeById: gradeResolver.gradesForContract(formData, pkg.id),

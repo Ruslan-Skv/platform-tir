@@ -73,14 +73,16 @@ export class InstallerSalarySummariesService {
     }
 
     for (const pkg of packages) {
+      // Наценка заказ-наряда и цена угла товарного направления — на момент подписания договора:
+      // смена настройки не пересчитывает з/п по заключённым договорам.
+      const settings = isProductLikeKind(pkg.kind) ? calcSettings.forPackage(pkg) : null;
       const accrued = computeInstallerAccrual({
         kind: pkg.kind,
         formData: pkg.formData,
-        // Наценка заказ-наряда товарного направления — на момент подписания договора:
-        // смена настройки не пересчитывает з/п по заключённым договорам.
-        ...(isProductLikeKind(pkg.kind)
+        ...(settings
           ? {
-              productMarkupPercent: calcSettings.forPackage(pkg).windowsWorkOrderMarkupPercent,
+              productMarkupPercent: settings.windowsWorkOrderMarkupPercent,
+              ceilingsCornerPrice: settings.ceilingsWorkOrderCornerPrice,
             }
           : {}),
         // Разряд мастера — на дату прикрепления к заказ-наряду договора (переопределение для
