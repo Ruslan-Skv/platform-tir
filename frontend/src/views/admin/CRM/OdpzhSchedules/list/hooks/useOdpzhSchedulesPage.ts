@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   type OdpzhScheduleDirection,
@@ -57,15 +57,25 @@ export function useOdpzhSchedulesPage() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
 
+  /**
+   * Счётчик запусков обновления: поиск шлёт запрос на каждое нажатие клавиши,
+   * и ответ более раннего запроса не должен перезаписать список для актуального.
+   */
+  const refreshSeq = useRef(0);
+
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
     setLoading(true);
     try {
-      setItems(await getOdpzhSchedules({ search: search.trim() || undefined }));
+      const rows = await getOdpzhSchedules({ search: search.trim() || undefined });
+      if (seq !== refreshSeq.current) return;
+      setItems(rows);
     } catch (err) {
+      if (seq !== refreshSeq.current) return;
       setItems([]);
       setMessage(err instanceof Error ? err.message : 'Не удалось загрузить план-график ОДПЖ');
     } finally {
-      setLoading(false);
+      if (seq === refreshSeq.current) setLoading(false);
     }
   }, [search]);
 

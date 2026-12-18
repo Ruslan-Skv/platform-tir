@@ -10,13 +10,50 @@ import {
   contractsListAddendumColumnCount,
   contractsListContractAndSignedAddendaTotalRub,
   contractsListContractTotalAmount,
+  contractsListMatchesSearch,
   contractsListMaxSignedAddendumSlotCount,
   contractsListPipelineStatus,
   contractsListPipelineStatusInfo,
   contractsListRemainingToPayRub,
   contractsListSignedAddendumRub,
+  normalizeContractsListSearch,
   sumPackagePaymentsRub,
 } from './contractsListUtils';
+
+describe('поиск в списке договоров', () => {
+  // Кириллические двойники — через коды: в тексте теста их не отличить от латинских.
+  const CYR_P = '\u0440';
+
+  /** Договор с живым номером в formData (в номере — кириллическая «р»). */
+  const pkg7751 = {
+    formData: {
+      contract: { number: `7751${CYR_P}-8` },
+      customer: { type: 'PERSON', fullName: 'Иванова Ирина Олеговна' },
+      object: { objectAddress: 'Мурманск, Ленина 5-12' },
+    },
+  } as unknown as ContractDocumentPackage;
+
+  const matches = (search: string) =>
+    contractsListMatchesSearch(pkg7751, normalizeContractsListSearch(search));
+
+  it('находит договор по номеру, набранному в любой раскладке', () => {
+    expect(matches(`7751${CYR_P}-8`)).toBe(true);
+    expect(matches('7751p-8')).toBe(true);
+    expect(matches(' 7751P-8 ')).toBe(true);
+    expect(matches('7752p-8')).toBe(false);
+  });
+
+  it('ищет по заказчику и адресу объекта без учёта регистра', () => {
+    expect(matches('иванова')).toBe(true);
+    expect(matches('ленина 5')).toBe(true);
+    expect(matches('петрова')).toBe(false);
+  });
+
+  it('пустой запрос ничего не отсекает', () => {
+    expect(matches('   ')).toBe(true);
+    expect(normalizeContractsListSearch('   ')).toBe('');
+  });
+});
 
 describe('contractsListContractTotalAmount', () => {
   it('берёт сумму договора из формы (то же значение, что видно в пакете)', () => {

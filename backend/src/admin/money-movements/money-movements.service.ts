@@ -15,6 +15,7 @@ import {
   MoneyMovementPackageSnapshotService,
   snapshotFields,
 } from './money-movement-package-snapshot.service';
+import { moneyMovementSearchConditions } from './money-movement-search';
 import { serializeMoneyMovement } from './money-movement-serialize';
 import { SalesTotalsNotifyService } from './sales-totals-notify.service';
 
@@ -133,20 +134,10 @@ export class MoneyMovementsService {
       if (dateTo) where.paymentDate.lte = new Date(dateTo);
     }
     if (search?.trim()) {
-      const q = search.trim();
-      // Снимок реквизитов в записи мог устареть (номер договора сменили после
-      // оплаты) — ищем и по актуальным номеру и заказчику пакета.
-      const livePackageIds = await this.packageSnapshots.findPackageIdsMatching(q);
-      where.OR = [
-        { contractNumber: { contains: q, mode: 'insensitive' } },
-        { customerName: { contains: q, mode: 'insensitive' } },
-        { basis: { contains: q, mode: 'insensitive' } },
-        { notes: { contains: q, mode: 'insensitive' } },
-        { salaryRecipientName: { contains: q, mode: 'insensitive' } },
-        ...(livePackageIds.length
-          ? [{ packageId: { in: livePackageIds }, sourceId: { not: null } }]
-          : []),
-      ];
+      where.OR = await moneyMovementSearchConditions({
+        search,
+        findLivePackageIds: (query) => this.packageSnapshots.findPackageIdsMatching(query),
+      });
     }
     if (reconciliation) {
       // Полное покрытие оплат связями сверки нельзя выразить в Prisma-where,

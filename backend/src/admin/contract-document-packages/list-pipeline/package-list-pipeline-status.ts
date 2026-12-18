@@ -1,5 +1,7 @@
 import { ContractDocumentPackageKind, ContractDocumentPackageStatus } from '@prisma/client';
 
+import { normalizeSearchText } from '../../../common/utils/search-text.util';
+
 /** Статусы колонки/фильтров списка договоров (паритет с фронтом). */
 export type PackageListPipelineStatus =
   | 'IN_PROJECT'
@@ -816,12 +818,19 @@ export function computePackageEffectiveManagerUserId(input: {
   return input.createdById?.trim() ?? '';
 }
 
+/**
+ * Попадает ли пакет под поиск списка: номер договора, заказчик, адреса заказчика
+ * и объекта (заголовок пакета и название объекта — через `extras`). Регистр,
+ * пробелы и раскладка букв-двойников («р»/«p») не важны; пустой запрос
+ * пропускает все пакеты.
+ */
 export function packageMatchesListSearch(
   formData: unknown,
-  searchNorm: string,
+  search: string,
   extras?: { title?: string | null; objectName?: string | null; objectAddress?: string | null },
 ): boolean {
-  if (!searchNorm) return true;
+  const needle = normalizeSearchText(search);
+  if (!needle) return true;
   const fd = asObj(formData) ?? {};
   const contract = asObj(fd.contract);
   const customer = asObj(fd.customer);
@@ -838,11 +847,17 @@ export function packageMatchesListSearch(
   const address =
     String(object?.objectAddress ?? object?.address ?? '').trim() ||
     String(extras?.objectAddress ?? '').trim();
-  const haystack = [num, customerName, address, extras?.title ?? '', extras?.objectName ?? '']
-    .join(' ')
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
-  return haystack.includes(searchNorm);
+  const haystack = normalizeSearchText(
+    [
+      num,
+      customerName,
+      String(customer?.address ?? '').trim(),
+      address,
+      extras?.title ?? '',
+      extras?.objectName ?? '',
+    ].join(' '),
+  );
+  return haystack.includes(needle);
 }
 
 function isoToFilterDay(iso: string): string | null {

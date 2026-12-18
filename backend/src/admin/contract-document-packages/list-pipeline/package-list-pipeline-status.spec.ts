@@ -755,6 +755,41 @@ describe('packageMatchesListSearch / packageMatchesDateRange', () => {
     ).toBe(false);
   });
 
+  // Cyrillic lookalikes are written via code points: they are indistinguishable from Latin in source.
+  const CYR_P = '\u0440';
+
+  it('matches the contract number typed in the other keyboard layout', () => {
+    const formData = {
+      contract: { number: `7751${CYR_P}-8` },
+      customer: { type: 'PERSON', fullName: 'Иванова Ирина Олеговна' },
+    };
+
+    expect(packageMatchesListSearch(formData, `7751${CYR_P}-8`)).toBe(true);
+    expect(packageMatchesListSearch(formData, '7751p-8')).toBe(true);
+    expect(packageMatchesListSearch(formData, ' 7751P-8 ')).toBe(true);
+    expect(packageMatchesListSearch({ contract: { number: '7751p-8' } }, `7751${CYR_P}-8`)).toBe(
+      true,
+    );
+    expect(packageMatchesListSearch(formData, '7752p-8')).toBe(false);
+    expect(packageMatchesListSearch(formData, '   ')).toBe(true);
+  });
+
+  it('matches by the customer address shown in the schedule', () => {
+    const formData = {
+      contract: { number: '3742п-7' },
+      customer: {
+        type: 'PERSON',
+        fullName: 'Иванова Ирина Олеговна',
+        address: 'Мурманск, Ленина 5-12',
+      },
+      object: { objectAddress: 'Мурманск, Заводская 1' },
+    };
+
+    expect(packageMatchesListSearch(formData, 'ленина 5')).toBe(true);
+    expect(packageMatchesListSearch(formData, 'заводская')).toBe(true);
+    expect(packageMatchesListSearch(formData, 'петрова')).toBe(false);
+  });
+
   it('matches date range by signing date', () => {
     expect(
       packageMatchesDateRange(

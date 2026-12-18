@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { ContractDocumentObject } from '@/shared/api/admin-contract-document-objects';
 import {
@@ -50,6 +50,12 @@ export function useContractsListLoad(
   const [measurementsById, setMeasurementsById] = useState<Map<string, Measurement>>(new Map());
   const [documentObjects, setDocumentObjects] = useState<ContractDocumentObject[]>([]);
 
+  /**
+   * Счётчик запусков загрузки: поиск перезагружает список на каждое нажатие клавиши,
+   * и ответ более раннего запроса не должен перезаписать данные актуального.
+   */
+  const loadSeq = useRef(0);
+
   const fetchContractTrashTotal = useCallback(
     () => getRepairContractPackageTrash({ page: 1, limit: 1 }),
     []
@@ -57,6 +63,7 @@ export function useContractsListLoad(
   const { trashCount, refreshTrashCount } = useAdminTrashCount(fetchContractTrashTotal);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     try {
       const directionIds = await getMyCrmDirectionIds().catch(() => [] as string[]);
@@ -76,6 +83,7 @@ export function useContractsListLoad(
         limit: params.limit,
         epSigned: params.epSigned,
       });
+      if (seq !== loadSeq.current) return;
       setRows(data.rows);
       setTotal(data.total);
       setCounts(data.counts);
@@ -87,9 +95,10 @@ export function useContractsListLoad(
       setEstimatePresets(data.estimatePresets);
       setMeasurementsById(data.measurementsById);
     } catch (e) {
+      if (seq !== loadSeq.current) return;
       onLoadError(e instanceof Error ? e.message : 'Ошибка загрузки');
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
       void refreshTrashCount();
     }
   }, [

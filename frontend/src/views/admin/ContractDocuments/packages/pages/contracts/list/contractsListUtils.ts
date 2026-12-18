@@ -5,6 +5,7 @@ import type {
 } from '@/shared/api/admin-contract-document-packages';
 import type { CrmDirection, CrmUser, Measurement } from '@/shared/api/admin-crm';
 import { remoteSigningStatusLabel } from '@/shared/api/contract-documents/admin-contract-document-signing';
+import { normalizeSearchText } from '@/shared/lib/search-text';
 
 import { PACKAGE_KIND_DIRECTION_SLUG } from '../../../config';
 import { CONTRACT_DOCUMENT_PACKAGE_KIND_LABELS } from '../../../config/contractDocumentsListKinds';
@@ -420,10 +421,12 @@ export function contractsListMatchesDateRange(
   return days.some((day) => contractsListDayInDateRange(day, dateFrom, dateTo));
 }
 
+/** Поиск списка — как на backend: без учёта регистра, пробелов и раскладки двойников («р»/«p»). */
 export function normalizeContractsListSearch(s: string): string {
-  return s.trim().toLowerCase().replace(/\s+/g, ' ');
+  return normalizeSearchText(s);
 }
 
+/** Попадает ли договор под поиск: номер, заказчик, адрес объекта — как в колонках списка. */
 export function contractsListMatchesSearch(
   pkg: ContractDocumentPackage,
   searchNorm: string

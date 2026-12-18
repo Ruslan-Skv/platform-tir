@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ContractDocumentPackageStatus, InstallationScheduleStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { normalizeSearchText } from '../../common/utils/search-text.util';
 import {
   explainPackageListPipelineStatus,
   packageMatchesListSearch,
@@ -440,7 +441,7 @@ export class OdpzhSchedulesService {
     /** Роль запросившего: монтажнику (INSTALLER) своды з/п не отдаём. */
     viewerRole?: string,
   ): Promise<OdpzhScheduleRow[]> {
-    const searchNorm = params.search?.trim().toLowerCase().replace(/\s+/g, ' ') ?? '';
+    const searchNorm = normalizeSearchText(params.search);
 
     const packages = await this.prisma.contractDocumentPackage.findMany({
       where: {

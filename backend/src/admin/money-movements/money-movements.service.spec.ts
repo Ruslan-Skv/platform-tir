@@ -134,4 +134,42 @@ describe('MoneyMovementsService.findAll — реквизиты договора 
       sourceId: { not: null },
     });
   });
+
+  // Кириллические двойники — через коды: в тексте теста их не отличить от латинских.
+  const CYR_P = '\u0440';
+
+  it('поиск находит запись, если букву номера набрали в другой раскладке («p» вместо «р»)', async () => {
+    const { service, prisma, packageSnapshots } = makeService({ livePackageIds: [PACKAGE_ID] });
+
+    await service.findAll({ search: '3741p-7' });
+
+    // Живой пакет — по обоим вариантам строки, снимки записи — по обоим в каждой колонке.
+    expect(packageSnapshots.findPackageIdsMatching).toHaveBeenCalledWith('3741p-7');
+    expect(packageSnapshots.findPackageIdsMatching).toHaveBeenCalledWith(`3741${CYR_P}-7`);
+    const [{ where }] = prisma.moneyMovement.findMany.mock.calls[0] as [
+      { where: { OR: unknown[] } },
+    ];
+    expect(where.OR).toContainEqual({
+      contractNumber: { contains: '3741p-7', mode: 'insensitive' },
+    });
+    expect(where.OR).toContainEqual({
+      contractNumber: { contains: `3741${CYR_P}-7`, mode: 'insensitive' },
+    });
+    expect(where.OR).toContainEqual({
+      packageId: { in: [PACKAGE_ID] },
+      sourceId: { not: null },
+    });
+  });
+
+  it('без букв-двойников поиск не плодит варианты', async () => {
+    const { service, prisma, packageSnapshots } = makeService();
+
+    await service.findAll({ search: '7713д-5' });
+
+    expect(packageSnapshots.findPackageIdsMatching).toHaveBeenCalledTimes(1);
+    const [{ where }] = prisma.moneyMovement.findMany.mock.calls[0] as [
+      { where: { OR: unknown[] } },
+    ];
+    expect(where.OR).toHaveLength(5);
+  });
 });

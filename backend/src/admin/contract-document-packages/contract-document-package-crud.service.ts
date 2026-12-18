@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { ContractDocumentPackageKind, ContractDocumentPackageStatus, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { normalizeSearchText } from '../../common/utils/search-text.util';
 import { ContractConcludedNotifyService } from '../../contract-concluded-notify/contract-concluded-notify.service';
 import { ContractDocumentSigningService } from '../../contract-document-signing/contract-document-signing.service';
 import { withFrozenPackageEstimate } from '../../contract-document-signing/stage/package-estimate-freeze';
@@ -114,7 +115,7 @@ export class ContractDocumentPackageCrudService {
     const page = params?.page ?? 1;
     const limit = Math.min(Math.max(params?.limit ?? 25, 1), 100);
     const skip = (page - 1) * limit;
-    const searchNorm = params?.search?.trim().toLowerCase() ?? '';
+    const searchNorm = normalizeSearchText(params?.search);
 
     const rows = await this.prisma.contractDocumentPackage.findMany({
       where: { kind, deletedAt: { not: null } },
@@ -506,13 +507,13 @@ export class ContractDocumentPackageCrudService {
     },
     searchNorm: string,
   ): boolean {
-    const haystack = [
-      displayContractNumberFromFormData(pkg.formData),
-      customerNameFromFormData(pkg.formData),
-      pkg.title ?? '',
-    ]
-      .join(' ')
-      .toLowerCase();
+    const haystack = normalizeSearchText(
+      [
+        displayContractNumberFromFormData(pkg.formData),
+        customerNameFromFormData(pkg.formData),
+        pkg.title ?? '',
+      ].join(' '),
+    );
     return haystack.includes(searchNorm);
   }
 

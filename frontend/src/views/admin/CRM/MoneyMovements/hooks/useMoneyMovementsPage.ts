@@ -167,7 +167,14 @@ export function useMoneyMovementsPage() {
     };
   }, [searchInput]);
 
+  /**
+   * Счётчик запусков обновления: фильтры и поиск перезапускают запросы, и ответ
+   * более раннего запроса не должен перезаписать журнал для актуальных фильтров.
+   */
+  const refreshSeq = useRef(0);
+
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
     setLoading(true);
     try {
       const response = await getMoneyMovements({
@@ -183,6 +190,7 @@ export function useMoneyMovementsPage() {
         page,
         limit,
       });
+      if (seq !== refreshSeq.current) return;
       setItems(response.data);
       setManagers(response.managers);
       setTotal(response.total);
@@ -193,6 +201,7 @@ export function useMoneyMovementsPage() {
       setDirectionManagerSums(response.directionManagerSums);
       setManagerCashBalances(response.managerCashBalances);
     } catch (error) {
+      if (seq !== refreshSeq.current) return;
       setItems([]);
       setManagers([]);
       setTotal(0);
@@ -204,7 +213,7 @@ export function useMoneyMovementsPage() {
       setManagerCashBalances([]);
       setMessage(error instanceof Error ? error.message : 'Не удалось загрузить журнал ДП');
     } finally {
-      setLoading(false);
+      if (seq === refreshSeq.current) setLoading(false);
     }
   }, [
     dateFrom,

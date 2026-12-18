@@ -6,10 +6,14 @@ import {
   buildOdpzhScheduleRow,
   type OdpzhAttachedInstaller,
   type OdpzhPackageRecord,
+  OdpzhSchedulesService,
 } from './odpzh-schedules.service';
 
 const CONCLUDED = ContractDocumentPackageStatus.CONTRACT_CONCLUDED;
 const PLANNED = InstallationScheduleStatus.PLANNED;
+
+/** Кириллические двойники — через коды: в тексте теста их не отличить от латинских. */
+const CYR_P = '\u0440';
 
 const installersById = new Map<string, OdpzhAttachedInstaller>([
   ['inst-1', { id: 'inst-1', fullName: 'Тутунару И.', grade: '5 разряд' }],
@@ -117,5 +121,49 @@ describe('buildOdpzhScheduleRow: мастера и распределение з
     expect(row.installerNames).toEqual(['Тутунару И.']);
     expect(row.attachedInstallers.map((installer) => installer.id)).toEqual(['inst-1', 'inst-2']);
     expect(row.status).toBe('IN_PROGRESS');
+  });
+});
+
+describe('OdpzhSchedulesService.findAll: поиск', () => {
+  function makeService(packages: OdpzhPackageRecord[]) {
+    const prisma = {
+      contractDocumentPackage: { findMany: jest.fn().mockResolvedValue(packages) },
+      installerMaster: { findMany: jest.fn().mockResolvedValue([]) },
+      contractDocumentCalcSettingsPeriod: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    return new OdpzhSchedulesService(
+      prisma as never,
+      { byPackages: jest.fn().mockResolvedValue(new Map()) } as never,
+    );
+  }
+
+  /** Адрес заказчика и адрес объекта разные: в строке план-графика показан адрес заказчика. */
+  const formData = {
+    ...baseFormData,
+    contract: { ...baseFormData.contract, number: `3742${CYR_P}-7` },
+    customer: {
+      type: 'PERSON',
+      fullName: 'Иванова Ирина Олеговна',
+      address: 'Мурманск, Ленина 5-12',
+    },
+    object: { objectAddress: 'Мурманск, Заводская 1' },
+  };
+  const ids = (rows: Array<{ id: string }>) => rows.map((row) => row.id);
+
+  it('находит договор по номеру, набранному в другой раскладке', async () => {
+    const service = makeService([makePackage({ formData })]);
+
+    expect(ids(await service.findAll({ search: '3742p-7' }))).toEqual(['pkg1']);
+    expect(ids(await service.findAll({ search: `3742${CYR_P}-7` }))).toEqual(['pkg1']);
+    expect(await service.findAll({ search: '3743p-7' })).toEqual([]);
+  });
+
+  it('ищет по показанному в строке адресу заказчика, по адресу объекта и по заказчику', async () => {
+    const service = makeService([makePackage({ formData })]);
+
+    expect(ids(await service.findAll({ search: 'ленина 5' }))).toEqual(['pkg1']);
+    expect(ids(await service.findAll({ search: 'заводская' }))).toEqual(['pkg1']);
+    expect(ids(await service.findAll({ search: 'иванова' }))).toEqual(['pkg1']);
+    expect(await service.findAll({ search: 'сидорова' })).toEqual([]);
   });
 });

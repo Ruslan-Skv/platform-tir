@@ -6,6 +6,7 @@ import {
 } from '@prisma/client';
 
 import { PrismaService } from '../../../database/prisma.service';
+import { normalizeSearchText } from '../../../common/utils/search-text.util';
 import { contractDocumentPackageInclude } from '../contract-package.include';
 import { loadContractCalcSettingsResolver } from '../calc-settings/contract-calc-settings.service';
 import {
@@ -88,7 +89,7 @@ export class ContractDocumentPackageListService {
   async findAll(filters?: ContractDocumentPackageFindAllFilters) {
     const kinds = filters?.kinds?.length ? [...new Set(filters.kinds)] : [];
     const statuses = filters?.statuses?.length ? [...new Set(filters.statuses)] : [];
-    const searchNorm = filters?.search?.trim().toLowerCase().replace(/\s+/g, ' ') ?? '';
+    const searchNorm = normalizeSearchText(filters?.search);
     const pipelineStatuses = filters?.pipelineStatuses?.length
       ? [...new Set(filters.pipelineStatuses)]
       : [];
@@ -483,20 +484,19 @@ export class ContractDocumentPackageListService {
     },
     searchNorm: string,
   ): boolean {
-    const haystack = [
-      pkg.title ?? '',
-      pkg.crmContract?.contractNumber ?? '',
-      pkg.crmContract?.customerName ?? '',
-      pkg.documentObject?.name ?? '',
-      pkg.documentObject?.customerName ?? '',
-      pkg.documentObject?.address ?? '',
-      this.displayContractNumberFromFormData(pkg.formData),
-      this.customerNameFromFormData(pkg.formData),
-      this.objectAddressFromFormData(pkg.formData),
-    ]
-      .join(' ')
-      .toLowerCase()
-      .replace(/\s+/g, ' ');
+    const haystack = normalizeSearchText(
+      [
+        pkg.title ?? '',
+        pkg.crmContract?.contractNumber ?? '',
+        pkg.crmContract?.customerName ?? '',
+        pkg.documentObject?.name ?? '',
+        pkg.documentObject?.customerName ?? '',
+        pkg.documentObject?.address ?? '',
+        this.displayContractNumberFromFormData(pkg.formData),
+        this.customerNameFromFormData(pkg.formData),
+        this.objectAddressFromFormData(pkg.formData),
+      ].join(' '),
+    );
     return haystack.includes(searchNorm);
   }
 

@@ -136,3 +136,41 @@ describe('пагинация списка ОДПЖ', () => {
     expect(second.result.current.page).toBe(1); // setLimit сбрасывает страницу — и это сохраняется
   });
 });
+
+describe('поиск в списке ОДПЖ', () => {
+  it('ответ более раннего запроса не перезаписывает список актуального поиска', async () => {
+    seedResponse([]);
+    const { result } = await renderPage();
+    let resolveEarlier: (rows: OdpzhScheduleRow[]) => void = () => {};
+    let resolveLatest: (rows: OdpzhScheduleRow[]) => void = () => {};
+    mockedGet
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveEarlier = resolve;
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveLatest = resolve;
+          })
+      );
+
+    act(() => result.current.setSearch('7751'));
+    act(() => result.current.setSearch('7751p'));
+    expect(mockedGet).toHaveBeenCalledTimes(3);
+
+    // Ответ на актуальный запрос приходит первым, на предыдущий — с опозданием.
+    await act(async () => {
+      resolveLatest([makeRow(2)]);
+    });
+    await act(async () => {
+      resolveEarlier([makeRow(1), makeRow(11)]);
+    });
+
+    expect(result.current.search).toBe('7751p');
+    expect(result.current.items.map((row) => row.id)).toEqual(['row-2']);
+    expect(result.current.loading).toBe(false);
+  });
+});

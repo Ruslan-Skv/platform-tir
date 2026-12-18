@@ -20,6 +20,7 @@ function makeService(row: typeof pkg = pkg) {
   const prisma = {
     contractDocumentPackage: {
       findUnique: jest.fn().mockResolvedValue(row),
+      findMany: jest.fn().mockResolvedValue([]),
       update: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
         ...row,
         ...data,
@@ -66,6 +67,27 @@ describe('ContractDocumentPackageCrudService.update — снимок рекви�
     await service.update(PACKAGE_ID, { title: 'Ванна и туалет' });
 
     expect(moneyMovements.refreshFromPackage).not.toHaveBeenCalled();
+  });
+});
+
+describe('ContractDocumentPackageCrudService.findTrash — поиск в корзине', () => {
+  // Кириллические двойники — через коды: в тексте теста их не отличить от латинских.
+  const CYR_P = '\u0440';
+
+  it('находит договор по номеру, набранному в другой раскладке', async () => {
+    const trashed = {
+      ...pkg,
+      deletedAt: new Date('2026-12-10T10:00:00.000Z'),
+      formData: { ...pkg.formData, contract: { number: `37455${CYR_P}-7` } },
+    };
+    const { service, prisma } = makeService(trashed as never);
+    prisma.contractDocumentPackage.findMany.mockResolvedValue([{ ...trashed, deletedBy: null }]);
+
+    const found = await service.findTrash('REPAIR', { search: '37455p-7' });
+
+    expect(found.total).toBe(1);
+    expect(found.data.map((row) => row.id)).toEqual([PACKAGE_ID]);
+    expect((await service.findTrash('REPAIR', { search: '37456p-7' })).total).toBe(0);
   });
 });
 
