@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useRouter } from 'next/navigation';
 
@@ -158,7 +158,14 @@ export function useRepairSchedulesPage() {
     [installers]
   );
 
+  /**
+   * Счётчик запусков обновления: поиск шлёт запрос на каждое нажатие клавиши,
+   * и ответ более раннего запроса не должен перезаписать список для актуального.
+   */
+  const refreshSeq = useRef(0);
+
   const refresh = useCallback(async () => {
+    const seq = ++refreshSeq.current;
     setLoading(true);
     // Чипы ведомостей обновляем и на общем обновлении (создание/выплата ведомости).
     void refreshUnpaidAdvanceSheets();
@@ -168,17 +175,18 @@ export function useRepairSchedulesPage() {
       } catch {
         /* автозагрузка договоров не должна блокировать список */
       }
-      setItems(
-        await getRepairScheduleProjects({
-          search: search.trim() || undefined,
-          staleOnly: staleOnly || undefined,
-        })
-      );
+      const rows = await getRepairScheduleProjects({
+        search: search.trim() || undefined,
+        staleOnly: staleOnly || undefined,
+      });
+      if (seq !== refreshSeq.current) return;
+      setItems(rows);
     } catch (err) {
+      if (seq !== refreshSeq.current) return;
       setItems([]);
       setMessage(err instanceof Error ? err.message : 'Не удалось загрузить план-график');
     } finally {
-      setLoading(false);
+      if (seq === refreshSeq.current) setLoading(false);
     }
   }, [search, staleOnly, refreshUnpaidAdvanceSheets]);
 

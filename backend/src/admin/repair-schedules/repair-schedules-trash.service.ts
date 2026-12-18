@@ -1,10 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import {
   PROJECT_TRASH_INCLUDE,
   REPAIR_SCHEDULE_TRASH_RETENTION_DAYS,
   REPAIR_SCHEDULE_TRASH_RETENTION_MS,
+  filterRepairProjectsBySearch,
   repairScheduleTrashPermanentDeleteAtIso,
   withDerived,
 } from './repair-schedule.shared';
@@ -31,42 +31,29 @@ export class RepairSchedulesTrashService {
     await this.purgeExpiredTrash();
     const page = Math.max(1, params.page ?? 1);
     const limit = Math.min(100, Math.max(1, params.limit ?? 20));
-    const search = params.search?.trim();
-    const where: Prisma.RepairScheduleProjectWhereInput = {
-      deletedAt: { not: null },
-      ...(search
-        ? {
-            OR: [
-              { contractNumber: { contains: search, mode: 'insensitive' } },
-              { customerName: { contains: search, mode: 'insensitive' } },
-              { customerAddress: { contains: search, mode: 'insensitive' } },
-              { installerName: { contains: search, mode: 'insensitive' } },
-              { workScope: { contains: search, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
-    };
-    const [items, total] = await Promise.all([
-      this.prisma.repairScheduleProject.findMany({
-        where,
-        include: PROJECT_TRASH_INCLUDE,
-        orderBy: { deletedAt: 'desc' },
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      this.prisma.repairScheduleProject.count({ where }),
-    ]);
+    // Корзина живёт не дольше срока хранения (см. purgeExpiredTrash) — строк немного,
+    // поэтому поиск и пагинация в памяти: как и в списке, номер договора ищется
+    // живой из пакета (как показан пользователю), а не по сохранённому снимку.
+    const rows = await this.prisma.repairScheduleProject.findMany({
+      where: { deletedAt: { not: null } },
+      include: PROJECT_TRASH_INCLUDE,
+      orderBy: { deletedAt: 'desc' },
+    });
+    const filtered = filterRepairProjectsBySearch(
+      rows.map((row) => withDerived(row)),
+      params.search,
+    );
     return {
-      data: items.map((row) => ({
-        ...withDerived(row),
+      data: filtered.slice((page - 1) * limit, page * limit).map((row) => ({
+        ...row,
         permanentDeleteAt: row.deletedAt
           ? repairScheduleTrashPermanentDeleteAtIso(row.deletedAt)
           : null,
       })),
-      total,
+      total: filtered.length,
       page,
       limit,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
+      totalPages: Math.max(1, Math.ceil(filtered.length / limit)),
       trashRetentionDays: REPAIR_SCHEDULE_TRASH_RETENTION_DAYS,
     };
   }

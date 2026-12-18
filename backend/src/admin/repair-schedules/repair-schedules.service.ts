@@ -21,6 +21,7 @@ import {
   decimalOrNull,
   emptyToNull,
   extractPackageProjectSnapshot,
+  filterRepairProjectsBySearch,
   parseDateOnly,
   withDerived,
 } from './repair-schedule.shared';
@@ -221,23 +222,11 @@ export class RepairSchedulesService {
     staleOnly?: boolean;
   }) {
     const status = params.status;
-    const search = params.search?.trim();
     const where: Prisma.RepairScheduleProjectWhereInput = {
       deletedAt: null,
       AND: [PACKAGE_NOT_IN_TRASH],
       ...(status ? { status } : {}),
       ...(params.installerId?.trim() ? { installerId: params.installerId.trim() } : {}),
-      ...(search
-        ? {
-            OR: [
-              { contractNumber: { contains: search, mode: 'insensitive' } },
-              { customerName: { contains: search, mode: 'insensitive' } },
-              { customerAddress: { contains: search, mode: 'insensitive' } },
-              { installerName: { contains: search, mode: 'insensitive' } },
-              { workScope: { contains: search, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
     };
 
     const rows = await this.prisma.repairScheduleProject.findMany({
@@ -246,7 +235,13 @@ export class RepairSchedulesService {
       orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
     });
 
-    let result = rows.map((row) => withDerived(row));
+    // Поиск — в памяти по показываемому номеру договора: живой номер из пакета
+    // (подставляет withDerived) может разойтись с сохранённым снимком, по которому
+    // искала бы БД, а «р»/«p» в номере набирают в обеих раскладках.
+    let result = filterRepairProjectsBySearch(
+      rows.map((row) => withDerived(row)),
+      params.search,
+    );
     if (params.staleOnly) {
       result = result.filter((row) => row.stale);
     }
@@ -256,28 +251,22 @@ export class RepairSchedulesService {
   }
 
   async findMy(userId: string, params?: { status?: RepairScheduleProjectStatus; search?: string }) {
-    const search = params?.search?.trim();
     const rows = await this.prisma.repairScheduleProject.findMany({
       where: {
         deletedAt: null,
         AND: [PACKAGE_NOT_IN_TRASH],
         installer: { userId },
         ...(params?.status ? { status: params.status } : {}),
-        ...(search
-          ? {
-              OR: [
-                { contractNumber: { contains: search, mode: 'insensitive' } },
-                { customerName: { contains: search, mode: 'insensitive' } },
-                { customerAddress: { contains: search, mode: 'insensitive' } },
-                { workScope: { contains: search, mode: 'insensitive' } },
-              ],
-            }
-          : {}),
       },
       include: PROJECT_INCLUDE,
       orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
     });
-    return this.rowEnrichment.withContractInstallers(rows.map((row) => withDerived(row)));
+    return this.rowEnrichment.withContractInstallers(
+      filterRepairProjectsBySearch(
+        rows.map((row) => withDerived(row)),
+        params?.search,
+      ),
+    );
   }
 
   async assertCanAccessProject(projectId: string, userId: string, role: string) {

@@ -12,6 +12,7 @@ import {
   packagePaidPercentFromExplain,
   type PackageListPipelineStatus,
 } from '../contract-document-packages/list-pipeline/package-list-pipeline-status';
+import { normalizeSearchText } from '../../common/utils/search-text.util';
 
 /** Проекты «В работе» без записи за это число дней считаются «протухшими». */
 export const REPAIR_SCHEDULE_STALE_DAYS = 7;
@@ -224,6 +225,34 @@ export function matchInstallerId(
     (i) => normalizeName(i.fullName).includes(key) || key.includes(normalizeName(i.fullName)),
   );
   return partial?.id ?? null;
+}
+
+/**
+ * Поиск списка план-графика: номер договора, заказчик, адрес, мастер, объём работ.
+ * Номер берётся тот, что показан в списке (после `withDerived` — живой из пакета,
+ * а не сохранённый снимок); регистр и раскладка двойников («р»/«p») не важны.
+ * Пустой запрос ничего не отсекает.
+ */
+export function filterRepairProjectsBySearch<
+  T extends {
+    contractNumber: string | null;
+    customerName: string | null;
+    customerAddress: string | null;
+    installerName: string | null;
+    workScope: string | null;
+  },
+>(rows: T[], search: string | null | undefined): T[] {
+  const needle = normalizeSearchText(search);
+  if (!needle) return rows;
+  return rows.filter((row) =>
+    [
+      row.contractNumber,
+      row.customerName,
+      row.customerAddress,
+      row.installerName,
+      row.workScope,
+    ].some((value) => normalizeSearchText(value).includes(needle)),
+  );
 }
 
 export type RepairContractAddendumMeta = {
