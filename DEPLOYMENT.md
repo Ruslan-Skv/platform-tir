@@ -622,6 +622,8 @@ docker compose ... exec backend node prisma/migrate-service-catalog-images-to-up
    ./scripts/restore-from-s3.sh --list
    ```
 
+Первый запуск занимает 10–30 минут (весь архив загрузок уезжает в S3). Чтобы он не прервался при разрыве SSH, запустите его в фоне и следите за журналом: `nohup ./scripts/backup.sh > /tmp/backup-first.log 2>&1 &`, затем `tail -f /tmp/backup-first.log`.
+
 Cron менять не нужно — `backup.sh` сам вызывает выгрузку в S3. Пока `BACKUP_S3_BUCKET` не задан, копии остаются только локальными.
 
 #### Расписание

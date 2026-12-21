@@ -60,8 +60,10 @@ MAIL_FROM=${MAIL_FROM:-noreply@localhost}
 # {"emails": [...], "telegramIds": [...], "maxIds": [...]}. База недоступна или миграции ещё нет — код возврата ≠ 0
 read_admin_channels() {
   local settings
+  # stdin закрываем: docker compose exec -T пересылает свой stdin контейнеру. Под timeout при запуске из терминала
+  # процесс оказывается в фоновой группе, и чтение терминала останавливает его (SIGTTIN) на всё время таймаута
   settings=$(timeout 20 docker compose $COMPOSE_FILES exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -c \
-    "SELECT json_build_object('emails', \"backupNotifyEmails\", 'telegramIds', \"backupNotifyTelegramIds\", 'maxIds', \"backupNotifyMaxIds\") FROM external_notify_settings WHERE id = 'main'" 2>/dev/null) || return 1
+    "SELECT json_build_object('emails', \"backupNotifyEmails\", 'telegramIds', \"backupNotifyTelegramIds\", 'maxIds', \"backupNotifyMaxIds\") FROM external_notify_settings WHERE id = 'main'" 2>/dev/null < /dev/null) || return 1
   # Кэшируем только корректный JSON: ошибочный вывод не должен заменять сохранённые адресаты
   printf '%s' "$settings" | python3 -c 'import json, sys; json.loads(sys.stdin.read())' 2>/dev/null || return 1
   mkdir -p "$BACKUP_DIR"

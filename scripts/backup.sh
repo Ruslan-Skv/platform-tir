@@ -77,8 +77,10 @@ log "Начало резервного копирования..."
 
 # PostgreSQL. Дамп сначала пишется во временный файл: pg_dump завершает его служебной строкой
 # «PostgreSQL database dump complete» (после неё идёт ещё \unrestrict) — если строки нет, дамп оборван
+# stdin у docker закрываем (< /dev/null): docker compose exec пересылает его контейнеру, а при запуске скрипта
+# в фоне из терминала (./scripts/backup.sh &) чтение терминала останавливает скрипт (SIGTTIN) — он зависает
 log "  → PostgreSQL..."
-docker compose $COMPOSE_FILES exec -T postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > "$PG_FILE.part"
+docker compose $COMPOSE_FILES exec -T postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > "$PG_FILE.part" < /dev/null
 if ! tail -n 10 "$PG_FILE.part" | grep -q '^-- PostgreSQL database dump complete'; then
   die "дамп PostgreSQL оборван (нет завершающей строки pg_dump)"
 fi
@@ -87,7 +89,7 @@ mv "$PG_FILE.part" "$PG_FILE"
 # Загрузки. Код 1 у tar — «file changed as we read it» (файл изменился во время архивации), это не ошибка
 log "  → Загрузки..."
 TAR_RC=0
-docker compose $COMPOSE_FILES exec -T backend tar -czf - -C /app uploads > "$UPLOADS_FILE.part" || TAR_RC=$?
+docker compose $COMPOSE_FILES exec -T backend tar -czf - -C /app uploads > "$UPLOADS_FILE.part" < /dev/null || TAR_RC=$?
 [ "$TAR_RC" -le 1 ] || die "tar завершился с кодом $TAR_RC"
 gzip -t "$UPLOADS_FILE.part" || die "архив загрузок повреждён"
 mv "$UPLOADS_FILE.part" "$UPLOADS_FILE"
