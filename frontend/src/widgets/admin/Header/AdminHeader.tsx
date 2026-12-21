@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import { DatabaseBackupButton } from '@/features/admin/backup';
 import { useAdminAccessibleResources } from '@/features/admin/contexts/AdminAccessibleResourcesContext';
 import { AdminProfileModal } from '@/features/admin/profile';
 import { ScreenshotCaptureButton } from '@/features/admin/screenshots';
@@ -1169,6 +1170,14 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         {/* В мобильной вёрстке кнопки скриншота нет */}
         {!isMobileLayout && (
           <ScreenshotCaptureButton
+            className={`${styles.iconButton} ${styles.headerReveal}`}
+            iconClassName={styles.themeIcon}
+          />
+        )}
+
+        {/* Копия базы данных на компьютер — только суперадмину */}
+        {user?.role === 'SUPER_ADMIN' && (
+          <DatabaseBackupButton
             className={`${styles.iconButton} ${styles.headerReveal}`}
             iconClassName={styles.themeIcon}
           />

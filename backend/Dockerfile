@@ -38,6 +38,20 @@ FROM node:20-slim AS runner
 RUN apt-get update -y && apt-get install -y --no-install-recommends openssl ca-certificates wget \
     && rm -rf /var/lib/apt/lists/*
 
+# pg_dump — скачивание копии базы из админки (кнопка в шапке, только суперадмин).
+# Версия клиента должна совпадать с major-версией сервера (postgres:16 в docker-compose.infra.yml):
+# младший отказывается работать со старшим сервером, старший пишет в дамп операторы, которых на сервере нет.
+# При смене версии postgres — поменяйте и суффикс пакета. В репозитории Debian bookworm только 15-я версия,
+# поэтому клиент ставится из репозитория PostgreSQL (PGDG).
+RUN mkdir -p /usr/share/postgresql-common/pgdg \
+    && wget -q -O /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+         https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && printf 'Types: deb\nURIs: https://apt.postgresql.org/pub/repos/apt\nSuites: bookworm-pgdg\nComponents: main\nSigned-By: /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc\n' \
+         > /etc/apt/sources.list.d/pgdg.sources \
+    && apt-get update -y \
+    && apt-get install -y --no-install-recommends postgresql-client-16 \
+    && rm -rf /var/lib/apt/lists/*
+
 # НУЦ Минцифры — TLS для platform-api2.max.ru (без них fetch в контейнере падает по SSL)
 COPY certs/russian_trusted_root_ca.pem certs/russian_trusted_sub_ca.pem /app/certs/
 RUN mkdir -p /usr/local/share/ca-certificates \

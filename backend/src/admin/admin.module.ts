@@ -65,6 +65,7 @@ import { FurnitureSchedulesModule } from './furniture-schedules/furniture-schedu
 import { OdpzhSchedulesModule } from './odpzh-schedules/odpzh-schedules.module';
 import { JointObjectsModule } from './joint-objects/joint-objects.module';
 import { AdminAuthSettingsModule } from './auth-settings/admin-auth-settings.module';
+import { AdminBackupModule } from './backup/admin-backup.module';
 
 @Module({
   imports: [
@@ -72,6 +73,7 @@ import { AdminAuthSettingsModule } from './auth-settings/admin-auth-settings.mod
     AdminPresenceModule,
     AdminDashboardModule,
     AdminAuthSettingsModule,
+    AdminBackupModule,
     // CRM
     CustomersModule,
     CrmDirectionsModule,

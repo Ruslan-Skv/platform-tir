@@ -76,7 +76,7 @@ if [ "${1:-}" = "--list" ]; then
   exit 0
 fi
 
-COPY="${1:?Укажите копию: latest, daily/<дата> или monthly/<месяц>. Список -- --list}"
+COPY="${1:?Укажите копию: latest, daily/<дата> или monthly/<месяц>. Список копий — --list}"
 if [ "$COPY" = "latest" ]; then
   list_dirs CRYPT:daily/
   COPY=$(printf '%s\n' "$DIRS" | sort | tail -1)

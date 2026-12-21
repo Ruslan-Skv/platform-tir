@@ -1,0 +1,61 @@
+/* Кнопка «скачать копию базы» в шапке админки: кнопка + объём уже полученных данных */
+
+.host {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--admin-space-sm);
+}
+
+.size {
+  font-size: var(--admin-font-size-xs);
+  font-weight: 600;
+  color: var(--admin-text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.spinner {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid rgb(var(--color-accent-rgb) / 0.25);
+  border-top-color: var(--admin-accent);
+  animation: spin 0.8s linear infinite;
+}
+
+/* Цвет задан с большим весом, чем у класса иконки из шапки: он подключается позже и иначе перебьёт */
+.host .successIcon {
+  color: var(--admin-success);
+}
+
+.host .errorIcon {
+  color: var(--admin-danger-text);
+}
+
+.errorBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-xl);
+}
+
+.errorText {
+  margin: 0;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-sm);
+  line-height: var(--admin-line-height-md);
+  white-space: pre-line;
+}
+
+@media (width <= 900px) {
+  /* В узкой шапке места нет: объём виден в подсказке кнопки */
+  .size {
+    display: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
