@@ -53,6 +53,9 @@ export interface ExternalNotifyChannelsSettings {
   remoteHelpNotifyEmails: string[];
   remoteHelpNotifyTelegramIds: string[];
   remoteHelpNotifyMaxIds: string[];
+  backupNotifyEmails: string[];
+  backupNotifyTelegramIds: string[];
+  backupNotifyMaxIds: string[];
   updatedAt: string;
 }
 
@@ -110,6 +113,9 @@ export async function updateAdminExternalNotifyChannels(
       | 'remoteHelpNotifyEmails'
       | 'remoteHelpNotifyTelegramIds'
       | 'remoteHelpNotifyMaxIds'
+      | 'backupNotifyEmails'
+      | 'backupNotifyTelegramIds'
+      | 'backupNotifyMaxIds'
     >
   >
 ): Promise<ExternalNotifyChannelsSettings> {

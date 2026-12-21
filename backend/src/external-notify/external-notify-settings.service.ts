@@ -18,7 +18,8 @@ export type ExternalNotifyEvent =
   | 'measurement'
   | 'measurement_created'
   | 'contract_concluded'
-  | 'remote_help';
+  | 'remote_help'
+  | 'backup';
 
 @Injectable()
 export class ExternalNotifySettingsService {
@@ -117,6 +118,12 @@ export class ExternalNotifySettingsService {
           emails: parseStringArray(block.remoteHelpNotifyEmails),
           telegramIds: parseStringArray(block.remoteHelpNotifyTelegramIds),
           maxIds: parseStringArray(block.remoteHelpNotifyMaxIds),
+        };
+      case 'backup':
+        return {
+          emails: parseStringArray(block.backupNotifyEmails),
+          telegramIds: parseStringArray(block.backupNotifyTelegramIds),
+          maxIds: parseStringArray(block.backupNotifyMaxIds),
         };
     }
   }

@@ -346,4 +346,31 @@ export class UpdateExternalNotifySettingsDto {
   @IsArray()
   @IsString({ each: true })
   remoteHelpNotifyMaxIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Email для уведомлений о сбоях резервного копирования',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsEmail({}, { each: true })
+  backupNotifyEmails?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Telegram chat ID для уведомлений о сбоях резервного копирования',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  backupNotifyTelegramIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'MAX chat ID для уведомлений о сбоях резервного копирования',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  backupNotifyMaxIds?: string[];
 }

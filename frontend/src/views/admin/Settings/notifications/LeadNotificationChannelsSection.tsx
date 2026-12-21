@@ -71,7 +71,8 @@ type ChannelKey =
   | 'measurementsCreated'
   | 'measurements'
   | 'contractConcluded'
-  | 'remoteHelp';
+  | 'remoteHelp'
+  | 'backup';
 
 type TabId = 'forms' | 'quizzes' | 'other';
 
@@ -105,6 +106,7 @@ const INITIAL: ChannelsState = {
   measurements: { ...EMPTY },
   contractConcluded: { ...EMPTY },
   remoteHelp: { ...EMPTY },
+  backup: { ...EMPTY },
 };
 
 const TABS: { id: TabId; label: string; hint: string }[] = [
@@ -113,7 +115,7 @@ const TABS: { id: TabId; label: string; hint: string }[] = [
   {
     id: 'other',
     label: 'Заказы и обратная связь',
-    hint: 'Заказы, чат, отзывы, комментарии и обратная связь',
+    hint: 'Заказы, чат, отзывы, комментарии, обратная связь и резервные копии',
   },
 ];
 
@@ -253,6 +255,13 @@ const EVENTS_BY_TAB: Record<
       title: 'Обратная связь по обучающей платформе',
       description: 'Ошибки и предложения от сотрудников на платформе обучения.',
     },
+    {
+      key: 'backup',
+      label: 'Резервные копии',
+      title: 'Резервное копирование',
+      description:
+        'Сбои резервного копирования на сервере (scripts/backup.sh): дамп базы, загрузки и выгрузка копии в S3.',
+    },
   ],
 };
 
@@ -279,6 +288,7 @@ function pickExternal(
     | 'measurements'
     | 'contractConcluded'
     | 'remoteHelp'
+    | 'backup'
 ): NotifyChannelsValue {
   switch (key) {
     case 'order':
@@ -353,6 +363,12 @@ function pickExternal(
         notifyTelegramIds: settings.remoteHelpNotifyTelegramIds,
         notifyMaxIds: settings.remoteHelpNotifyMaxIds,
       };
+    case 'backup':
+      return {
+        notifyEmails: settings.backupNotifyEmails,
+        notifyTelegramIds: settings.backupNotifyTelegramIds,
+        notifyMaxIds: settings.backupNotifyMaxIds,
+      };
     case 'knowledgeFeedback':
       return {
         notifyEmails: settings.knowledgeFeedbackNotifyEmails,
@@ -406,6 +422,9 @@ function buildExternalPatch(channels: ChannelsState) {
     remoteHelpNotifyEmails: channels.remoteHelp.notifyEmails,
     remoteHelpNotifyTelegramIds: channels.remoteHelp.notifyTelegramIds,
     remoteHelpNotifyMaxIds: channels.remoteHelp.notifyMaxIds,
+    backupNotifyEmails: channels.backup.notifyEmails,
+    backupNotifyTelegramIds: channels.backup.notifyTelegramIds,
+    backupNotifyMaxIds: channels.backup.notifyMaxIds,
     knowledgeFeedbackNotifyEmails: channels.knowledgeFeedback.notifyEmails,
     knowledgeFeedbackNotifyTelegramIds: channels.knowledgeFeedback.notifyTelegramIds,
     knowledgeFeedbackNotifyMaxIds: channels.knowledgeFeedback.notifyMaxIds,
@@ -499,6 +518,7 @@ export function LeadNotificationChannelsSection() {
         measurements: pickExternal(external, 'measurements'),
         contractConcluded: pickExternal(external, 'contractConcluded'),
         remoteHelp: pickExternal(external, 'remoteHelp'),
+        backup: pickExternal(external, 'backup'),
       });
     } catch (err) {
       console.error('Failed to fetch notification channels:', err);
@@ -635,7 +655,7 @@ export function LeadNotificationChannelsSection() {
     return (
       <SettingsSubPageView
         title="Каналы уведомлений о заявках"
-        subtitle="Email, Telegram и MAX для всех типов заявок: формы, квизы, заказы, чат, отзывы, комментарии, обучение и обратная связь."
+        subtitle="Email, Telegram и MAX для всех типов заявок: формы, квизы, заказы, чат, отзывы, комментарии, обучение и обратная связь, а также сбои резервного копирования."
         headerActions={
           <button type="button" disabled className={formStyles.submitButton}>
             Сохранить все каналы
@@ -652,7 +672,7 @@ export function LeadNotificationChannelsSection() {
   return (
     <SettingsSubPageView
       title="Каналы уведомлений о заявках"
-      subtitle="Email, Telegram и MAX для всех типов заявок: формы, квизы, заказы, чат, отзывы, комментарии, обучение и обратная связь."
+      subtitle="Email, Telegram и MAX для всех типов заявок: формы, квизы, заказы, чат, отзывы, комментарии, обучение и обратная связь, а также сбои резервного копирования."
       saveNoticeVisible={saveNoticeVisible}
       headerActions={
         <button

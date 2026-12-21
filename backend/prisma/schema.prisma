@@ -554,6 +554,10 @@ model ExternalNotifySettings {
   remoteHelpNotifyTelegramIds Json? // string[]
   remoteHelpNotifyMaxIds      Json? // string[]
 
+  backupNotifyEmails      Json? // string[] — сбои резервного копирования на сервере (scripts/notify.sh)
+  backupNotifyTelegramIds Json? // string[]
+  backupNotifyMaxIds      Json? // string[]
+
   updatedAt DateTime @updatedAt
 
   @@map("external_notify_settings")

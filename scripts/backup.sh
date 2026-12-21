@@ -5,7 +5,7 @@
 #
 # 1) Локально в backups/ (старше RETENTION_DAYS, по умолчанию 7, — удаляются).
 # 2) В S3 (Selectel), если в .env задан BACKUP_S3_BUCKET — scripts/backup-offsite.sh.
-# О любом сбое — уведомление через scripts/notify.sh (Telegram/email) и ненулевой код выхода.
+# О любом сбое — уведомление через scripts/notify.sh (адресаты — из админки: Telegram, MAX, email) и ненулевой код выхода.
 
 set -Ee
 cd "$(dirname "$0")/.."

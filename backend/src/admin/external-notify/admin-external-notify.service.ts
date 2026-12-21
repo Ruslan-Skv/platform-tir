@@ -18,7 +18,8 @@ export type ExternalNotifyEvent =
   | 'measurement'
   | 'measurement_created'
   | 'contract_concluded'
-  | 'remote_help';
+  | 'remote_help'
+  | 'backup';
 
 @Injectable()
 export class AdminExternalNotifyService {
@@ -176,6 +177,15 @@ export class AdminExternalNotifyService {
     if (dto.remoteHelpNotifyMaxIds !== undefined) {
       data.remoteHelpNotifyMaxIds = normalizeStringArray(dto.remoteHelpNotifyMaxIds);
     }
+    if (dto.backupNotifyEmails !== undefined) {
+      data.backupNotifyEmails = normalizeStringArray(dto.backupNotifyEmails);
+    }
+    if (dto.backupNotifyTelegramIds !== undefined) {
+      data.backupNotifyTelegramIds = normalizeStringArray(dto.backupNotifyTelegramIds);
+    }
+    if (dto.backupNotifyMaxIds !== undefined) {
+      data.backupNotifyMaxIds = normalizeStringArray(dto.backupNotifyMaxIds);
+    }
 
     const block = await this.prisma.externalNotifySettings.update({
       where: { id: 'main' },
@@ -271,6 +281,12 @@ export class AdminExternalNotifyService {
           telegramIds: parseStringArray(block.remoteHelpNotifyTelegramIds),
           maxIds: parseStringArray(block.remoteHelpNotifyMaxIds),
         };
+      case 'backup':
+        return {
+          emails: parseStringArray(block.backupNotifyEmails),
+          telegramIds: parseStringArray(block.backupNotifyTelegramIds),
+          maxIds: parseStringArray(block.backupNotifyMaxIds),
+        };
     }
   }
 
@@ -325,6 +341,9 @@ export class AdminExternalNotifyService {
     remoteHelpNotifyEmails: Prisma.JsonValue | null;
     remoteHelpNotifyTelegramIds: Prisma.JsonValue | null;
     remoteHelpNotifyMaxIds: Prisma.JsonValue | null;
+    backupNotifyEmails: Prisma.JsonValue | null;
+    backupNotifyTelegramIds: Prisma.JsonValue | null;
+    backupNotifyMaxIds: Prisma.JsonValue | null;
     updatedAt: Date;
   }) {
     return {
@@ -380,6 +399,9 @@ export class AdminExternalNotifyService {
       remoteHelpNotifyEmails: parseStringArray(block.remoteHelpNotifyEmails),
       remoteHelpNotifyTelegramIds: parseStringArray(block.remoteHelpNotifyTelegramIds),
       remoteHelpNotifyMaxIds: parseStringArray(block.remoteHelpNotifyMaxIds),
+      backupNotifyEmails: parseStringArray(block.backupNotifyEmails),
+      backupNotifyTelegramIds: parseStringArray(block.backupNotifyTelegramIds),
+      backupNotifyMaxIds: parseStringArray(block.backupNotifyMaxIds),
       updatedAt: block.updatedAt.toISOString(),
     };
   }
