@@ -105,13 +105,16 @@ fi
 count() { printf '%s\n' "$RECIPIENTS" | cut -f1 | grep -cx "$1"; }
 echo "Адресаты ($SOURCE): email $(count email), Telegram $(count telegram), MAX $(count max)"
 
-# Для TLS к max.ru нужен корневой сертификат НУЦ Минцифры (тот же, что подключён бэкенду в Docker):
+# Для TLS к max.ru и, если почтовый сервер использует российский сертификат, к SMTP нужен корневой сертификат
+# НУЦ Минцифры — бэкенду в Docker он подключён, а в системе на хосте может отсутствовать:
 # хранилище = системные сертификаты + два файла из репозитория
 MAX_CA=()
+CA_FILE=""
 if [ -f backend/certs/russian_trusted_root_ca.pem ]; then
   cat /etc/ssl/certs/ca-certificates.crt backend/certs/russian_trusted_root_ca.pem backend/certs/russian_trusted_sub_ca.pem 2>/dev/null \
     | tr -d '\r' > "$TMP_DIR/ca-bundle.pem"
-  MAX_CA=(--cacert "$TMP_DIR/ca-bundle.pem")
+  CA_FILE="$TMP_DIR/ca-bundle.pem"
+  MAX_CA=(--cacert "$CA_FILE")
 fi
 
 # Тело запроса к мессенджеру — JSON с обрезкой длинного текста, как в бэкенде:
@@ -131,32 +134,55 @@ print(json.dumps(body, ensure_ascii=False))
 ' "$1" "$2" "$TEXT"
 }
 
+# Как бэкенд (nodemailer): 465 — TLS сразу, на остальных портах — STARTTLS, если сервер его предлагает.
+# При ошибке пишет её причину в stderr
 send_email() {
-  python3 - "$1" "$MAIL_FROM" "$SMTP_HOST" "$SMTP_PORT" "$SMTP_USER" "$SMTP_PASS" "[${HOST}] ${SUBJECT}" "$BODY" << 'PYTHON'
-import sys, smtplib
+  python3 - "$1" "$MAIL_FROM" "$SMTP_HOST" "$SMTP_PORT" "$SMTP_USER" "$SMTP_PASS" "[${HOST}] ${SUBJECT}" "$BODY" "$CA_FILE" << 'PYTHON'
+import sys, smtplib, ssl
+from email.header import Header
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 try:
-    to_addr, from_addr, host, port, user, passwd, subj, body = sys.argv[1:9]
+    to_addr, from_addr, host, port, user, passwd, subj, body, ca_file = sys.argv[1:10]
     port = int(port)
     msg = MIMEMultipart()
     msg['From'] = from_addr
     msg['To'] = to_addr
-    msg['Subject'] = subj
+    msg['Subject'] = Header(subj, 'utf-8')
     msg.attach(MIMEText(body, 'plain', 'utf-8'))
-    with smtplib.SMTP(host, port, timeout=15) as s:
-        if port == 587:
-            s.starttls()
+    context = ssl.create_default_context(cafile=ca_file or None)
+    if port == 465:
+        s = smtplib.SMTP_SSL(host, port, timeout=15, context=context)
+    else:
+        s = smtplib.SMTP(host, port, timeout=15)
+    with s:
+        # Возможности сервера (EHLO) нужны до проверки STARTTLS: после подключения smtplib их ещё не запрашивал
+        if port != 465:
+            s.ehlo_or_helo_if_needed()
+            if s.has_extn('starttls'):
+                s.starttls(context=context)
         if user and passwd:
             s.login(user, passwd)
         s.send_message(msg)
-except Exception:
+except Exception as e:
+    sys.stderr.write(' '.join((str(e) or repr(e)).split()))
     sys.exit(1)
 PYTHON
 }
 
+# Запрос к мессенджеру: ответ пишется в файл и выводится, только если код не 2xx (текст ошибки API)
+send_curl() {
+  local url="$1" code
+  shift
+  code=$(curl -sS -m 15 -o "$TMP_DIR/response.json" -w '%{http_code}' "$url" "$@") || return 1
+  case "$code" in
+    2*) ;;
+    *) printf 'HTTP %s: %s' "$code" "$(head -c 300 "$TMP_DIR/response.json" | tr -d '\r\n')" >&2; return 1 ;;
+  esac
+}
+
 send_telegram() {
-  curl -fsS -m 15 "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+  send_curl "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
     -H 'Content-Type: application/json' \
     --data-binary "$(json_body telegram "$1")"
 }
@@ -165,7 +191,8 @@ send_telegram() {
 send_max() {
   local chat_id
   chat_id=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1")
-  curl -fsS -m 15 "${MAX_CA[@]}" -X POST "${MAX_API_BASE_URL%/}/messages?chat_id=${chat_id}" \
+  send_curl "${MAX_API_BASE_URL%/}/messages?chat_id=${chat_id}" "${MAX_CA[@]}" \
+    -X POST \
     -H "Authorization: $MAX_BOT_TOKEN" \
     -H 'Content-Type: application/json' \
     --data-binary "$(json_body max "$1")"
@@ -189,11 +216,12 @@ while IFS=$'\t' read -r kind recipient; do
     *)
       continue ;;
   esac
-  if "${send_command[@]}"; then
+  if reason=$("${send_command[@]}" 2>&1); then
     echo "Уведомление отправлено: $channel"
     SENT=$((SENT + 1))
   else
-    echo "Не удалось отправить уведомление: $channel" >&2
+    reason=${reason//$'\n'/; }
+    echo "Не удалось отправить уведомление: $channel: ${reason:-код $?}" >&2
     FAILED=$((FAILED + 1))
   fi
 done <<< "$RECIPIENTS"
