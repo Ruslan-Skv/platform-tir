@@ -45,7 +45,7 @@ export function ContractsListColumnsSelector({
         title="Колонки"
         onClick={() => setOpen((v) => !v)}
       >
-        { }
+        {}
         <img
           src="/admin/icons/table-columns.png"
           alt=""

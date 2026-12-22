@@ -2,13 +2,16 @@
 
 import { ArrowDownTrayIcon, CheckIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 
-import { Button } from '@/shared/ui/Button';
-import { Modal } from '@/shared/ui/Modal';
+import type { DatabaseBackupTarget } from '@/shared/api/backup/admin-backup';
+import { pickBackupDirectory } from '@/shared/api/backup/backup-file-target';
 
 import styles from './DatabaseBackupButton.module.css';
+import { type BackupTab, DatabaseBackupModal } from './DatabaseBackupModal';
+import { formatBytes } from './backup-format';
 import { useDatabaseBackup } from './useDatabaseBackup';
+import { useDatabaseRestore } from './useDatabaseRestore';
 
 type DatabaseBackupButtonProps = {
   /** Класс кнопки (стиль iconButton шапки админки). */
@@ -16,32 +19,58 @@ type DatabaseBackupButtonProps = {
   iconClassName?: string;
 };
 
-const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
-  return `${numberFormat.format(bytes / (1024 * 1024))} МБ`;
-}
-
 /**
- * Кнопка в шапке админки — скачать копию всей базы (SQL-дамп) на компьютер.
- * Ставится только суперадмину: в дампе все данные сайта.
- * Пока дамп создаётся — показывает объём, повторное нажатие отменяет скачивание.
+ * Кнопка в шапке админки — окно копии базы: скачать копию всей базы (SQL-дамп) на компьютер
+ * или восстановить базу из файла. Ставится только суперадмину: в копии все данные сайта.
+ * Скачивание и восстановление идут в самой кнопке — закрытие окна их не прерывает.
  */
 export function DatabaseBackupButton({ className, iconClassName }: DatabaseBackupButtonProps = {}) {
-  const { status, receivedBytes, savedFileName, errorMessage, download, cancel, dismissError } =
-    useDatabaseBackup();
-  const isDownloading = status === 'downloading';
-  const size = formatSize(receivedBytes);
+  const backup = useDatabaseBackup();
+  const restore = useDatabaseRestore();
+  const [isOpen, setOpen] = useState(false);
+  const [tab, setTab] = useState<BackupTab>('download');
+  const [target, setTarget] = useState<DatabaseBackupTarget | null>(null);
 
-  const title =
-    status === 'downloading'
-      ? `Создаётся копия базы данных (${size}). Нажмите, чтобы отменить`
-      : status === 'saved'
-        ? `Копия скачана: ${savedFileName}`
-        : status === 'error'
-          ? 'Не удалось скачать копию базы данных'
-          : 'Скачать копию базы данных (.sql)';
+  const { step } = restore.state;
+  const downloading = backup.status === 'downloading';
+  // файл качается на сервер, пишется запасная копия или заменяется база
+  const restoreBusy = step === 'uploading' || step === 'safety' || step === 'restoring';
+  const working = downloading || restoreBusy;
+  const failed = backup.status === 'error' || step === 'failed';
+  const size = formatBytes(backup.receivedBytes);
+
+  const open = () => {
+    // что-то уже идёт или закончилось — показываем именно это
+    if (step !== 'idle') setTab('restore');
+    else if (backup.status !== 'idle') setTab('download');
+    setOpen(true);
+  };
+
+  const close = () => {
+    setOpen(false);
+    backup.dismiss();
+  };
+
+  const pickTarget = useCallback(async () => {
+    const directory = await pickBackupDirectory();
+    if (directory) setTarget({ directory });
+  }, []);
+
+  const title = downloading
+    ? `Создаётся копия базы данных (${size})`
+    : step === 'restoring'
+      ? 'Идёт восстановление базы данных'
+      : step === 'safety'
+        ? 'Сохраняется текущая копия базы перед восстановлением'
+        : step === 'uploading'
+          ? 'Файл копии загружается на сервер'
+          : backup.status === 'saved'
+            ? `Копия скачана: ${backup.savedFileName}`
+            : step === 'done'
+              ? 'База восстановлена из копии'
+              : failed
+                ? 'Копия базы данных: требуется внимание'
+                : 'Скачать копию базы данных или восстановить из файла';
 
   return (
     <>
@@ -49,16 +78,16 @@ export function DatabaseBackupButton({ className, iconClassName }: DatabaseBacku
         <button
           type="button"
           className={className}
-          onClick={isDownloading ? cancel : () => void download()}
+          onClick={open}
           title={title}
           aria-label={title}
-          aria-busy={isDownloading || undefined}
+          aria-busy={working || undefined}
         >
-          {isDownloading ? (
+          {working ? (
             <span className={styles.spinner} aria-hidden />
-          ) : status === 'saved' ? (
+          ) : backup.status === 'saved' || step === 'done' ? (
             <CheckIcon className={`${iconClassName ?? ''} ${styles.successIcon}`} aria-hidden />
-          ) : status === 'error' ? (
+          ) : failed ? (
             <ExclamationTriangleIcon
               className={`${iconClassName ?? ''} ${styles.errorIcon}`}
               aria-hidden
@@ -67,22 +96,20 @@ export function DatabaseBackupButton({ className, iconClassName }: DatabaseBacku
             <ArrowDownTrayIcon className={iconClassName} aria-hidden />
           )}
         </button>
-        {isDownloading && <span className={styles.size}>{size}</span>}
+        {downloading && <span className={styles.size}>{size}</span>}
       </span>
 
-      <Modal
-        isOpen={status === 'error'}
-        onClose={dismissError}
-        title="Не удалось скачать копию базы данных"
-        size="sm"
-      >
-        <div className={styles.errorBody}>
-          <p className={styles.errorText}>{errorMessage}</p>
-          <Button variant="primary" onClick={dismissError}>
-            Закрыть
-          </Button>
-        </div>
-      </Modal>
+      <DatabaseBackupModal
+        isOpen={isOpen}
+        tab={tab}
+        onTabChange={setTab}
+        onClose={close}
+        backup={backup}
+        restore={restore}
+        target={target}
+        onPickTarget={pickTarget}
+        onClearTarget={() => setTarget(null)}
+      />
     </>
   );
 }

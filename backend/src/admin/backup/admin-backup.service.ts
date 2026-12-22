@@ -1,5 +1,4 @@
 import {
-  ConflictException,
   HttpException,
   Injectable,
   InternalServerErrorException,
@@ -9,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { ChildProcess, spawn } from 'child_process';
 import type { Response } from 'express';
+import { BackupOperationLock } from './backup-operation.lock';
 import { PG_DUMP_ARGS, buildDumpFileName, buildPgDumpEnv } from './pg-dump.config';
 
 /** Верхняя граница времени дампа: он держит shared-блокировки таблиц, и миграция деплоя ждёт его. */
@@ -38,10 +38,11 @@ function formatSize(bytes: number): string {
 @Injectable()
 export class AdminBackupService {
   private readonly logger = new Logger(AdminBackupService.name);
-  /** Одновременных дампов не бывает: второй читал бы ту же базу и мешал первому. */
-  private running = false;
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly operationLock: BackupOperationLock,
+  ) {}
 
   /**
    * Отдаёт в ответ SQL-дамп всей базы потоком, по мере чтения его pg_dump.
@@ -49,10 +50,7 @@ export class AdminBackupService {
    * после — обрыв соединения (оборванный дамп не должен выглядеть скачанным).
    */
   async streamDatabaseDump(res: Response, actor: DumpActor): Promise<void> {
-    if (this.running) {
-      throw new ConflictException('Копия базы уже создаётся — дождитесь окончания скачивания');
-    }
-    this.running = true;
+    this.operationLock.acquireOrThrow('dump');
     this.logger.log(`Скачивание копии БД: ${actor.email} (${actor.id})`);
 
     try {
@@ -70,7 +68,7 @@ export class AdminBackupService {
         this.pipeDump(child, res, buildDumpFileName(databaseUrl), resolve, reject);
       });
     } finally {
-      this.running = false;
+      this.operationLock.release('dump');
     }
   }
 

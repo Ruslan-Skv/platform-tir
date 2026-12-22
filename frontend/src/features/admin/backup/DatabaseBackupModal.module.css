@@ -1,0 +1,406 @@
+/* Окно копии базы: две вкладки — скачать копию и восстановить из файла */
+
+/*
+ * Модалка рисуется в портале, вне области админки, и задаёт не все переменные темы.
+ * Недостающие берём теми же значениями, что в теме админки (app/admin/layout).
+ */
+.root {
+  --admin-line-height-md: 1.4;
+  --admin-line-height-lg: 1.5;
+  --admin-link: var(--admin-accent);
+  --admin-radius-xs: 4px;
+  --admin-text-inverse: #f9fafb;
+  --admin-danger-bg-strong: #7f1d1d;
+  --admin-error-bg-soft: #fee2e2;
+}
+
+.root .tabs {
+  display: flex;
+  gap: var(--admin-space-xs);
+  margin-bottom: var(--admin-space-lg);
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.root .tab {
+  padding: var(--admin-space-sm) var(--admin-space-md);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--admin-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--admin-font-size-sm);
+  font-weight: 600;
+  line-height: var(--admin-line-height-md);
+  margin-bottom: -1px;
+}
+
+.root .tab:hover {
+  color: var(--admin-text-primary);
+}
+
+.root .tabSelected {
+  border-bottom-color: var(--admin-accent);
+  color: var(--admin-text-primary);
+}
+
+.root .tab:focus-visible {
+  border-radius: var(--admin-radius-xs);
+  box-shadow: var(--admin-shadow-focus-soft);
+  outline: none;
+}
+
+.root .panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-md);
+}
+
+.root .lead {
+  margin: 0;
+  color: var(--admin-text-secondary);
+  font-size: var(--admin-font-size-sm);
+  line-height: var(--admin-line-height-lg);
+}
+
+.root .title {
+  margin: 0;
+  color: var(--admin-text-primary);
+  font-size: var(--admin-font-size-base);
+  font-weight: 600;
+  line-height: var(--admin-line-height-md);
+}
+
+.root .hint {
+  margin: 0;
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-xs);
+  line-height: var(--admin-line-height-md);
+}
+
+.root .box {
+  background: var(--admin-surface-soft);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-sm);
+  padding: var(--admin-space-lg);
+}
+
+.root .icon {
+  height: 1.125em;
+  margin-right: var(--admin-space-xs);
+  vertical-align: -0.2em;
+  width: 1.125em;
+}
+
+.root .dangerBox {
+  background: var(--admin-danger-bg-soft);
+  border: 1px solid var(--admin-danger-border);
+  border-radius: var(--admin-radius-md);
+  color: var(--admin-danger-text);
+  padding: var(--admin-space-lg);
+  font-size: var(--admin-font-size-sm);
+  line-height: var(--admin-line-height-md);
+  margin: 0;
+}
+
+.root .targetRow {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-sm) var(--admin-space-md);
+}
+
+.root .targetName {
+  color: var(--admin-text-primary);
+  font-size: var(--admin-font-size-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.root .linkButton {
+  background: none;
+  border: 0;
+  color: var(--admin-link);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--admin-font-size-sm);
+  padding: 0;
+  text-decoration: underline;
+}
+
+.root .fileButton {
+  align-items: center;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-strong);
+  border-radius: var(--admin-radius-md);
+  color: var(--admin-text-primary);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--admin-font-size-sm);
+  font-weight: 600;
+  gap: var(--admin-space-sm);
+  padding: var(--admin-space-md) var(--admin-space-lg);
+}
+
+.root .fileButton:hover {
+  border-color: var(--admin-accent-border);
+}
+
+.root .factList {
+  display: grid;
+  gap: var(--admin-space-xs) var(--admin-space-xl);
+  grid-template-columns: max-content 1fr;
+  margin: 0;
+}
+
+.root .factList dt {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-sm);
+  line-height: var(--admin-line-height-md);
+}
+
+.root .factList dd {
+  margin: 0;
+  color: var(--admin-text-primary);
+  font-size: var(--admin-font-size-sm);
+  line-height: var(--admin-line-height-md);
+  overflow-wrap: anywhere;
+}
+
+.root .progress {
+  background: var(--admin-border);
+  border-radius: 999px; /* пилюля: 50% на вытянутом прямоугольнике даёт эллипс */
+  height: 6px;
+  overflow: hidden;
+}
+
+.root .progressFill {
+  background: var(--admin-accent);
+  border-radius: inherit;
+  height: 100%;
+  transition: width 0.2s ease;
+}
+
+/* Итоговый размер заранее неизвестен (например, создаётся дамп) — полоса бежит */
+.root .progressIndeterminate {
+  position: relative;
+}
+
+.root .progressIndeterminate::after {
+  animation: slide 1.4s ease-in-out infinite;
+  background: var(--admin-accent);
+  border-radius: inherit;
+  content: '';
+  inset: 0;
+  position: absolute;
+  transform: translateX(-100%);
+  width: 40%;
+}
+
+.root .statusLine {
+  color: var(--admin-text-primary);
+  font-size: var(--admin-font-size-sm);
+  line-height: var(--admin-line-height-md);
+  margin: 0;
+}
+
+.root .stages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-sm);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.root .stage {
+  align-items: center;
+  color: var(--admin-text-muted);
+  display: flex;
+  font-size: var(--admin-font-size-sm);
+  gap: var(--admin-space-md);
+  line-height: var(--admin-line-height-md);
+}
+
+.root .stageMark {
+  background: var(--admin-surface);
+  border: 2px solid var(--admin-border-strong);
+  border-radius: 50%;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  height: 14px;
+  width: 14px;
+}
+
+.root .stageDone {
+  color: var(--admin-text-secondary);
+}
+
+.root .stageDone .stageMark {
+  background: var(--admin-success);
+  border-color: var(--admin-success);
+}
+
+.root .stageActive {
+  color: var(--admin-text-primary);
+  font-weight: 600;
+}
+
+.root .stageActive .stageMark {
+  border-color: var(--admin-accent);
+}
+
+.root .checkList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--admin-space-sm);
+  margin: 0;
+  padding: 0;
+}
+
+.root .checkbox {
+  align-items: flex-start;
+  color: var(--admin-text-primary);
+  cursor: pointer;
+  display: flex;
+  font-size: var(--admin-font-size-sm);
+  gap: var(--admin-space-sm);
+  line-height: var(--admin-line-height-md);
+}
+
+.root .confirmField {
+  color: var(--admin-text-muted);
+  display: flex;
+  flex-direction: column;
+  font-size: var(--admin-font-size-xs);
+  gap: var(--admin-space-xs);
+  line-height: var(--admin-line-height-md);
+}
+
+.root .confirmField input {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border-strong);
+  border-radius: var(--admin-radius-md);
+  color: var(--admin-text-primary);
+  font: inherit;
+  font-size: var(--admin-font-size-base);
+  letter-spacing: 0.04em;
+  padding: var(--admin-space-md) var(--admin-space-lg);
+}
+
+.root .confirmField input:focus {
+  border-color: var(--admin-accent);
+  box-shadow: var(--admin-shadow-focus-soft);
+  outline: none;
+}
+
+.root .hintList {
+  color: var(--admin-text-secondary);
+  display: flex;
+  flex-direction: column;
+  font-size: var(--admin-font-size-sm);
+  gap: var(--admin-space-sm);
+  line-height: var(--admin-line-height-md);
+  margin: 0;
+  padding-left: var(--admin-space-xl);
+}
+
+.root .message {
+  border-radius: var(--admin-radius-md);
+  font-size: var(--admin-font-size-sm);
+  line-height: var(--admin-line-height-md);
+  margin: 0;
+  padding: var(--admin-space-md) var(--admin-space-lg);
+  white-space: pre-line;
+}
+
+.root .messageError {
+  background: var(--admin-error-bg-soft);
+  color: var(--admin-error-text);
+}
+
+.root .messageWarning {
+  background: var(--admin-warning-bg);
+  color: var(--admin-warning-text);
+}
+
+.root .messageSuccess {
+  background: var(--admin-success-bg-soft);
+  color: var(--admin-success-text);
+}
+
+.root .messageDanger {
+  background: var(--admin-danger-bg-soft);
+  color: var(--admin-danger-text);
+}
+
+.root .details {
+  color: var(--admin-text-muted);
+  font-size: var(--admin-font-size-xs);
+}
+
+.root .details pre {
+  margin: var(--admin-space-xs) 0 0;
+  max-height: 160px;
+  overflow: auto;
+  padding: var(--admin-space-sm);
+  background: var(--admin-surface-soft);
+  border-radius: var(--admin-radius-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.root .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-md);
+  justify-content: flex-end;
+  margin-top: var(--admin-space-sm);
+}
+
+.root .button {
+  border: 1px solid transparent;
+  border-radius: var(--admin-radius-md);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--admin-font-size-sm);
+  font-weight: 600;
+  line-height: var(--admin-line-height-md);
+  padding: var(--admin-space-md) var(--admin-space-lg);
+}
+
+.root .button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.root .button:focus-visible {
+  box-shadow: var(--admin-shadow-focus-soft);
+  outline: none;
+}
+
+.root .buttonPrimary {
+  background: var(--admin-accent);
+  color: var(--admin-text-inverse);
+}
+
+.root .buttonSecondary {
+  background: var(--admin-surface);
+  border-color: var(--admin-border-strong);
+  color: var(--admin-text-primary);
+}
+
+.root .buttonDanger {
+  background: var(--admin-danger-bg-strong);
+  color: #ffffff;
+}
+
+@keyframes slide {
+  to {
+    transform: translateX(250%);
+  }
+}

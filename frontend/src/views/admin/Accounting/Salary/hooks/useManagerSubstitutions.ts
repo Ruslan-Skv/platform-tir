@@ -102,41 +102,37 @@ export function useManagerSubstitutions() {
     return null;
   };
 
-  const save = useCallback(
-    async () => {
-      const invalid = validateDraft(draft);
-      if (invalid) {
-        setError(invalid);
-        return;
+  const save = useCallback(async () => {
+    const invalid = validateDraft(draft);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const payload: ManagerSubstitutionPayload = {
+        absentManagerId: draft.absentManagerId,
+        substituteManagerId: draft.substituteManagerId,
+        dateFrom: draft.dateFrom,
+        dateTo: draft.dateTo,
+        comment: draft.comment.trim() || null,
+      };
+      if (editingRow) {
+        await updateManagerSubstitution(editingRow.id, payload);
+        showNotice('Подмена обновлена');
+      } else {
+        await createManagerSubstitution(payload);
+        showNotice('Подмена создана');
       }
-      setSaving(true);
-      setError(null);
-      try {
-        const payload: ManagerSubstitutionPayload = {
-          absentManagerId: draft.absentManagerId,
-          substituteManagerId: draft.substituteManagerId,
-          dateFrom: draft.dateFrom,
-          dateTo: draft.dateTo,
-          comment: draft.comment.trim() || null,
-        };
-        if (editingRow) {
-          await updateManagerSubstitution(editingRow.id, payload);
-          showNotice('Подмена обновлена');
-        } else {
-          await createManagerSubstitution(payload);
-          showNotice('Подмена создана');
-        }
-        setModalOpen(false);
-        await reload();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Не удалось сохранить подмену');
-      } finally {
-        setSaving(false);
-      }
-    },
-     
-    [draft, editingRow, reload, showNotice]
-  );
+      setModalOpen(false);
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось сохранить подмену');
+    } finally {
+      setSaving(false);
+    }
+  }, [draft, editingRow, reload, showNotice]);
 
   const remove = useCallback(async () => {
     if (!deleteTarget) return;
