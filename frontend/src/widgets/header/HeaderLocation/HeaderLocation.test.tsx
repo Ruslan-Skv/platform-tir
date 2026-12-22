@@ -76,6 +76,19 @@ const salons: ContactSalonInfo[] = [
     images: [],
     sortOrder: 0,
     isPublished: true,
+    workingHours: { weekdays: 'пн-пт: 11-19', saturday: 'сб: 12-16', sunday: 'вс: выходной' },
+    // В публичной выдаче приходят только временные режимы, действующие сегодня
+    temporaryWorkingHours: [
+      {
+        title: 'Отпуск',
+        dateFrom: '2027-06-01',
+        dateTo: '2027-06-08',
+        weekdays: 'пн-пт: 10-14',
+        saturday: 'выходной',
+        sunday: 'выходной',
+        active: true,
+      },
+    ],
     managers: [
       {
         id: 'm1',
@@ -105,6 +118,7 @@ const salons: ContactSalonInfo[] = [
     images: [],
     sortOrder: 1,
     isPublished: true,
+    workingHours: { weekdays: 'пн-пт: 10-20', saturday: null, sunday: null },
     managers: [],
   },
 ];
@@ -240,6 +254,55 @@ describe('HeaderLocation — окошко контактов', () => {
     expect(dialog).toHaveClass('tooltip');
     expect(dialog).toHaveClass('tooltip_side_bottom');
     expect(dialog).toHaveClass('tooltipWide');
+  });
+
+  it('показывает режим работы салона; при действующем временном — и его, и обычный', () => {
+    render(<HeaderLocation />);
+    hover(screen.getByRole('button', { name: 'г. Мурманск' }));
+    pass(200);
+
+    const dialog = getDialog() as HTMLElement;
+    const first = within(dialog).getByText('Салон на Ленинградской').closest('li') as HTMLElement;
+    // Временный режим: повод, период по-русски и его строки — одним абзацем
+    expect(
+      within(first).getByText('Отпуск · с 1 по 8 июня 2027: пн-пт: 10-14 · выходной · выходной')
+    ).toBeInTheDocument();
+    // Стандартный режим — тоже, с пометкой «Обычно»
+    const usualLabel = within(first).getByText(/Обычно:/);
+    expect(usualLabel.parentElement).toHaveTextContent(
+      'Обычно: пн-пт: 11-19 · сб: 12-16 · вс: выходной'
+    );
+
+    // Без временного режима — только строки режима салона, без пометки
+    const second = within(dialog).getByText('Салон «Победа»').closest('li') as HTMLElement;
+    expect(within(second).getByText('пн-пт: 10-20')).toBeInTheDocument();
+    expect(within(second).queryByText(/Обычно/)).not.toBeInTheDocument();
+  });
+
+  it('салон без режима работы (старый бэкенд) — окошко без строк режима', () => {
+    const legacy: ContactSalonInfo = {
+      id: 's3',
+      name: 'Салон без режима',
+      address: 'г. Мурманск, пр-т Ленина, д. 10',
+      phone: null,
+      images: [],
+      sortOrder: 0,
+      isPublished: true,
+      managers: [],
+    };
+    mockUsePublicContacts.mockReturnValue(
+      contactsResult({ data: { page: null, salons: [legacy] } })
+    );
+    render(<HeaderLocation />);
+    hover(screen.getByRole('button', { name: 'г. Мурманск' }));
+    pass(200);
+
+    const salon = within(getDialog() as HTMLElement)
+      .getByText('Салон без режима')
+      .closest('li') as HTMLElement;
+    // Только название и адрес
+    expect(within(salon).getByText(legacy.address)).toBeInTheDocument();
+    expect(salon.querySelectorAll('p')).toHaveLength(2);
   });
 
   it('остаётся открытым, когда курсор переходит с кнопки на окошко, и закрывается, когда уходит с него', () => {

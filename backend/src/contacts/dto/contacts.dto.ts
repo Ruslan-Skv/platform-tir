@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
   IsEmail,
   IsInt,
   IsOptional,
@@ -68,6 +69,49 @@ export class ContactSalonManagerDto {
   sortOrder?: number;
 }
 
+/** Режим работы тремя строками — как в подвале сайта */
+export class WorkingHoursDto {
+  @ApiPropertyOptional({ example: 'пн-пт: 11-19' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  weekdays?: string | null;
+
+  @ApiPropertyOptional({ example: 'сб: 12-16' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  saturday?: string | null;
+
+  @ApiPropertyOptional({ example: 'вс: выходной' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  sunday?: string | null;
+}
+
+/** Временный режим работы на период (отпуск, праздники) */
+export class TemporaryWorkingHoursDto extends WorkingHoursDto {
+  /** Повод: «Отпуск», «Праздничные дни» */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  title?: string | null;
+
+  /** Первый день периода (ГГГГ-ММ-ДД, включительно); пусто — без ограничения */
+  @ApiPropertyOptional({ example: '2027-01-01' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  dateFrom?: string | null;
+
+  /** Последний день периода (ГГГГ-ММ-ДД, включительно); пусто — бессрочно */
+  @ApiPropertyOptional({ example: '2027-01-08' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  dateTo?: string | null;
+}
+
 export class CreateContactSalonDto {
   @ApiProperty()
   @IsString()
@@ -97,6 +141,21 @@ export class CreateContactSalonDto {
   @IsOptional()
   @IsString()
   imageUrl?: string | null;
+
+  /** Стандартный режим работы салона; пустые строки — берётся общий режим из подвала */
+  @ApiPropertyOptional({ type: WorkingHoursDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => WorkingHoursDto)
+  workingHours?: WorkingHoursDto;
+
+  /** Временные режимы работы на периоды; пустой массив — удалить все */
+  @ApiPropertyOptional({ type: [TemporaryWorkingHoursDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => TemporaryWorkingHoursDto)
+  temporaryWorkingHours?: TemporaryWorkingHoursDto[];
 
   @ApiPropertyOptional()
   @IsOptional()

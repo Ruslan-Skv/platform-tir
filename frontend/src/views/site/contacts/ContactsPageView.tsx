@@ -1,11 +1,13 @@
 import Link from 'next/link';
 
 import {
+  type ContactSalonInfo,
   type PublicContactsData,
   formatContactPhoneHref,
   getContactImageUrl,
   getContactSalonImages,
 } from '@/shared/lib/contacts';
+import { formatWorkingHoursPeriod, getWorkingHoursLines } from '@/shared/lib/working-hours';
 
 import { ContactSalonGallery } from './ContactSalonGallery';
 import styles from './ContactsPageView.module.css';
@@ -13,6 +15,48 @@ import styles from './ContactsPageView.module.css';
 type ContactsPageViewProps = {
   data: PublicContactsData;
 };
+
+/**
+ * Режим работы салона. Пока действует временный режим (отпуск, праздники), он показан
+ * первым — с поводом и периодом, — а стандартный режим салона подписан под ним:
+ * видны оба.
+ */
+function SalonWorkingHours({ salon }: { salon: ContactSalonInfo }) {
+  const standard = getWorkingHoursLines(salon.workingHours);
+  const temporary = salon.temporaryWorkingHours ?? [];
+  if (standard.length === 0 && temporary.length === 0) return null;
+
+  return (
+    <div className={styles.workingHours}>
+      <h3 className={styles.workingHoursTitle}>Режим работы</h3>
+      {temporary.map((hours, index) => {
+        const period = formatWorkingHoursPeriod(hours);
+        const title = hours.title?.trim() || 'Временный режим';
+        return (
+          <div key={index} className={styles.temporaryHours}>
+            <p className={styles.temporaryTitle}>
+              {title}
+              {period ? ` · ${period}` : ''}
+            </p>
+            <ul className={styles.hoursList}>
+              {getWorkingHoursLines(hours).map((line, lineIndex) => (
+                <li key={lineIndex}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      {temporary.length > 0 ? (
+        <p className={styles.standardLabel}>Стандартный режим работы</p>
+      ) : null}
+      <ul className={styles.hoursList}>
+        {standard.map((line, index) => (
+          <li key={index}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export function ContactsPageView({ data }: ContactsPageViewProps) {
   const pageTitle = data.page?.pageTitle ?? 'Контакты';
@@ -60,6 +104,7 @@ export function ContactsPageView({ data }: ContactsPageViewProps) {
                       <a href={formatContactPhoneHref(salon.phone)}>{salon.phone}</a>
                     </p>
                   ) : null}
+                  <SalonWorkingHours salon={salon} />
                   {salon.managers.length > 0 ? (
                     <div className={styles.managers}>
                       <h3 className={styles.managersTitle}>Менеджеры</h3>

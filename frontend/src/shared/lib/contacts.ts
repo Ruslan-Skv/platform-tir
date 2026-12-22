@@ -1,4 +1,10 @@
 import { publicUploadUrl } from '@/shared/lib/public-upload-url';
+import type {
+  TemporaryWorkingHours,
+  TemporaryWorkingHoursInput,
+  WorkingHours,
+  WorkingHoursInput,
+} from '@/shared/lib/working-hours';
 
 export interface ContactsPageInfo {
   pageTitle: string;
@@ -28,6 +34,16 @@ export interface ContactSalonInfo {
   sortOrder: number;
   isPublished: boolean;
   managers: ContactSalonManagerInfo[];
+  /**
+   * Стандартный режим работы салона. В админке — как заполнено (null — на сайте берётся общий
+   * режим из подвала); в публичной выдаче — уже с подстановкой общего режима.
+   */
+  workingHours?: WorkingHours | null;
+  /**
+   * Временные режимы на периоды (отпуск, праздники): в админке — все, в публичной выдаче —
+   * только действующие сегодня.
+   */
+  temporaryWorkingHours?: TemporaryWorkingHours[];
 }
 
 export interface PublicContactsData {
@@ -52,6 +68,10 @@ export type ContactSalonInput = {
   sortOrder?: number;
   isPublished?: boolean;
   managers?: ContactSalonManagerInput[];
+  /** Стандартный режим работы салона; null — строка берётся из общего режима в подвале */
+  workingHours?: WorkingHoursInput;
+  /** Временные режимы; пустой массив — удалить все */
+  temporaryWorkingHours?: TemporaryWorkingHoursInput[];
 };
 
 export function getContactImageUrl(url: string | null | undefined): string | null {

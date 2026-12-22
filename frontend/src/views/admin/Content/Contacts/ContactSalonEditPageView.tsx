@@ -6,13 +6,24 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import {
+  type TemporaryWorkingHoursFormRow,
+  type WorkingHoursForm,
+  toTemporaryWorkingHoursInput,
+  toWorkingHoursInput,
+  validateTemporaryWorkingHours,
+} from '@/features/contacts/salon-working-hours';
+import {
   createAdminContactSalon,
   getAdminContactSalon,
   updateAdminContactSalon,
   uploadContactPhoto,
 } from '@/shared/api/contacts';
-import type { ContactSalonManagerInput } from '@/shared/lib/contacts';
+import { type FooterWorkingHours, getFooterWorkingHours } from '@/shared/api/home';
+import { companyInfo } from '@/shared/constants/footer';
+import type { ContactSalonInput, ContactSalonManagerInput } from '@/shared/lib/contacts';
 import { getContactImageUrl, getContactImageUrls } from '@/shared/lib/contacts';
+import { getMoscowTodayIso, getPeriodStatus } from '@/shared/lib/effective-periods';
+import { type TemporaryWorkingHours } from '@/shared/lib/working-hours';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
 import { useAdminSaveFeedback } from '@/shared/ui/admin/useAdminSaveFeedback';
 import { SettingsSubPageView } from '@/views/admin/Settings/shared/SettingsSubPageView';
@@ -33,6 +44,9 @@ type FormState = {
   sortOrder: number;
   isPublished: boolean;
   managers: ManagerFormRow[];
+  /** Стандартный режим: пустая строка — на сайте берётся общий режим из подвала */
+  workingHours: WorkingHoursForm;
+  temporaryWorkingHours: TemporaryWorkingHoursFormRow[];
 };
 
 const EMPTY_FORM: FormState = {
@@ -43,6 +57,8 @@ const EMPTY_FORM: FormState = {
   sortOrder: 0,
   isPublished: true,
   managers: [],
+  workingHours: { weekdays: '', saturday: '', sunday: '' },
+  temporaryWorkingHours: [],
 };
 
 function createManagerRow(partial?: Partial<ContactSalonManagerInput>): ManagerFormRow {
@@ -55,6 +71,52 @@ function createManagerRow(partial?: Partial<ContactSalonManagerInput>): ManagerF
     photoUrl: partial?.photoUrl ?? '',
     sortOrder: partial?.sortOrder ?? 0,
   };
+}
+
+function createTemporaryRow(partial?: TemporaryWorkingHours | null): TemporaryWorkingHoursFormRow {
+  return {
+    key: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    title: partial?.title ?? '',
+    dateFrom: partial?.dateFrom ?? '',
+    dateTo: partial?.dateTo ?? '',
+    weekdays: partial?.weekdays ?? '',
+    saturday: partial?.saturday ?? '',
+    sunday: partial?.sunday ?? '',
+  };
+}
+
+/** Три строки режима — пн-пт, суббота, воскресенье; в placeholder — что покажется вместо пустой. */
+function WorkingHoursFields({
+  lines,
+  placeholders,
+  onChange,
+}: {
+  lines: WorkingHoursForm;
+  placeholders: { weekdays: string; saturday: string; sunday: string };
+  onChange: (lines: WorkingHoursForm) => void;
+}) {
+  const fields: Array<{ key: keyof WorkingHoursForm; label: string }> = [
+    { key: 'weekdays', label: 'Пн–Пт' },
+    { key: 'saturday', label: 'Суббота' },
+    { key: 'sunday', label: 'Воскресенье' },
+  ];
+
+  return (
+    <div className={styles.workingHoursGrid}>
+      {fields.map(({ key, label }) => (
+        <label key={key} className={styles.field}>
+          <span>{label}</span>
+          <input
+            type="text"
+            maxLength={100}
+            value={lines[key]}
+            placeholder={placeholders[key]}
+            onChange={(e) => onChange({ ...lines, [key]: e.target.value })}
+          />
+        </label>
+      ))}
+    </div>
+  );
 }
 
 type ContactSalonEditPageViewProps = {
@@ -126,8 +188,23 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  /** Общий режим из подвала — подсказка в полях: какая строка покажется на сайте вместо пустой */
+  const [generalWorkingHours, setGeneralWorkingHours] = useState<FooterWorkingHours | null>(null);
   const { saveNoticeVisible, errorMessage, showSaveSuccess, showSaveError, resetSaveFeedback } =
     useAdminSaveFeedback();
+
+  useEffect(() => {
+    let cancelled = false;
+    getFooterWorkingHours()
+      .then((hours) => {
+        if (!cancelled) setGeneralWorkingHours(hours);
+      })
+      // Подсказка не критична: не загрузился общий режим — поля с примерами из констант
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     if (!salonId) return;
@@ -139,6 +216,14 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
       images: getContactImageUrls(data.images),
       sortOrder: data.sortOrder,
       isPublished: data.isPublished,
+      workingHours: {
+        weekdays: data.workingHours?.weekdays ?? '',
+        saturday: data.workingHours?.saturday ?? '',
+        sunday: data.workingHours?.sunday ?? '',
+      },
+      temporaryWorkingHours: (data.temporaryWorkingHours ?? []).map((hours) =>
+        createTemporaryRow(hours)
+      ),
       managers: data.managers.map((m) =>
         createManagerRow({
           name: m.name,
@@ -160,7 +245,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
       .finally(() => setLoading(false));
   }, [isNew, load, showSaveError]);
 
-  const updateField = <K extends keyof Omit<FormState, 'managers'>>(
+  const updateField = <K extends keyof Omit<FormState, 'managers' | 'temporaryWorkingHours'>>(
     key: K,
     value: FormState[K]
   ) => {
@@ -185,6 +270,29 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
     setForm((prev) => ({
       ...prev,
       managers: prev.managers.filter((m) => m.key !== key),
+    }));
+  };
+
+  const updateTemporary = (key: string, patch: Partial<TemporaryWorkingHoursFormRow>) => {
+    setForm((prev) => ({
+      ...prev,
+      temporaryWorkingHours: prev.temporaryWorkingHours.map((row) =>
+        row.key === key ? { ...row, ...patch } : row
+      ),
+    }));
+  };
+
+  const addTemporary = () => {
+    setForm((prev) => ({
+      ...prev,
+      temporaryWorkingHours: [...prev.temporaryWorkingHours, createTemporaryRow()],
+    }));
+  };
+
+  const removeTemporary = (key: string) => {
+    setForm((prev) => ({
+      ...prev,
+      temporaryWorkingHours: prev.temporaryWorkingHours.filter((row) => row.key !== key),
     }));
   };
 
@@ -253,6 +361,12 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
     setSaving(true);
     resetSaveFeedback();
     try {
+      const periodError = validateTemporaryWorkingHours(form.temporaryWorkingHours);
+      if (periodError) {
+        showSaveError(periodError);
+        return;
+      }
+
       const managers = form.managers
         .filter((m) => m.name.trim())
         .map((m, index) => ({
@@ -264,7 +378,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
           sortOrder: m.sortOrder ?? index,
         }));
 
-      const payload = {
+      const payload: ContactSalonInput = {
         name: form.name.trim(),
         address: form.address.trim(),
         phone: form.phone.trim() || null,
@@ -272,6 +386,8 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
         sortOrder: form.sortOrder,
         isPublished: form.isPublished,
         managers,
+        workingHours: toWorkingHoursInput(form.workingHours),
+        temporaryWorkingHours: toTemporaryWorkingHoursInput(form.temporaryWorkingHours),
       };
 
       if (isNew) {
@@ -292,6 +408,18 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
   };
 
   const photosFull = form.images.length >= MAX_SALON_PHOTOS;
+
+  // Пустая строка на сайте заменяется: у стандартного режима — общим режимом из подвала
+  // (пока тот не загрузился или не загрузился вовсе — как в подвале по умолчанию), у временного
+  // периода — строкой стандартного режима салона
+  const general = generalWorkingHours ?? companyInfo.workingHours;
+  const generalLines = [general.weekdays, general.saturday, general.sunday].join(', ');
+  const standardLines: WorkingHoursForm = {
+    weekdays: form.workingHours.weekdays.trim() || general.weekdays,
+    saturday: form.workingHours.saturday.trim() || general.saturday,
+    sunday: form.workingHours.sunday.trim() || general.sunday,
+  };
+  const today = getMoscowTodayIso();
 
   if (loading) {
     return (
@@ -427,6 +555,114 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
                 : 'Загрузить фото'}
           </button>
         </div>
+
+        <section className={styles.workingHoursSection}>
+          <h3>Режим работы салона</h3>
+          <p className={styles.hint}>
+            Общий режим в подвале сайта: {generalLines}. Оставьте строку пустой — на сайте покажется
+            общая.
+          </p>
+          <WorkingHoursFields
+            lines={form.workingHours}
+            placeholders={general}
+            onChange={(lines) => updateField('workingHours', lines)}
+          />
+        </section>
+
+        <section className={styles.workingHoursSection}>
+          <div className={styles.workingHoursHeader}>
+            <h3>Временный режим работы</h3>
+            <button
+              data-admin-mutation
+              type="button"
+              className={styles.addPeriodButton}
+              onClick={addTemporary}
+            >
+              + Добавить период
+            </button>
+          </div>
+          <p className={styles.hint}>
+            На время отпуска или праздников. Пока период действует, на сайте показываются и
+            временный, и стандартный режим салона. Пустая строка периода — как в стандартном режиме.
+          </p>
+          {form.temporaryWorkingHours.length === 0 ? (
+            <p className={styles.empty}>Временных режимов нет.</p>
+          ) : (
+            form.temporaryWorkingHours.map((row, index) => {
+              // Статус — по датам в форме, а не сохранённым: видно, начнёт ли период
+              // действовать до сохранения
+              const status = getPeriodStatus(row, today);
+              return (
+                <div key={row.key} className={styles.periodCard}>
+                  <div className={styles.periodCardHeader}>
+                    <p className={styles.periodCardTitle}>
+                      {`Временный режим ${index + 1}`}
+                      {status === 'current' ? (
+                        <span className={`${styles.badge} ${styles.periodStatus}`}>
+                          Действует сейчас
+                        </span>
+                      ) : null}
+                      {status === 'past' ? (
+                        <span className={`${styles.badgeMuted} ${styles.periodStatus}`}>
+                          Период закончился
+                        </span>
+                      ) : null}
+                    </p>
+                    <button
+                      data-admin-mutation
+                      type="button"
+                      className={styles.removeManagerButton}
+                      onClick={() => removeTemporary(row.key)}
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                  <div className={styles.workingHoursGrid}>
+                    <label className={styles.field}>
+                      <span>Повод</span>
+                      <input
+                        type="text"
+                        maxLength={100}
+                        value={row.title}
+                        onChange={(e) => updateTemporary(row.key, { title: e.target.value })}
+                        placeholder="Отпуск, праздники"
+                      />
+                    </label>
+                    <label className={styles.field}>
+                      <span>Действует с</span>
+                      <input
+                        type="date"
+                        value={row.dateFrom}
+                        max={row.dateTo || undefined}
+                        onChange={(e) => updateTemporary(row.key, { dateFrom: e.target.value })}
+                      />
+                    </label>
+                    <label className={styles.field}>
+                      <span>По (включительно)</span>
+                      <input
+                        type="date"
+                        value={row.dateTo}
+                        min={row.dateFrom || undefined}
+                        onChange={(e) => updateTemporary(row.key, { dateTo: e.target.value })}
+                      />
+                    </label>
+                  </div>
+                  <WorkingHoursFields
+                    lines={row}
+                    placeholders={standardLines}
+                    onChange={(lines) =>
+                      updateTemporary(row.key, {
+                        weekdays: lines.weekdays,
+                        saturday: lines.saturday,
+                        sunday: lines.sunday,
+                      })
+                    }
+                  />
+                </div>
+              );
+            })
+          )}
+        </section>
 
         <section className={styles.managersSection}>
           <div className={styles.managersHeader}>

@@ -71,6 +71,39 @@
   font-weight: 600;
 }
 
+/* Режим работы салона: строки стандартного режима с иконкой часов; пока действует
+ * временный режим (отпуск, праздники) — он выше, акцентом, а стандартный — с пометкой «Обычно» */
+.workingHours {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+}
+
+.hoursLine {
+  display: flex;
+  gap: 0.375rem;
+  margin: 0.125rem 0 0;
+  opacity: 0.82;
+}
+
+.hoursIcon {
+  flex-shrink: 0;
+  height: 0.875rem;
+  margin-top: 0.125rem;
+  width: 0.875rem;
+}
+
+.temporaryLine {
+  color: var(--color-accent);
+  font-weight: 500;
+  margin: 0.125rem 0 0;
+}
+
+/* «Обычно:» перед стандартным режимом, когда показан и временный */
+.usualLabel {
+  opacity: 0.75;
+}
+
 .managers {
   display: flex;
   flex-direction: column;
@@ -164,4 +197,10 @@
 :where(html[data-theme='dark'], [data-app-theme='dark']) .statusLink:hover,
 :where(html[data-theme='dark'], [data-app-theme='dark']) .allContacts:hover {
   color: #ffffff;
+}
+
+/* Действующий временный режим — акцентом; акцентный красный на тёмном «стекле» блёкнет,
+ * поэтому в тёмной теме строка светлее */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .temporaryLine {
+  color: #f9a8d4;
 }

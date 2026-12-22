@@ -108,7 +108,8 @@
 }
 
 .badge,
-.badgeMuted {
+.badgeMuted,
+.badgeActive {
   display: inline-block;
   margin-top: var(--admin-space-sm);
   padding: 0.1rem 0.45rem;
@@ -124,6 +125,12 @@
 .badgeMuted {
   background: var(--admin-surface-muted, #f3f4f6);
   color: var(--admin-text-muted);
+}
+
+/* В салоне сейчас действует временный режим — заметка в списке салонов */
+.badgeActive {
+  background: var(--admin-info-soft, #f0f9ff);
+  color: var(--admin-info, #2563eb);
 }
 
 .cardActions {
@@ -158,19 +165,24 @@
   max-width: 42rem;
 }
 
-.managersHeader {
+/* Заголовок секции с кнопкой добавления: менеджеры и временные режимы */
+.managersHeader,
+.workingHoursHeader {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--admin-space-md);
 }
 
-.managersHeader h3 {
+.managersHeader h3,
+.workingHoursHeader h3,
+.workingHoursSection h3 {
   margin: 0;
   font-size: 1rem;
 }
 
-.addManagerButton {
+.addManagerButton,
+.addPeriodButton {
   border: 1px dashed var(--admin-border);
   background: transparent;
   color: var(--admin-accent);
@@ -180,7 +192,9 @@
   font: inherit;
 }
 
-.managerCard {
+/* Карточка в форме: менеджер или временный период */
+.managerCard,
+.periodCard {
   display: grid;
   gap: var(--admin-space-md);
   padding: var(--admin-space-lg);
@@ -189,17 +203,37 @@
   background: var(--admin-surface-muted, #fafafa);
 }
 
-.managerCardHeader {
+.managerCardHeader,
+.periodCardHeader {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--admin-space-md);
 }
 
-.managerCardTitle {
+.managerCardTitle,
+.periodCardTitle {
   margin: 0;
   font-size: 0.9rem;
   color: var(--admin-text-secondary);
+}
+
+/* Статус периода («Действует сейчас») — следом за названием карточки */
+.periodStatus {
+  margin-left: var(--admin-space-md);
+}
+
+/* Режим работы: секция формы и три строки режима в ряд (пн-пт, суббота, воскресенье) */
+.workingHoursSection {
+  display: grid;
+  gap: var(--admin-space-lg);
+  max-width: 42rem;
+}
+
+.workingHoursGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--admin-space-lg);
 }
 
 .removeManagerButton {
@@ -333,5 +367,9 @@
 
   .cardActions {
     flex-direction: row;
+  }
+
+  .workingHoursGrid {
+    grid-template-columns: 1fr;
   }
 }

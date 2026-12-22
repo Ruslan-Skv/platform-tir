@@ -1,6 +1,6 @@
 'use client';
 
-import { MapPinIcon } from '@heroicons/react/24/outline';
+import { ClockIcon, MapPinIcon } from '@heroicons/react/24/outline';
 
 import React from 'react';
 
@@ -9,7 +9,12 @@ import Link from 'next/link';
 import type { UseQueryResult } from '@tanstack/react-query';
 
 import { companyInfo } from '@/shared/constants/footer';
-import { type PublicContactsData, formatContactPhoneHref } from '@/shared/lib/contacts';
+import {
+  type ContactSalonInfo,
+  type PublicContactsData,
+  formatContactPhoneHref,
+} from '@/shared/lib/contacts';
+import { formatWorkingHours, formatWorkingHoursPeriod } from '@/shared/lib/working-hours';
 
 import styles from './ContactsPopover.module.css';
 
@@ -18,6 +23,42 @@ export interface ContactsPopoverProps {
   contacts: UseQueryResult<PublicContactsData>;
   /** Закрыть окошко — по клику на ссылку «Все контакты». */
   onClose: () => void;
+}
+
+/**
+ * Режим работы салона в окошке — строки через «·». Пока действует временный режим
+ * (отпуск, праздники), он выше акцентом, а стандартный — под ним с пометкой «Обычно».
+ */
+function PopoverWorkingHours({ salon }: { salon: ContactSalonInfo }) {
+  const usual = formatWorkingHours(salon.workingHours);
+  const temporary = salon.temporaryWorkingHours ?? [];
+  if (!usual && temporary.length === 0) return null;
+
+  return (
+    <div className={styles.workingHours}>
+      {temporary.map((hours, index) => {
+        const period = formatWorkingHoursPeriod(hours);
+        const lines = formatWorkingHours(hours);
+        const title = hours.title?.trim() || 'Временный режим';
+        return (
+          <p key={index} className={styles.temporaryLine}>
+            {title}
+            {period ? ` · ${period}` : ''}
+            {lines ? `: ${lines}` : ''}
+          </p>
+        );
+      })}
+      {usual ? (
+        <p className={styles.hoursLine}>
+          <ClockIcon className={styles.hoursIcon} aria-hidden />
+          <span>
+            {temporary.length > 0 ? <span className={styles.usualLabel}>Обычно: </span> : null}
+            {usual}
+          </span>
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 /**
@@ -66,6 +107,7 @@ export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
                   {salon.phone}
                 </a>
               ) : null}
+              <PopoverWorkingHours salon={salon} />
               {salon.managers.length > 0 && (
                 <ul className={styles.managers} aria-label="Менеджеры">
                   {salon.managers.map((manager) => (

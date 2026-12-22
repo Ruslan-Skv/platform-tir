@@ -11,6 +11,7 @@ import {
   updateAdminContactsPage,
 } from '@/shared/api/contacts';
 import type { ContactSalonInfo, ContactsPageInfo } from '@/shared/lib/contacts';
+import { formatWorkingHours } from '@/shared/lib/working-hours';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
 import { useAdminSaveFeedback } from '@/shared/ui/admin/useAdminSaveFeedback';
@@ -152,42 +153,63 @@ export function ContactsAdminPageView() {
           <p className={styles.empty}>Салонов пока нет.</p>
         ) : (
           <div className={styles.list}>
-            {salons.map((salon) => (
-              <div key={salon.id} className={styles.card}>
-                <div>
-                  <h3 className={styles.cardTitle}>{salon.name}</h3>
-                  <p className={styles.cardMeta}>{salon.address}</p>
-                  {salon.phone ? <p className={styles.cardMeta}>{salon.phone}</p> : null}
-                  {salon.images.length > 0 ? (
-                    <p className={styles.cardMeta}>Фото: {salon.images.length}</p>
-                  ) : null}
-                  {salon.managers.length > 0 ? (
-                    <p className={styles.cardMeta}>Менеджеров: {salon.managers.length}</p>
-                  ) : null}
-                  {!salon.isPublished ? (
-                    <span className={styles.badgeMuted}>Скрыт</span>
-                  ) : (
-                    <span className={styles.badge}>Опубликован</span>
-                  )}
+            {salons.map((salon) => {
+              // Действует ли временный режим сегодня — считает бэкенд в часовом поясе компании
+              const activeTemporary =
+                salon.temporaryWorkingHours?.filter((hours) => hours.active) ?? [];
+              const temporaryCount = salon.temporaryWorkingHours?.length ?? 0;
+              return (
+                <div key={salon.id} className={styles.card}>
+                  <div>
+                    <h3 className={styles.cardTitle}>{salon.name}</h3>
+                    <p className={styles.cardMeta}>{salon.address}</p>
+                    {salon.phone ? <p className={styles.cardMeta}>{salon.phone}</p> : null}
+                    {/* Как заполнено: пустые строки салона на сайте заменяет общий режим из подвала */}
+                    <p className={styles.cardMeta}>
+                      Режим: {formatWorkingHours(salon.workingHours) || 'как в подвале сайта'}
+                    </p>
+                    {temporaryCount > 0 ? (
+                      <p className={styles.cardMeta}>Временных режимов: {temporaryCount}</p>
+                    ) : null}
+                    {salon.images.length > 0 ? (
+                      <p className={styles.cardMeta}>Фото: {salon.images.length}</p>
+                    ) : null}
+                    {salon.managers.length > 0 ? (
+                      <p className={styles.cardMeta}>Менеджеров: {salon.managers.length}</p>
+                    ) : null}
+                    {activeTemporary.length > 0 ? (
+                      <p className={styles.badgeActive}>
+                        Временный режим действует:{' '}
+                        {activeTemporary
+                          .map((hours) => hours.title?.trim() || 'без названия')
+                          .join(', ')}
+                      </p>
+                    ) : null}
+                    {!salon.isPublished ? (
+                      <span className={styles.badgeMuted}>Скрыт</span>
+                    ) : (
+                      <span className={styles.badge}>Опубликован</span>
+                    )}
+                  </div>
+                  <div className={styles.cardActions}>
+                    <Link
+                      href={`/admin/content/contacts/salons/${salon.id}`}
+                      className={styles.editLink}
+                    >
+                      Редактировать
+                    </Link>
+                    <button
+                      data-admin-mutation
+                      type="button"
+                      className={styles.deleteButton}
+                      onClick={() => setDeleteTarget({ id: salon.id, name: salon.name })}
+                    >
+                      Удалить
+                    </button>
+                  </div>
                 </div>
-                <div className={styles.cardActions}>
-                  <Link
-                    href={`/admin/content/contacts/salons/${salon.id}`}
-                    className={styles.editLink}
-                  >
-                    Редактировать
-                  </Link>
-                  <button
-                    data-admin-mutation
-                    type="button"
-                    className={styles.deleteButton}
-                    onClick={() => setDeleteTarget({ id: salon.id, name: salon.name })}
-                  >
-                    Удалить
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

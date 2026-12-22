@@ -787,16 +787,20 @@ model MissionPageBlock {
 }
 
 model ContactSalon {
-  id          String                @id @default(cuid())
-  name        String
-  address     String                @db.Text
-  phone       String?
-  images      Json                  @default("[]") // string[] — фото салона в порядке показа, первое — основное
-  sortOrder   Int                   @default(0)
-  isPublished Boolean               @default(true)
-  createdAt   DateTime              @default(now())
-  updatedAt   DateTime              @updatedAt
-  managers    ContactSalonManager[]
+  id                    String                @id @default(cuid())
+  name                  String
+  address               String                @db.Text
+  phone                 String?
+  images                Json                  @default("[]") // string[] — фото салона в порядке показа, первое — основное
+  workingHoursWeekdays  String? // Стандартный режим работы салона: «пн-пт: 11-19»; пусто — общий режим из подвала (FooterBlock)
+  workingHoursSaturday  String?
+  workingHoursSunday    String?
+  temporaryWorkingHours Json                  @default("[]") // Временный режим на период (отпуск, праздники): { title, dateFrom, dateTo, weekdays, saturday, sunday }[]
+  sortOrder             Int                   @default(0)
+  isPublished           Boolean               @default(true)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  managers              ContactSalonManager[]
 
   @@map("contact_salons")
 }

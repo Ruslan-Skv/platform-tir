@@ -125,6 +125,20 @@ export async function getPartnerProductsCardSettings(): Promise<PartnerProductsC
   };
 }
 
+export interface FooterWorkingHours {
+  weekdays: string;
+  saturday: string;
+  sunday: string;
+}
+
+/** Общий режим работы из подвала сайта — им на сайте заменяются пустые строки режима салона. */
+export async function getFooterWorkingHours(): Promise<FooterWorkingHours> {
+  const res = await apiFetch(`${API_URL}/home/footer`);
+  if (!res.ok) throw new Error('Не удалось загрузить общий режим работы');
+  const data = await res.json();
+  return data.block.workingHours;
+}
+
 export type FeaturedProductsQueryParams = {
   limit: number;
   primaryFilter: FeaturedProductsPrimaryFilter;
