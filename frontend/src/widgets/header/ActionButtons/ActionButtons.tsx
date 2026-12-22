@@ -12,20 +12,26 @@ import styles from './ActionButtons.module.css';
 export interface ActionButtonsProps {
   onMobileMenuOpen?: () => void;
   mobile?: boolean;
+  /** Иконка слева от номера телефона в ряду шапки — локация компании в «пилюле» липкой шапки. */
+  phoneIcon?: React.ReactNode;
 }
 
 export const ActionButtons: React.FC<ActionButtonsProps> = ({
   onMobileMenuOpen,
   mobile = false,
+  phoneIcon,
 }) => {
   const { measurementModal, callbackModal } = useFormContext();
 
   const phoneBlock = (
     <div className={styles.phoneBlock}>
       <span className={styles.phoneLabel}>Наш телефон</span>
-      <a href="tel:+78152601270" className={styles.phone}>
-        8-(8152)-60-12-70
-      </a>
+      <span className={styles.phoneLine}>
+        {phoneIcon}
+        <a href="tel:+78152601270" className={styles.phone}>
+          8-(8152)-60-12-70
+        </a>
+      </span>
     </div>
   );
 

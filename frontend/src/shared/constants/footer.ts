@@ -30,6 +30,9 @@ export interface SocialLinks {
   vk: SocialLink;
 }
 
+/** Локация компании в шапке публичного сайта: иконка локации + этот город. */
+export const COMPANY_LOCATION = 'г. Мурманск';
+
 export const companyInfo: CompanyInfo = {
   workingHours: {
     weekdays: 'пн-пт: 11-19',

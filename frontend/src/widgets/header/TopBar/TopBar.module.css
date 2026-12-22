@@ -28,25 +28,33 @@
   }
 }
 
+/* Ряд утилит прижат к правому краю. min-width: 0 — развёрнутому поиску может не хватать
+ * места на узком десктопе (ширина ряда больше контейнера): ряду можно сжаться, и тогда
+ * место уступает только поле поиска, а иконки остаются как есть. */
 .utilities {
   align-items: center;
   display: flex;
   gap: 0.1rem;
   margin-left: auto;
+  max-width: 100%;
+  min-width: 0;
 }
 
-/* Оболочка поиска: ширина анимируется здесь, чтобы выпадающий список не резался overflow */
+/* Оболочка поиска: ширина анимируется здесь, чтобы выпадающий список не резался overflow.
+ * Сжимается вместе с рядом (flex-shrink, min-width: 0 — см. .utilities). */
 .searchShell {
   box-sizing: border-box;
-  flex-shrink: 0;
+  flex-shrink: 1;
   margin-right: 0.5rem;
+  min-width: 0;
   width: 11.75rem;
   transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .searchShell:focus-within {
-  /* ~×3: 11.75rem → 35.25rem (~564px); на узком десктопе — по ширине окна */
-  width: min(35.25rem, calc(100vw - 15rem));
+  /* ~×3: 11.75rem → 35.25rem (~564px); на узком десктопе — по ширине окна за вычетом
+   * места под остальной ряд (21rem: локация, иконки, промежутки) */
+  width: min(35.25rem, calc(100vw - 21rem));
 }
 
 @media (prefers-reduced-motion: reduce) {

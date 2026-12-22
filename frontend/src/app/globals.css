@@ -424,7 +424,8 @@ select:focus-visible {
   }
 
   .mainContent {
-    padding-top: 6rem;
+    /* Высота мобильной шапки: ряд логотипа, ряд «локация + телефон», ряд поиска (≈125px) */
+    padding-top: 8rem;
     /* padding-bottom: зазор между контентом страницы и футером (уменьшен для мобильных) */
     padding-bottom: 1.5rem;
   }

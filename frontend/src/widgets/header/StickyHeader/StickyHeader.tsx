@@ -7,6 +7,7 @@ import { Logo } from '@/shared/ui/Logo';
 
 import { ActionButtons } from '../ActionButtons';
 import { CatalogSearchField } from '../CatalogSearchField';
+import { HeaderLocation } from '../HeaderLocation';
 import { MobileHeader } from '../MobileHeader';
 import { Navigation } from '../Navigation';
 import { TopBar } from '../TopBar';
@@ -92,7 +93,7 @@ function StickyHeaderChrome({
       <div className={styles.toolbar}>
         <div className={styles.topBarWrap} aria-hidden={scrolled}>
           {/* Поиск живёт наверху в TopBar, а при прокрутке переезжает в ряд пилюли */}
-          <TopBar catalogSearch={catalogSearch} showSearch={!scrolled} />
+          <TopBar catalogSearch={catalogSearch} showSearch={!scrolled} collapsed={scrolled} />
         </div>
 
         <div className={styles.mainHeader}>
@@ -102,7 +103,21 @@ function StickyHeaderChrome({
               {/* В компактном режиме (пилюля) поиск переезжает из TopBar сюда:
                * компактное поле у телефона, по клику разворачивается */}
               {scrolled && <PillSearch catalogSearch={catalogSearch} />}
-              <ActionButtons onMobileMenuOpen={() => setMobileMenuOpen(!mobileMenuOpen)} />
+              <ActionButtons
+                onMobileMenuOpen={() => setMobileMenuOpen(!mobileMenuOpen)}
+                // Локация компании переезжает из верхней панели к номеру телефона —
+                // только иконка: текст в ряду пилюли не помещается
+                phoneIcon={
+                  scrolled ? (
+                    <HeaderLocation
+                      showLabel={false}
+                      placement="header"
+                      buttonClassName={styles.pillLocation}
+                      iconClassName={styles.pillLocationIcon}
+                    />
+                  ) : undefined
+                }
+              />
             </div>
 
             {isMounted && <MobileHeader catalogSearch={catalogSearch} />}

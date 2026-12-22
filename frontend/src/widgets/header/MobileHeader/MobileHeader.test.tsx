@@ -73,6 +73,12 @@ jest.mock('@/shared/ui/Logo', () => ({
   Logo: () => <a href={mockLogoHref}>На главную</a>,
 }));
 
+// Подпись локации ряда «локация + телефон» — просто текст: иконка и окошко контактов
+// (HeaderLocation) — у компонента локации, здесь не нужны
+jest.mock('../HeaderLocation', () => ({
+  LocationLabel: () => <span>г. Мурманск</span>,
+}));
+
 jest.mock('@/features/auth/context/UserAuthContext', () => ({
   useUserAuth: () => ({ isAuthenticated: false, user: null }),
 }));
@@ -145,12 +151,15 @@ beforeEach(() => {
 });
 
 describe('MobileHeader — классический вариант', () => {
-  it('рисует ряд логотипа с иконками и ряд «Назад» с поиском', () => {
+  it('рисует ряд логотипа с иконками, под ним ряд «локация + телефон» и ряд «Назад» с поиском', () => {
     const { container } = render(<MobileHeader catalogSearch={searchState()} />);
 
     expect(container.firstChild).toHaveClass('mobileHeader');
     expect(screen.getByRole('link', { name: 'На главную' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Позвонить' })).toHaveAttribute(
+    // Иконки телефона в сплошной шапке нет — номер целиком во втором ряду, ссылкой
+    expect(screen.queryByRole('link', { name: 'Позвонить' })).not.toBeInTheDocument();
+    expect(screen.getByText('г. Мурманск')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '8 (8152) 60-12-70' })).toHaveAttribute(
       'href',
       'tel:+78152601270'
     );
@@ -161,7 +170,16 @@ describe('MobileHeader — классический вариант', () => {
     expect(screen.getByRole('button', { name: 'Искать' })).toBeInTheDocument();
   });
 
-  it('при прокрутке ничего не меняется: ни «пилюли», ни кнопок-иконок', () => {
+  it('ряд «локация + телефон» — сразу под рядом логотипа, над рядом поиска', () => {
+    const { container } = render(<MobileHeader catalogSearch={searchState()} />);
+
+    const row = container.querySelector('.locationRow');
+    expect(row).toBeInTheDocument();
+    expect(row?.previousElementSibling).toHaveClass('mobileHeaderRow');
+    expect(row?.nextElementSibling).toHaveClass('mobileSearchRow');
+  });
+
+  it('при прокрутке ничего не меняется: ни «пилюли», ни кнопок-иконок; телефон остаётся в ряду', () => {
     const { container } = render(<MobileHeader catalogSearch={searchState()} />);
 
     scrollTo(600);
@@ -170,6 +188,8 @@ describe('MobileHeader — классический вариант', () => {
     expect(screen.getAllByRole('button', { name: 'Назад' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Записаться на замер' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Поиск' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Позвонить' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '8 (8152) 60-12-70' })).toBeInTheDocument();
   });
 });
 
@@ -186,6 +206,10 @@ describe('MobileHeader — вариант с «пилюлей»', () => {
     // Ряд поиска на месте и доступен
     expect(screen.getByRole('button', { name: 'Назад' })).toBeInTheDocument();
     expect(screen.getByRole('searchbox', { name: 'Поиск' })).toBeInTheDocument();
+    // Телефон — номером в ряду под логотипом, иконки нет
+    expect(screen.getByText('г. Мурманск')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '8 (8152) 60-12-70' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Позвонить' })).not.toBeInTheDocument();
     // Кнопка замера видна всегда — пока только под кнопкой «Назад» из ряда поиска
     expect(screen.getByRole('button', { name: 'Записаться на замер' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Поиск' })).not.toBeInTheDocument();
@@ -213,6 +237,21 @@ describe('MobileHeader — вариант с «пилюлей»', () => {
     expect(container.querySelector('.widgets .widgetMeasurement')).not.toBeInTheDocument();
   });
 
+  it('в «пилюле» телефон — иконкой в ряду логотипа, а ряд «локация + телефон» сворачивается', () => {
+    const { container } = render(<MobileHeader catalogSearch={searchState()} />);
+
+    scrollTo(600);
+
+    const callLink = screen.getByRole('link', { name: 'Позвонить' });
+    expect(callLink).toHaveAttribute('href', 'tel:+78152601270');
+    // Иконка — в ряду логотипа, перед иконкой темы
+    expect(callLink.closest('.mobileHeaderRow')).not.toBeNull();
+    expect(callLink.nextElementSibling).toHaveAccessibleName('Включить тёмную тему');
+    // Ряд с номером свёрнут и скрыт от программ чтения с экрана
+    expect(container.querySelector('.locationRow')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByRole('link', { name: '8 (8152) 60-12-70' })).not.toBeInTheDocument();
+  });
+
   it('наверху страницы шапка возвращается к сплошной, кнопки «Назад» и «Поиск» исчезают', () => {
     const { container } = render(<MobileHeader catalogSearch={searchState()} />);
 
@@ -223,6 +262,9 @@ describe('MobileHeader — вариант с «пилюлей»', () => {
     expect(container.querySelector('.widgets')).not.toBeInTheDocument();
     expect(screen.getByRole('searchbox', { name: 'Поиск' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Записаться на замер' })).toBeInTheDocument();
+    // Телефон — снова номером в ряду под логотипом
+    expect(screen.queryByRole('link', { name: 'Позвонить' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '8 (8152) 60-12-70' })).toBeInTheDocument();
   });
 
   it('превращается с началом прокрутки и остаётся «пилюлей», пока страница не наверху', () => {

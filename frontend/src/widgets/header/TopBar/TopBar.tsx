@@ -22,6 +22,7 @@ import { useSitePublicConfig } from '@/shared/lib/contexts/SitePublicConfigConte
 import { useCart, useCompare, useWishlist } from '@/shared/lib/hooks';
 
 import { CatalogSearchField } from '../CatalogSearchField';
+import { HeaderLocation } from '../HeaderLocation';
 import type { CatalogHeaderSearchState } from '../useCatalogHeaderSearch';
 import styles from './TopBar.module.css';
 
@@ -30,9 +31,15 @@ export interface TopBarProps {
   catalogSearch: CatalogHeaderSearchState | null;
   /** false — без поля поиска (в липкой шапке при прокрутке поиск переезжает в пилюлю) */
   showSearch?: boolean;
+  /** true — панель свернулась (липкая шапка в состоянии прокрутки): окошко локации закрывается */
+  collapsed?: boolean;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({ catalogSearch, showSearch = true }) => {
+export const TopBar: React.FC<TopBarProps> = ({
+  catalogSearch,
+  showSearch = true,
+  collapsed = false,
+}) => {
   const { isDarkTheme, toggleTheme } = useTheme();
   const router = useRouter();
   const [avatarLoadError, setAvatarLoadError] = useState(false);
@@ -78,6 +85,13 @@ export const TopBar: React.FC<TopBarProps> = ({ catalogSearch, showSearch = true
           {showSearch && (
             <CatalogSearchField className={styles.searchShell} catalogSearch={catalogSearch} />
           )}
+          {/* Локация компании — справа от поиска; по наведению открывает контакты.
+              В пилюле вместо неё иконка в ряду иконок-утилит (PillUtilityIcons) */}
+          <HeaderLocation
+            buttonClassName={styles.utilityButton}
+            iconClassName={styles.icon}
+            disabled={collapsed}
+          />
           {/* Сравнение товаров (иконка как в карточках товаров) */}
           <button
             onClick={handleCompareClick}

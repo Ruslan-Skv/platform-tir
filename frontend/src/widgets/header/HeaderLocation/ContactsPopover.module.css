@@ -1,0 +1,157 @@
+/* Содержимое окошка контактов локации (ContactsPopover): салоны с адресами и телефонами,
+ * менеджеры, внизу — ссылка на страницу «Контакты». Набор и начертания — как у текста
+   подсказки знака «Победа» (Logo.module.css: заголовок крупнее и жирнее, остальное —
+   основным цветом подсказки с лёгким осветлением); цвета тёмной темы наследуются. */
+
+.content {
+  display: flex;
+  flex-direction: column;
+}
+
+.status {
+  margin: 0;
+}
+
+.statusLink {
+  color: var(--color-accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.salons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.salon {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.salon + .salon {
+  border-top: 1px solid rgb(31 41 55 / 10%);
+  padding-top: 0.75rem;
+}
+
+.salonName {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+
+.salonAddress {
+  display: flex;
+  gap: 0.375rem;
+  margin: 0;
+  opacity: 0.82;
+}
+
+.salonAddressIcon {
+  flex-shrink: 0;
+  height: 0.875rem;
+  margin-top: 0.125rem;
+  width: 0.875rem;
+}
+
+/* Ссылки — на ширину текста: подчёркивание при наведении только под текстом */
+.salonPhone,
+.managerLink {
+  text-decoration: none;
+  width: fit-content;
+}
+
+.salonPhone {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.managers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+
+.manager {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+}
+
+.managerName {
+  font-weight: 500;
+}
+
+.managerContacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.75rem;
+  opacity: 0.82;
+}
+
+.managerLink {
+  color: inherit;
+}
+
+.salonPhone:hover,
+.salonPhone:active,
+.managerLink:hover,
+.managerLink:active,
+.statusLink:hover {
+  text-decoration: underline;
+}
+
+.allContacts {
+  border-top: 1px solid rgb(31 41 55 / 10%);
+  color: var(--color-accent);
+  font-weight: 600;
+  margin-top: 0.75rem;
+  padding-top: 0.625rem;
+  text-decoration: none;
+  width: fit-content;
+}
+
+.allContacts:hover {
+  text-decoration: underline;
+}
+
+.salonPhone:focus-visible,
+.managerLink:focus-visible,
+.statusLink:focus-visible,
+.allContacts:focus-visible {
+  border-radius: 0.25rem;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Тёмная тема: разделители — светлые, с той же прозрачностью; акцентный красный на тёмном
+ * «стекле» подсказки не читается — ссылки светлые, как текст подсказки, и подчёркнутые */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .salon + .salon,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .allContacts {
+  border-top-color: rgb(243 244 246 / 14%);
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .salonPhone,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .managerLink,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .statusLink,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .allContacts {
+  color: #f3f4f6;
+  text-decoration: underline;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .salonPhone:hover,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .salonPhone:active,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .managerLink:hover,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .managerLink:active,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .statusLink:hover,
+:where(html[data-theme='dark'], [data-app-theme='dark']) .allContacts:hover {
+  color: #ffffff;
+}

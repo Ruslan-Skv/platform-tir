@@ -136,6 +136,44 @@
   }
 }
 
+/* Локация компании в ряду пилюли — иконка слева от номера телефона (вместо кнопки
+ * с названием города из верхней панели). Вид — как у иконок-утилит на дуге пилюли,
+ * цвет — фирменный, как у кнопок шапки (задаёт сам HeaderLocation) */
+.pillLocation {
+  align-items: center;
+  background-color: transparent;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  height: 1.375rem;
+  justify-content: center;
+  padding: 0;
+  transition: scale 0.25s ease;
+  width: 1.375rem;
+}
+
+.pillLocation:hover {
+  scale: 1.15;
+}
+
+.pillLocation:active {
+  scale: 0.95;
+}
+
+.pillLocation:focus {
+  outline: none;
+}
+
+.pillLocation:focus-visible {
+  box-shadow: 0 0 0 2px rgb(var(--color-accent-rgb) / 0.3);
+}
+
+.pillLocationIcon {
+  height: 1.125rem;
+  width: 1.125rem;
+}
+
 /* Обёртка TopBar для плавного сворачивания при прокрутке.
  * overflow: hidden нужен только в сложенном состоянии и во время анимации —
  * в развёрнутом он обрезал бы всплывающие подсказки иконок TopBar и список
@@ -269,7 +307,8 @@
   .toolbar::before,
   .topBarWrap,
   .logoSection,
-  .pillSearch {
+  .pillSearch,
+  .pillLocation {
     transition: none;
   }
 }

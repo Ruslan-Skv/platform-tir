@@ -15,6 +15,13 @@
   line-height: 1;
 }
 
+/* Номер телефона и иконка слева от него — одной строкой */
+.phoneLine {
+  align-items: center;
+  display: flex;
+  gap: 0.375rem;
+}
+
 .phone {
   color: #515151;
   font-size: 1rem;

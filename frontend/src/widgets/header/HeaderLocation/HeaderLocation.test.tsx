@@ -1,0 +1,409 @@
+/**
+ * Локация компании в шапке: кнопка с городом (или только иконкой) и окошко контактов
+ * по наведению. Окошко рисуется в портале — ищем его по всему документу. Контакты
+ * приходят из хука (здесь — заглушка), показ — на таймерах (время продвигаем вручную).
+ * Наведение — как в браузере: React считает вход и уход курсора из mouseover/mouseout.
+ */
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+
+import type { ReactNode } from 'react';
+
+import type { UseQueryResult } from '@tanstack/react-query';
+
+import type { ContactSalonInfo, PublicContactsData } from '@/shared/lib/contacts';
+
+import { HeaderLocation, LocationLabel } from './HeaderLocation';
+
+// Объявление функцией: jest поднимает jest.mock выше остальных строк, фабрика должна видеть её сразу
+function mockCssProxy() {
+  return new Proxy(
+    {},
+    {
+      get: (_, key) => (typeof key === 'string' && key.startsWith('__') ? undefined : String(key)),
+    }
+  );
+}
+
+jest.mock('./HeaderLocation.module.css', mockCssProxy);
+jest.mock('./ContactsPopover.module.css', mockCssProxy);
+jest.mock('@/shared/ui/BadgeTooltip/BadgeTooltip.module.css', mockCssProxy);
+
+const mockState = { pathname: '/' };
+
+jest.mock('next/navigation', () => ({
+  usePathname: () => mockState.pathname,
+}));
+
+jest.mock('next/link', () => {
+  function MockLink({
+    href,
+    className,
+    onClick,
+    children,
+  }: {
+    href: string;
+    className?: string;
+    onClick?: () => void;
+    children?: ReactNode;
+  }) {
+    return (
+      <a
+        href={href}
+        className={className}
+        onClick={(e) => {
+          e.preventDefault();
+          onClick?.();
+        }}
+      >
+        {children}
+      </a>
+    );
+  }
+  return MockLink;
+});
+
+const mockUsePublicContacts = jest.fn();
+jest.mock('@/features/contacts/usePublicContacts', () => ({
+  usePublicContacts: (enabled: boolean) => mockUsePublicContacts(enabled),
+}));
+
+const salons: ContactSalonInfo[] = [
+  {
+    id: 's1',
+    name: 'Салон на Ленинградской',
+    address: 'г. Мурманск, ул. Ленинградская, д. 24',
+    phone: '8 (8152) 60-12-70',
+    imageUrl: null,
+    sortOrder: 0,
+    isPublished: true,
+    managers: [
+      {
+        id: 'm1',
+        name: 'Анна Иванова',
+        phone: '+7 (911) 100-10-10',
+        email: 'anna@example.ru',
+        sortOrder: 0,
+      },
+      { id: 'm2', name: 'Пётр Смирнов', phone: null, email: null, sortOrder: 1 },
+    ],
+  },
+  {
+    id: 's2',
+    name: 'Салон «Победа»',
+    address: 'г. Мурманск, пр-т Ленина, д. 10',
+    phone: null,
+    imageUrl: null,
+    sortOrder: 1,
+    isPublished: true,
+    managers: [],
+  },
+];
+
+function contactsResult(
+  overrides: Partial<UseQueryResult<PublicContactsData>> = {}
+): UseQueryResult<PublicContactsData> {
+  return {
+    data: undefined,
+    isLoading: false,
+    isError: false,
+    ...overrides,
+  } as UseQueryResult<PublicContactsData>;
+}
+
+/** Продвинуть таймеры (мс) — паузы показа/закрытия окошка идут на них. */
+function pass(ms: number) {
+  act(() => {
+    jest.advanceTimersByTime(ms);
+  });
+}
+
+function getDialog(): HTMLElement | null {
+  return screen.queryByRole('dialog', { name: 'Контакты компании' });
+}
+
+function hover(element: HTMLElement) {
+  fireEvent.mouseOver(element);
+}
+
+function unhover(element: HTMLElement) {
+  fireEvent.mouseOut(element);
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  mockState.pathname = '/';
+  mockUsePublicContacts.mockReset();
+  mockUsePublicContacts.mockReturnValue(contactsResult({ data: { page: null, salons } }));
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('HeaderLocation — кнопка', () => {
+  it('с подписью: иконка локации и название города, окошка нет', () => {
+    render(<HeaderLocation />);
+
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(getDialog()).not.toBeInTheDocument();
+    // Пока локацию не трогали, контакты не запрашиваются
+    expect(mockUsePublicContacts).toHaveBeenLastCalledWith(false);
+  });
+
+  it('без подписи («пилюля»): только иконка, название города — доступное имя кнопки', () => {
+    render(<HeaderLocation showLabel={false} />);
+
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+    expect(button).toHaveAttribute('aria-label', 'г. Мурманск');
+    expect(button).toHaveTextContent('');
+    expect(button.querySelector('svg')).toBeInTheDocument();
+  });
+
+  it('вид кнопки и иконки — классами потребителя, иконка локации — с собственным классом цвета', () => {
+    render(<HeaderLocation buttonClassName="utilityButton" iconClassName="icon" />);
+
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+    expect(button).toHaveClass('utilityButton');
+    expect(button).toHaveClass('trigger');
+    const icon = button.querySelector('svg');
+    expect(icon).toHaveClass('icon');
+    expect(icon).toHaveClass('locationIcon');
+  });
+
+  it('LocationLabel — иконка локации и название города одной подписью', () => {
+    const { container } = render(<LocationLabel className="location" iconClassName="icon" />);
+
+    const label = container.firstChild;
+    expect(label).toHaveClass('location');
+    expect(label).toHaveTextContent('г. Мурманск');
+    const icon = (label as HTMLElement).querySelector('svg');
+    expect(icon).toHaveClass('icon');
+    expect(icon).toHaveClass('locationIcon');
+  });
+});
+
+describe('HeaderLocation — окошко контактов', () => {
+  it('по наведению открывается после паузы и показывает салоны, адреса, телефоны и менеджеров', () => {
+    render(<HeaderLocation />);
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+
+    hover(button);
+    expect(mockUsePublicContacts).toHaveBeenLastCalledWith(true);
+    pass(50);
+    expect(getDialog()).not.toBeInTheDocument();
+    pass(100);
+
+    const dialog = getDialog();
+    expect(dialog).toBeInTheDocument();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(button).toHaveAttribute('aria-controls', dialog?.id);
+
+    const first = within(dialog as HTMLElement).getByText('Салон на Ленинградской');
+    const salon = first.closest('li') as HTMLElement;
+    expect(within(salon).getByText('г. Мурманск, ул. Ленинградская, д. 24')).toBeInTheDocument();
+    expect(within(salon).getByRole('link', { name: '8 (8152) 60-12-70' })).toHaveAttribute(
+      'href',
+      'tel:+78152601270'
+    );
+    const anna = within(salon).getByText('Анна Иванова').closest('li') as HTMLElement;
+    expect(within(anna).getByRole('link', { name: '+7 (911) 100-10-10' })).toHaveAttribute(
+      'href',
+      'tel:+79111001010'
+    );
+    expect(within(anna).getByRole('link', { name: 'anna@example.ru' })).toHaveAttribute(
+      'href',
+      'mailto:anna@example.ru'
+    );
+    // Менеджер без контактов — только имя
+    const pyotr = within(salon).getByText('Пётр Смирнов').closest('li') as HTMLElement;
+    expect(within(pyotr).queryByRole('link')).not.toBeInTheDocument();
+
+    const second = within(dialog as HTMLElement)
+      .getByText('Салон «Победа»')
+      .closest('li');
+    expect(second).toBeInTheDocument();
+    // Рамка окошка — та же, что у подсказки знака «Победа» (BadgeTooltip)
+    expect(dialog).toHaveClass('tooltip');
+    expect(dialog).toHaveClass('tooltip_side_bottom');
+    expect(dialog).toHaveClass('tooltipWide');
+  });
+
+  it('остаётся открытым, когда курсор переходит с кнопки на окошко, и закрывается, когда уходит с него', () => {
+    render(<HeaderLocation />);
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+
+    hover(button);
+    pass(200);
+    const dialog = getDialog();
+    expect(dialog).toBeInTheDocument();
+
+    unhover(button);
+    pass(100);
+    // Курсор в пути от кнопки к окошку — пауза перед закрытием ещё не прошла
+    expect(getDialog()).toBeInTheDocument();
+
+    hover(dialog as HTMLElement);
+    pass(500);
+    expect(getDialog()).toBeInTheDocument();
+
+    unhover(dialog as HTMLElement);
+    pass(100);
+    expect(getDialog()).toBeInTheDocument();
+    pass(150);
+    expect(getDialog()).not.toBeInTheDocument();
+  });
+
+  it('не открывается, если курсор просто проехали: ушли раньше паузы показа', () => {
+    render(<HeaderLocation />);
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+
+    hover(button);
+    pass(50);
+    unhover(button);
+    pass(500);
+
+    expect(getDialog()).not.toBeInTheDocument();
+  });
+
+  it('по клику открывается и не закрывается, когда курсор уходит; закрывается кликом вне и по кнопке', () => {
+    render(<HeaderLocation />);
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+
+    // detail: 1 — нажатие мышью
+    fireEvent.click(button, { detail: 1 });
+    const dialog = getDialog();
+    expect(dialog).toBeInTheDocument();
+
+    unhover(button);
+    pass(500);
+    expect(getDialog()).toBeInTheDocument();
+
+    fireEvent.pointerDown(document.body);
+    expect(getDialog()).not.toBeInTheDocument();
+
+    fireEvent.click(button, { detail: 1 });
+    expect(getDialog()).toBeInTheDocument();
+    fireEvent.click(button, { detail: 1 });
+    expect(getDialog()).not.toBeInTheDocument();
+  });
+
+  it('открытое с клавиатуры окошко принимает фокус — первая ссылка; Escape возвращает фокус кнопке', () => {
+    render(<HeaderLocation />);
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+    act(() => {
+      button.focus();
+    });
+
+    // detail: 0 — нажатие Enter или пробелом
+    fireEvent.click(button);
+    const dialog = getDialog();
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog as HTMLElement).getAllByRole('link')[0]).toHaveFocus();
+
+    fireEvent.keyDown(dialog as HTMLElement, { key: 'Escape' });
+    expect(getDialog()).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  it('Escape закрывает окошко, открытое наведением, не трогая фокус вне его', () => {
+    render(<HeaderLocation />);
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+
+    hover(button);
+    pass(200);
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(getDialog()).not.toBeInTheDocument();
+    expect(button).not.toHaveFocus();
+  });
+
+  it('ссылка «Все контакты» ведёт на страницу контактов и закрывает окошко', () => {
+    render(<HeaderLocation />);
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+    hover(button);
+    pass(200);
+
+    fireEvent.click(within(getDialog() as HTMLElement).getByRole('link', { name: 'Все контакты' }));
+
+    expect(getDialog()).not.toBeInTheDocument();
+  });
+
+  it('закрывается при смене страницы', () => {
+    const { rerender } = render(<HeaderLocation />);
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+    hover(button);
+    pass(200);
+    expect(getDialog()).toBeInTheDocument();
+
+    act(() => {
+      mockState.pathname = '/contacts';
+    });
+    rerender(<HeaderLocation />);
+
+    expect(getDialog()).not.toBeInTheDocument();
+  });
+
+  it('когда место шапки скрыто — окошко закрывается и наведение его больше не открывает', () => {
+    const { rerender } = render(<HeaderLocation />);
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+    hover(button);
+    pass(200);
+    expect(getDialog()).toBeInTheDocument();
+
+    rerender(<HeaderLocation disabled />);
+    expect(getDialog()).not.toBeInTheDocument();
+
+    unhover(button);
+    pass(500);
+    hover(button);
+    pass(500);
+    expect(getDialog()).not.toBeInTheDocument();
+  });
+});
+
+describe('HeaderLocation — пока контакты не получены', () => {
+  it('загрузка: статус и ссылка на страницу', () => {
+    mockUsePublicContacts.mockReturnValue(contactsResult({ isLoading: true }));
+    render(<HeaderLocation />);
+    hover(screen.getByRole('button', { name: 'г. Мурманск' }));
+    pass(200);
+
+    const dialog = getDialog() as HTMLElement;
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Загрузка контактов…');
+    expect(within(dialog).getByRole('link', { name: 'Все контакты' })).toHaveAttribute(
+      'href',
+      '/contacts'
+    );
+  });
+
+  it('ошибка загрузки: сообщение и ссылка на страницу', () => {
+    mockUsePublicContacts.mockReturnValue(contactsResult({ isError: true }));
+    render(<HeaderLocation />);
+    hover(screen.getByRole('button', { name: 'г. Мурманск' }));
+    pass(200);
+
+    const dialog = getDialog() as HTMLElement;
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Не удалось загрузить контакты.');
+    expect(within(dialog).getByRole('link', { name: 'Все контакты' })).toBeInTheDocument();
+  });
+
+  it('салоны не заполнены: как на странице «Контакты» — телефон и почта компании', () => {
+    mockUsePublicContacts.mockReturnValue(contactsResult({ data: { page: null, salons: [] } }));
+    render(<HeaderLocation />);
+    hover(screen.getByRole('button', { name: 'г. Мурманск' }));
+    pass(200);
+
+    const dialog = getDialog() as HTMLElement;
+    expect(within(dialog).getByRole('link', { name: '8 (8152) 60-12-70' })).toHaveAttribute(
+      'href',
+      'tel:+78152601270'
+    );
+    expect(within(dialog).getByRole('link', { name: 'skvirya@mail.ru' })).toHaveAttribute(
+      'href',
+      'mailto:skvirya@mail.ru'
+    );
+    expect(within(dialog).queryByRole('list')).not.toBeInTheDocument();
+  });
+});

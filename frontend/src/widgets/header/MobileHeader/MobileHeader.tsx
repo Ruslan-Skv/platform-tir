@@ -17,23 +17,26 @@ import { useRouter } from 'next/navigation';
 import { useUserAuth } from '@/features/auth/context/UserAuthContext';
 import { useFormContext } from '@/features/forms';
 import { useTheme } from '@/features/theme';
+import { companyInfo } from '@/shared/constants/footer';
 import {
   MOBILE_PILL_SCROLL_HYSTERESIS,
   MOBILE_PILL_SCROLL_THRESHOLD,
 } from '@/shared/constants/mobile-nav';
 import { getAvatarUrl, getInitials } from '@/shared/lib/avatar';
+import { formatContactPhoneHref } from '@/shared/lib/contacts';
 import { useSitePublicConfig } from '@/shared/lib/contexts/SitePublicConfigContext';
 import { renderMobileNavSystemIcon } from '@/shared/lib/navigationIcon';
 import { Logo } from '@/shared/ui/Logo';
 import { useMobileNavPopupDismiss } from '@/widgets/mobile-menu';
 
 import headerStyles from '../Header/Header.module.css';
+import { LocationLabel } from '../HeaderLocation';
 import { MobileMoreButton } from '../MobileMoreButton';
 import { type CatalogHeaderSearchState } from '../useCatalogHeaderSearch';
 import { useHeaderScrolled } from '../useHeaderScrolled';
 import styles from './MobileHeader.module.css';
 
-const PHONE_LINK = 'tel:+78152601270';
+const PHONE_LINK = formatContactPhoneHref(companyInfo.phone);
 
 export interface MobileHeaderProps {
   /** Одно состояние поиска на весь header; null — плейсхолдер до Suspense */
@@ -55,7 +58,10 @@ export function MobileHeader({ catalogSearch }: MobileHeaderProps) {
   );
 }
 
-/** Классическая мобильная шапка: ряд логотипа с иконками и под ним «Назад» с поиском. */
+/**
+ * Классическая мобильная шапка: ряд логотипа с иконками, под ним «локация + телефон»
+ * и ряд «Назад» с поиском.
+ */
 function ClassicMobileHeader({ catalogSearch }: MobileHeaderProps) {
   return (
     <div className={headerStyles.mobileHeader}>
@@ -63,6 +69,7 @@ function ClassicMobileHeader({ catalogSearch }: MobileHeaderProps) {
         <Logo hoverSphere />
         <MobileHeaderIcons />
       </div>
+      <LocationRow />
       <div className={headerStyles.mobileSearchRow}>
         <BackButton />
         <RowCatalogSearch catalogSearch={catalogSearch} />
@@ -72,10 +79,11 @@ function ClassicMobileHeader({ catalogSearch }: MobileHeaderProps) {
 }
 
 /**
- * Мобильная шапка с «пилюлей»: в начале страницы — как классическая, при прокрутке ряд
- * с поиском сворачивается и остаётся плавающая «стеклянная» пилюля с логотипом и иконками,
- * а под ней — кнопки-иконки «Назад» и «Поиск» (PillWidgets). «Записаться на замер» висит
- * под «Назад» всегда.
+ * Мобильная шапка с «пилюлей»: в начале страницы — как классическая (ряд логотипа с иконками,
+ * под ним «локация + телефон», затем «Назад» с поиском), при прокрутке оба нижних ряда
+ * сворачиваются и остаётся плавающая «стеклянная» пилюля с логотипом и иконками — телефон
+ * в ней снова иконкой, — а под ней кнопки-иконки «Назад» и «Поиск» (PillWidgets).
+ * «Записаться на замер» висит под «Назад» всегда.
  */
 function FloatingMobileHeader({ catalogSearch }: MobileHeaderProps) {
   const scrolled = useHeaderScrolled(MOBILE_PILL_SCROLL_THRESHOLD, MOBILE_PILL_SCROLL_HYSTERESIS);
@@ -84,8 +92,11 @@ function FloatingMobileHeader({ catalogSearch }: MobileHeaderProps) {
     <div className={scrolled ? `${styles.pill} ${styles.pillScrolled}` : styles.pill}>
       <div className={`${headerStyles.mobileHeaderRow} ${styles.pillRow}`}>
         <Logo hoverSphere />
-        <MobileHeaderIcons iconClassName={styles.pillIcon} />
+        <MobileHeaderIcons iconClassName={styles.pillIcon} showPhone={scrolled} />
       </div>
+
+      {/* Ряд остаётся в DOM, пока сворачивается: иконка телефона уже в ряду логотипа */}
+      <LocationRow hidden={scrolled} />
 
       {/* Ряд остаётся в DOM, пока сворачивается; список подсказок при прокрутке рисует
        * кнопка-поиск — иначе один id списка оказался бы в документе дважды */}
@@ -105,8 +116,33 @@ function FloatingMobileHeader({ catalogSearch }: MobileHeaderProps) {
   );
 }
 
-/** Иконки ряда логотипа: телефон, тема, личный кабинет и бургер «Прочее» (если он в шапке). */
-function MobileHeaderIcons({ iconClassName }: { iconClassName?: string }) {
+/**
+ * Ряд «локация + телефон» под рядом логотипа — пока шапка сплошная (в «пилюле» телефон
+ * показывается иконкой в ряду логотипа). Номер целиком и ссылкой — телефон можно набрать.
+ */
+function LocationRow({ hidden = false }: { hidden?: boolean }) {
+  return (
+    <div className={styles.locationRow} aria-hidden={hidden || undefined}>
+      <LocationLabel className={styles.location} iconClassName={styles.locationIcon} />
+      <a href={PHONE_LINK} className={styles.phone}>
+        {companyInfo.phone}
+      </a>
+    </div>
+  );
+}
+
+/**
+ * Иконки ряда логотипа: телефон (только в «пилюле» — showPhone), тема, личный кабинет
+ * и бургер «Прочее» (если он в шапке).
+ */
+function MobileHeaderIcons({
+  iconClassName,
+  showPhone = false,
+}: {
+  iconClassName?: string;
+  /** true — показать иконку телефона: шапка-«пилюля», ряда с номером под логотипом нет */
+  showPhone?: boolean;
+}) {
   const { isAuthenticated, user } = useUserAuth();
   const { isDarkTheme, toggleTheme } = useTheme();
   const [avatarLoadError, setAvatarLoadError] = useState(false);
@@ -121,9 +157,11 @@ function MobileHeaderIcons({ iconClassName }: { iconClassName?: string }) {
 
   return (
     <>
-      <a href={PHONE_LINK} className={iconClass} aria-label="Позвонить">
-        <PhoneIcon className={headerStyles.mobileHeaderIconSvg} />
-      </a>
+      {showPhone && (
+        <a href={PHONE_LINK} className={`${iconClass} ${styles.pillPhone}`} aria-label="Позвонить">
+          <PhoneIcon className={headerStyles.mobileHeaderIconSvg} />
+        </a>
+      )}
       <button
         type="button"
         className={iconClass}
