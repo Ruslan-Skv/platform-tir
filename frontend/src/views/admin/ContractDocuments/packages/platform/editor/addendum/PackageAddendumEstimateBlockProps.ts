@@ -4,6 +4,7 @@ import type {
   PackageAddendumSlotDiscountType,
   PackageAddendumSlotEstimateBlock,
 } from '../../form/types';
+import type { AddendumObjectMismatchItem } from '../../hooks/estimate/addendumObjectMismatch';
 
 export type EstimateUsageRow = {
   packageId: string;
@@ -37,6 +38,8 @@ export type PackageAddendumEstimateBlockProps = {
   contractEstimateObjectLabel: string;
   addendumAttachablePresets: ContractEstimatePreset[];
   addendumExcludedAttachablePresets: ContractEstimatePreset[];
+  /** Свободные расчёты заказчика из других объектов — не попадают в списки (подсказка). */
+  addendumPresetsBlockedByObject: AddendumObjectMismatchItem[];
   presetToAttach: string;
   setPresetToAttach: (v: string) => void;
   excludedPresetToAttach: string;

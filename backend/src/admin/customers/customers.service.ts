@@ -18,11 +18,7 @@ import {
   buildDisplayContractList,
   findPackagesLinkedToCustomers,
 } from './customer-linked-packages.util';
-import {
-  resolveCustomerDisplayName,
-  resolveCustomerEntityType,
-  resolvePersonDisplayName,
-} from './customer-display.util';
+import { resolveCustomerDisplayName, resolveCustomerEntityType } from './customer-display.util';
 import { ContractDocumentPackageEstimatePresetsService } from '../contract-document-packages/contract-document-package-estimate-presets.service';
 import { ContractDocumentPackageCustomerSyncService } from '../contract-document-packages/customer-sync/contract-document-package-customer-sync.service';
 
@@ -489,7 +485,20 @@ export class CustomersService {
     const [customers, total] = await Promise.all([
       this.prisma.customer.findMany({
         where,
-        include: { updatedBy: { select: customerAuditUserSelect } },
+        include: {
+          updatedBy: { select: customerAuditUserSelect },
+          // Карточка-дубль после объединения: в какую карточку она объединена.
+          mergedInto: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              company: true,
+              entityType: true,
+              extendedProfile: true,
+            },
+          },
+        },
         orderBy: { deletedAt: 'desc' },
         skip,
         take: limit,
@@ -497,34 +506,23 @@ export class CustomersService {
       this.prisma.customer.count({ where }),
     ]);
 
-    const data = customers.map((c) => {
-      const entityType = resolveCustomerEntityType(c);
-      const displayName =
-        entityType === 'PERSON'
-          ? resolvePersonDisplayName(c) || c.email || c.id
-          : (c.company ?? '').trim() ||
-            (() => {
-              const ext = (c.extendedProfile ?? {}) as Record<string, unknown>;
-              const org =
-                typeof ext.organizationName === 'string' ? ext.organizationName.trim() : '';
-              return org;
-            })() ||
-            [c.firstName, c.lastName]
-              .map((x) => (x ?? '').trim())
-              .filter(Boolean)
-              .join(' ') ||
-            c.email ||
-            c.id;
-      return {
-        id: c.id,
-        displayName,
-        email: c.email,
-        phone: c.phone ?? c.phones?.[0] ?? null,
-        entityType: c.entityType ?? null,
-        deletedAt: c.deletedAt!.toISOString(),
-        deletedBy: c.updatedBy,
-      };
-    });
+    const data = customers.map((c) => ({
+      id: c.id,
+      displayName: resolveCustomerDisplayName(c) || c.id,
+      email: c.email,
+      phone: c.phone ?? c.phones?.[0] ?? null,
+      entityType: c.entityType ?? null,
+      deletedAt: c.deletedAt!.toISOString(),
+      deletedBy: c.updatedBy,
+      mergedInto: c.mergedInto
+        ? {
+            id: c.mergedInto.id,
+            displayName: resolveCustomerDisplayName(c.mergedInto) || c.mergedInto.id,
+          }
+        : null,
+      /** Когда карточка объединена (строка дубля обновляется в этот момент). */
+      mergedAt: c.mergedInto ? c.updatedAt.toISOString() : null,
+    }));
 
     return {
       data,
@@ -553,6 +551,13 @@ export class CustomersService {
     const existing = await this.assertCustomerExists(id, { allowTrashed: true });
     if (!existing.deletedAt) {
       throw new BadRequestException('Карточка не в корзине');
+    }
+    // Связи дубля перенесены на основную карточку: восстановление вернуло бы пустую карточку,
+    // хотя выглядит как отмена объединения.
+    if (existing.mergedIntoCustomerId) {
+      throw new BadRequestException(
+        'Карточка объединена с другой: её договоры, замеры и расчёты перенесены на основную карточку. Восстановление создало бы пустой дубль, поэтому отключено.',
+      );
     }
     return this.prisma.customer.update({
       where: { id },

@@ -13,6 +13,7 @@ import { formatCrmAuditActor } from '../shared/crmCustomerDisplay';
 import {
   buildCrmCustomerSnapshotFromDetail,
   crmCustomerHistoryFieldLabel,
+  crmMergeHistorySummary,
   formatCrmCustomerHistoryValue,
 } from '../shared/crmCustomerHistoryFields';
 import panelStyles from './AddCrmCustomerModal.module.css';
@@ -95,6 +96,7 @@ export function CrmCustomerHistoryModal({
             {history.map((entry, index) => {
               const after = snapshotAfterEntry(index, history, currentSnapshot);
               const isCreate = entry.action === 'CREATE';
+              const isMerge = entry.action === 'MERGE';
               const fields =
                 entry.changedFields.length > 0
                   ? entry.changedFields
@@ -120,8 +122,13 @@ export function CrmCustomerHistoryModal({
                           isCreate ? styles.actionCreate : styles.actionUpdate
                         }`}
                       >
-                        {isCreate ? 'Создание' : 'Изменение'}
+                        {isCreate ? 'Создание' : isMerge ? 'Объединение' : 'Изменение'}
                       </span>
+                      {isMerge ? (
+                        <span className={styles.entryFields}>
+                          {crmMergeHistorySummary(entry.snapshot)}
+                        </span>
+                      ) : null}
                       {fields.length > 0 ? (
                         <span className={styles.entryFields}>
                           {fields.map((f) => crmCustomerHistoryFieldLabel(f)).join(', ')}
@@ -133,7 +140,7 @@ export function CrmCustomerHistoryModal({
                     </span>
                   </button>
 
-                  {expandedId === entry.id ? (
+                  {expandedId === entry.id && fields.length > 0 ? (
                     <div className={styles.entryDetails}>
                       <dl data-modal-detail className={styles.changesDetail}>
                         {fields.map((field) => {

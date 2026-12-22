@@ -1082,45 +1082,50 @@ model ServiceOrderItem {
 }
 
 model Customer {
-  id              String            @id @default(cuid())
-  email           String?           @unique
-  phone           String?
+  id                   String            @id @default(cuid())
+  email                String?           @unique
+  phone                String?
   /// Все номера телефонов (первый дублируется в phone для поиска и старых интеграций)
-  phones          String[]          @default([]) @map("phones")
-  firstName       String
-  lastName        String?
-  company         String?
-  position        String?
+  phones               String[]          @default([]) @map("phones")
+  firstName            String
+  lastName             String?
+  company              String?
+  position             String?
   /// PERSON | COMPANY | ENTREPRENEUR — вид заказчика в CRM
-  entityType      String?           @map("entity_type") @db.VarChar(32)
+  entityType           String?           @map("entity_type") @db.VarChar(32)
   /// Реквизиты в формате блока «Заказчик» пакета «Ремонт» (JSON)
-  extendedProfile Json?             @map("extended_profile")
-  source          LeadSource        @default(WEBSITE)
-  status          CustomerStatus    @default(LEAD)
-  stage           DealStage         @default(NEW)
-  dealValue       Decimal?          @db.Decimal(12, 2)
-  notes           String?
-  tags            String[]
-  managerId       String?
-  createdById     String?           @map("created_by_id")
-  updatedById     String?           @map("updated_by_id")
-  isActive        Boolean           @default(true)
-  lastContactAt   DateTime?
-  nextFollowUp    DateTime?
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  extendedProfile      Json?             @map("extended_profile")
+  source               LeadSource        @default(WEBSITE)
+  status               CustomerStatus    @default(LEAD)
+  stage                DealStage         @default(NEW)
+  dealValue            Decimal?          @db.Decimal(12, 2)
+  notes                String?
+  tags                 String[]
+  managerId            String?
+  createdById          String?           @map("created_by_id")
+  updatedById          String?           @map("updated_by_id")
+  isActive             Boolean           @default(true)
+  lastContactAt        DateTime?
+  nextFollowUp         DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
   /// Мягкое удаление: карточка в корзине, не показывается в справочнике
-  deletedAt       DateTime?         @map("deleted_at")
-  manager         User?             @relation("ManagerCustomers", fields: [managerId], references: [id])
-  createdBy       User?             @relation("CustomerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy       User?             @relation("CustomerUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  deals           Deal[]
-  interactions    Interaction[]
-  tasks           Task[]
-  measurements    Measurement[]
-  history         CustomerHistory[]
+  deletedAt            DateTime?         @map("deleted_at")
+  /// Карточка-дубль объединена с основной (суперадмин): все связи перенесены на `mergedInto`, сама в корзине и не восстанавливается.
+  mergedIntoCustomerId String?           @map("merged_into_customer_id")
+  manager              User?             @relation("ManagerCustomers", fields: [managerId], references: [id])
+  createdBy            User?             @relation("CustomerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy            User?             @relation("CustomerUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  mergedInto           Customer?         @relation("CustomerMergedInto", fields: [mergedIntoCustomerId], references: [id], onDelete: SetNull)
+  mergedCards          Customer[]        @relation("CustomerMergedInto")
+  deals                Deal[]
+  interactions         Interaction[]
+  tasks                Task[]
+  measurements         Measurement[]
+  history              CustomerHistory[]
 
   @@index([deletedAt])
+  @@index([mergedIntoCustomerId])
   @@map("customers")
 }
 

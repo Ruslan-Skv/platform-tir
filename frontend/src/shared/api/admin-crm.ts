@@ -1100,7 +1100,8 @@ export async function getCrmCustomer(id: string): Promise<CrmCustomerDetail> {
 
 export interface CrmCustomerHistoryEntry {
   id: string;
-  action: 'CREATE' | 'UPDATE';
+  /** MERGE — объединение карточек: в основной записи `snapshot.mergedFrom`, в дубле `snapshot.mergedInto`. */
+  action: 'CREATE' | 'UPDATE' | 'MERGE';
   changedAt: string;
   changedBy: CrmCustomerAuditUser;
   changedFields: string[];
@@ -1126,6 +1127,10 @@ export interface CrmCustomerTrashRow {
   entityType: string | null;
   deletedAt: string;
   deletedBy: CrmCustomerAuditUser | null;
+  /** Карточка-дубль объединена с основной (суперадмин): в какую; восстановление закрыто. */
+  mergedInto: { id: string; displayName: string } | null;
+  /** Когда карточка объединена (ISO), иначе null. */
+  mergedAt: string | null;
 }
 
 export async function getCrmCustomerTrash(params?: {
@@ -1175,6 +1180,47 @@ export async function restoreCrmCustomer(customerId: string): Promise<void> {
   }
 }
 
+/** Что перенесено с карточки-дубля на основную при объединении. */
+export type CrmCustomerMergeMoved = {
+  documentPackages: number;
+  measurements: number;
+  estimatePresets: number;
+  /** Свободные счета (без договора). */
+  invoices: number;
+  deals: number;
+  interactions: number;
+  tasks: number;
+};
+
+export interface CrmCustomerMergeResult {
+  sourceId: string;
+  targetId: string;
+  moved: CrmCustomerMergeMoved;
+  /** Добавлено в основную карточку из дубля. */
+  added: { phones: string[]; objectAddresses: string[]; email: boolean };
+}
+
+/**
+ * Объединение карточек-дублей (только суперадмин): связи дубля переходят на основную
+ * карточку, дубль уходит в корзину с отметкой «объединена в …» и не восстанавливается.
+ */
+export async function mergeCrmCustomer(params: {
+  sourceCustomerId: string;
+  targetCustomerId: string;
+}): Promise<CrmCustomerMergeResult> {
+  const res = await apiFetch(`${API_URL}/admin/customers/merge`, {
+    method: 'POST',
+    headers: getAdminAuthHeaders(),
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { message?: string | string[] };
+    const message = Array.isArray(err.message) ? err.message[0] : err.message;
+    throw new Error(message || 'Не удалось объединить карточки');
+  }
+  return res.json() as Promise<CrmCustomerMergeResult>;
+}
+
 export interface CrmCustomerDuplicate {
   id: string;
   displayName: string;
@@ -1214,7 +1260,7 @@ export async function checkCrmCustomerDuplicates(params: {
 export interface CrmCustomerLinksCount {
   deals: number;
   measurements: number;
-  contracts: number;
+  /** Договоры-пакеты документов (`formData._linkedCrmCustomerId`). */
   documentPackages: number;
   interactions: number;
   tasks: number;

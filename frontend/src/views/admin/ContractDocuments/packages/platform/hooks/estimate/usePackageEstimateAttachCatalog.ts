@@ -27,6 +27,7 @@ import {
   collectLockedEstimatePresetIdsFromPackageFormData,
 } from '../../form/packageEstimatePresetIds';
 import type { PackageFormData } from '../../form/packageForm';
+import { collectAddendumPresetsBlockedByObject } from './addendumObjectMismatch';
 
 export type PackageEstimateUsageEntry = {
   packageId: string;
@@ -288,10 +289,11 @@ export function usePackageEstimateAttachCatalog({
     attachableEstimatePresets,
   ]);
 
-  const attachableAddendumEstimatePresets = useMemo(() => {
-    if (activeAddendumSlot === null) return [];
-    const objectKey = addendumEstimateObjectKey;
-    if (!objectKey) return [];
+  /**
+   * Свободные расчёты заказчика этого направления: не в смете договора, не в Д/с и не в других
+   * пакетах. Без условия по объекту — основа для списков Д/с и для подсказки «не тот объект».
+   */
+  const freeEstimatePresetsForCustomer = useMemo(() => {
     const usedElsewhere = new Set<string>();
     for (const id of form.estimate.selectedPresetIds ?? []) {
       if (id.trim()) usedElsewhere.add(id.trim());
@@ -301,20 +303,13 @@ export function usePackageEstimateAttachCatalog({
         usedElsewhere.add(id);
       }
     });
-    return estimatePresets
-      .filter((p) => {
-        if (!estimatePresetMatchesPackageDirection(p, packageKind)) return false;
-        if (!isEstimatePresetForLinkedContractCustomer(p, estimateCustomerFilter)) return false;
-        if (usedElsewhere.has(p.id)) return false;
-        if ((estimateUsageById.get(p.id)?.length ?? 0) !== 0) return false;
-        const g = p.groupId ? p.groupId : '__ungrouped__';
-        return g === objectKey;
-      })
-      .slice()
-      .sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+    return estimatePresets.filter((p) => {
+      if (!estimatePresetMatchesPackageDirection(p, packageKind)) return false;
+      if (!isEstimatePresetForLinkedContractCustomer(p, estimateCustomerFilter)) return false;
+      if (usedElsewhere.has(p.id)) return false;
+      return (estimateUsageById.get(p.id)?.length ?? 0) === 0;
+    });
   }, [
-    activeAddendumSlot,
-    addendumEstimateObjectKey,
     form.estimate.selectedPresetIds,
     form.addendumSlots,
     estimatePresets,
@@ -323,7 +318,36 @@ export function usePackageEstimateAttachCatalog({
     packageKind,
   ]);
 
+  const attachableAddendumEstimatePresets = useMemo(() => {
+    if (activeAddendumSlot === null) return [];
+    const objectKey = addendumEstimateObjectKey;
+    if (!objectKey) return [];
+    return freeEstimatePresetsForCustomer
+      .filter((p) => (p.groupId ? p.groupId : '__ungrouped__') === objectKey)
+      .slice()
+      .sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+  }, [activeAddendumSlot, addendumEstimateObjectKey, freeEstimatePresetsForCustomer]);
+
   const attachableAddendumExcludedEstimatePresets = attachableAddendumEstimatePresets;
+
+  /**
+   * Свободные расчёты заказчика из других объектов: в списках Д/с их нет, хотя в разделе
+   * «Расчёты» они выглядят свободными (расчёт создан с адресом из карточки CRM, а объект
+   * договора зафиксирован сметой с другим адресом).
+   */
+  const addendumPresetsBlockedByObject = useMemo(() => {
+    if (activeAddendumSlot === null) return [];
+    return collectAddendumPresetsBlockedByObject({
+      freePresets: freeEstimatePresetsForCustomer,
+      objectKey: addendumEstimateObjectKey,
+      groups: estimateGroups,
+    });
+  }, [
+    activeAddendumSlot,
+    addendumEstimateObjectKey,
+    freeEstimatePresetsForCustomer,
+    estimateGroups,
+  ]);
 
   useEffect(() => {
     if (
@@ -437,6 +461,7 @@ export function usePackageEstimateAttachCatalog({
     attachableForSelectedGroup,
     attachableAddendumEstimatePresets,
     attachableAddendumExcludedEstimatePresets,
+    addendumPresetsBlockedByObject,
     attachBlockedByCrmMismatch,
     attachBlockedByDirectionMismatch,
   };

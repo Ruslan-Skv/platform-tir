@@ -24,6 +24,7 @@ import {
   CONTRACT_SIGNED_REVERT_WINDOW_MS,
   PACKAGE_HUB_MODAL_TITLE,
 } from '../../hub/hubModal/packageHubConstants';
+import type { AddendumObjectMismatchItem } from '../estimate/addendumObjectMismatch';
 
 const STATUS_REVERT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -64,6 +65,8 @@ export type UsePackageAddendumEditorOptions = {
   estimatePresets: ContractEstimatePreset[];
   attachableAddendumEstimatePresets: ContractEstimatePreset[];
   attachableAddendumExcludedEstimatePresets: ContractEstimatePreset[];
+  /** Свободные расчёты заказчика из других объектов — показываются подсказкой. */
+  addendumPresetsBlockedByObject: AddendumObjectMismatchItem[];
   estimateUsageById: Map<string, EstimateUsageRow[]>;
   addendumPresetToAttach: string;
   setAddendumPresetToAttach: React.Dispatch<React.SetStateAction<string>>;
@@ -91,6 +94,7 @@ export function usePackageAddendumEditor({
   estimatePresets,
   attachableAddendumEstimatePresets,
   attachableAddendumExcludedEstimatePresets,
+  addendumPresetsBlockedByObject,
   estimateUsageById,
   addendumPresetToAttach,
   setAddendumPresetToAttach,
@@ -233,6 +237,7 @@ export function usePackageAddendumEditor({
       contractEstimateObjectLabel,
       addendumAttachablePresets: attachableAddendumEstimatePresets,
       addendumExcludedAttachablePresets: attachableAddendumExcludedEstimatePresets,
+      addendumPresetsBlockedByObject,
       presetToAttach: addendumPresetToAttach,
       setPresetToAttach: setAddendumPresetToAttach,
       excludedPresetToAttach: addendumExcludedPresetToAttach,
@@ -304,6 +309,7 @@ export function usePackageAddendumEditor({
     applyAddendumPresetIds,
     attachableAddendumEstimatePresets,
     attachableAddendumExcludedEstimatePresets,
+    addendumPresetsBlockedByObject,
     contractEstimateObjectLabel,
     draggingAddendumEstimatePresetId,
     draggingAddendumExcludedEstimatePresetId,

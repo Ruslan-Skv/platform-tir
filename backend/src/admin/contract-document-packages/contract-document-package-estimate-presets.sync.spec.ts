@@ -143,6 +143,110 @@ describe('ContractDocumentPackageEstimatePresetsService.syncCustomerNameInEstima
   });
 });
 
+describe('ContractDocumentPackageEstimatePresetsService.relinkCustomerInEstimatePresets', () => {
+  function makeService(rows: BlobRow[]) {
+    const upserts: Array<{ kind: ContractDocumentPackageKind; html: string }> = [];
+    const prisma = {
+      contractDocumentGlobalTemplate: {
+        findUnique: jest.fn(
+          async ({ where }: { where: { kind_tab: { kind: ContractDocumentPackageKind } } }) =>
+            rows.find((r) => r.kind === where.kind_tab.kind) ?? null,
+        ),
+        upsert: jest.fn(
+          async ({ create }: { create: { kind: ContractDocumentPackageKind; html: string } }) => {
+            upserts.push({ kind: create.kind, html: create.html });
+            return { id: 'row_' + create.kind };
+          },
+        ),
+      },
+    };
+    return {
+      service: new ContractDocumentPackageEstimatePresetsService(prisma as never),
+      upserts,
+    };
+  }
+
+  const blob = (items: PresetItem[]): string => JSON.stringify({ items, groups: [] });
+
+  it('переносит расчёты дубля на основную карточку во всех направлениях и обновляет имя', async () => {
+    const rows: BlobRow[] = [
+      {
+        kind: ContractDocumentPackageKind.REPAIR,
+        html: blob([
+          {
+            id: 'est_dup',
+            title: 'Бабикова',
+            crmCustomerId: 'cst_dup',
+            customerName: 'Астапов Дмитрий',
+          },
+          {
+            id: 'est_main',
+            title: 'Баумана',
+            crmCustomerId: 'cst_main',
+            customerName: 'Астапов Дмитрий Игоревич',
+          },
+          { id: 'est_other', title: 'Чужой', crmCustomerId: 'cst_x', customerName: 'Иванов' },
+        ]),
+        updatedAt: new Date(),
+      },
+      {
+        kind: ContractDocumentPackageKind.WINDOWS,
+        html: blob([
+          { id: 'w_dup', title: 'Окна', crmCustomerId: 'cst_dup', customerName: 'Астапов Дмитрий' },
+        ]),
+        updatedAt: new Date(),
+      },
+      {
+        kind: ContractDocumentPackageKind.DOORS,
+        html: blob([
+          { id: 'd_other', title: 'Двери', crmCustomerId: 'cst_x', customerName: 'Иванов' },
+        ]),
+        updatedAt: new Date(),
+      },
+    ];
+    const { service, upserts } = makeService(rows);
+
+    const moved = await service.relinkCustomerInEstimatePresets(
+      'cst_dup',
+      'cst_main',
+      'Астапов Дмитрий Игоревич',
+    );
+
+    expect(moved).toBe(2);
+    expect(upserts.map((u) => u.kind).sort()).toEqual(['REPAIR', 'WINDOWS']);
+    const repair = JSON.parse(upserts.find((u) => u.kind === 'REPAIR')!.html);
+    expect(repair.items.find((i: PresetItem) => i.id === 'est_dup')).toMatchObject({
+      crmCustomerId: 'cst_main',
+      customerName: 'Астапов Дмитрий Игоревич',
+    });
+    expect(repair.items.find((i: PresetItem) => i.id === 'est_other').crmCustomerId).toBe('cst_x');
+    const windows = JSON.parse(upserts.find((u) => u.kind === 'WINDOWS')!.html);
+    expect(windows.items[0]).toMatchObject({ crmCustomerId: 'cst_main' });
+  });
+
+  it('идемпотентно: повторный перенос ничего не меняет и не пишет блобы', async () => {
+    const rows: BlobRow[] = [
+      {
+        kind: ContractDocumentPackageKind.REPAIR,
+        html: blob([{ id: 'est_1', title: 'Р', crmCustomerId: 'cst_main', customerName: 'Имя' }]),
+        updatedAt: new Date(),
+      },
+    ];
+    const { service, upserts } = makeService(rows);
+
+    expect(await service.relinkCustomerInEstimatePresets('cst_dup', 'cst_main', 'Имя')).toBe(0);
+    expect(upserts).toHaveLength(0);
+  });
+
+  it('одинаковые или пустые id — нет обращений к базе', async () => {
+    const { service, upserts } = makeService([]);
+    expect(await service.relinkCustomerInEstimatePresets('cst_1', 'cst_1', 'Имя')).toBe(0);
+    expect(await service.relinkCustomerInEstimatePresets('  ', 'cst_2', 'Имя')).toBe(0);
+    expect(await service.relinkCustomerInEstimatePresets('cst_1', '  ', 'Имя')).toBe(0);
+    expect(upserts).toHaveLength(0);
+  });
+});
+
 describe('resolveCustomerDisplayName (снимок имени как на фронте)', () => {
   const { resolveCustomerDisplayName } = jest.requireActual('../customers/customer-display.util');
 

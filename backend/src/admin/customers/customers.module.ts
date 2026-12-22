@@ -3,6 +3,7 @@ import { CustomersService } from './customers.service';
 import { CustomersDirectoryService } from './customers-directory.service';
 import { CustomersCrmService } from './customers-crm.service';
 import { CustomersDuplicatesService } from './customers-duplicates.service';
+import { CustomersMergeService } from './merge/customers-merge.service';
 import { CustomersController } from './customers.controller';
 import { DatabaseModule } from '../../database/database.module';
 import { MoneyMovementsModule } from '../money-movements/money-movements.module';
@@ -17,6 +18,8 @@ import { ContractDocumentPackageCustomerSyncService } from '../contract-document
     CustomersDirectoryService,
     CustomersCrmService,
     CustomersDuplicatesService,
+    // Объединение карточек-дублей (суперадмин): перенос связей дубля на основную карточку.
+    CustomersMergeService,
     // Синхронизация данных заказчика из карточки CRM в расчёты и пакеты документов;
     // подключены напрямую, без тяжёлого модуля пакетов (синхронизации пакетов нужен
     // ещё снимок журнала ДП — MoneyMovementsModule).

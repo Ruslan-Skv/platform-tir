@@ -135,6 +135,15 @@
   margin-top: 2px;
 }
 
+/* Карточка-дубль после объединения: куда перенесены её связи. */
+.entryMerged {
+  color: var(--admin-info-text, #1e40af);
+  font-size: var(--admin-font-size-xs, 0.75rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
 .restoreBtn {
   align-items: center;
   background: linear-gradient(

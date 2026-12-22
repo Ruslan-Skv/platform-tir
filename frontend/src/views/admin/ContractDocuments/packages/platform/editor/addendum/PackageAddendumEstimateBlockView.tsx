@@ -1,5 +1,6 @@
 'use client';
 
+import { formatAddendumObjectMismatchHint } from '../../hooks/estimate/addendumObjectMismatch';
 import {
   PACKAGE_TAB_CARD,
   PACKAGE_TAB_FIELD,
@@ -45,10 +46,22 @@ export function PackageAddendumEstimateBlockView({
   onSlotDiscountChange,
   slotDiscountHint,
   contractEstimateObjectLabel,
+  addendumPresetsBlockedByObject,
   ...sectionProps
 }: PackageAddendumEstimateBlockProps) {
   const readOnly = slot.status === 'SIGNED' || slot.status === 'PAID';
   const accountOrderOnly = layout === 'accountOrderOnly';
+
+  // Подписанное/оплаченное Д/с не редактируется — подсказка о скрытых расчётах не нужна.
+  const objectMismatchHint = readOnly
+    ? null
+    : formatAddendumObjectMismatchHint({
+        items: addendumPresetsBlockedByObject,
+        contractObjectLabel: contractEstimateObjectLabel,
+      });
+  const objectMismatchNode = objectMismatchHint ? (
+    <p className={PACKAGE_TAB_FIELD_HINT}>{objectMismatchHint}</p>
+  ) : null;
 
   const signedLockNotice = readOnly ? (
     <PackageLockNotice>
@@ -74,7 +87,11 @@ export function PackageAddendumEstimateBlockView({
               нельзя определить объект для Д/с.
             </p>
           )}
+          {objectMismatchNode}
         </div>
+      ) : null}
+      {(isWindowsPackage || accountOrderOnly) && objectMismatchNode ? (
+        <div className={PACKAGE_TAB_HINT_STACK}>{objectMismatchNode}</div>
       ) : null}
       <div className={ADDENDUM_SECTION_FIELDS}>
         <PackageAddendumAdditionalWorksSection

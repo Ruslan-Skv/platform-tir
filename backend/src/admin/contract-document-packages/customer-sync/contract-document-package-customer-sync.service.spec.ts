@@ -124,6 +124,52 @@ describe('ContractDocumentPackageCustomerSyncService.syncCustomerInPackages', ()
     });
   });
 
+  it('keepObjectAddress: блок заказчика обновляется, адрес объекта пакета остаётся', async () => {
+    const { service, updates } = makeService([
+      {
+        id: 'pkg_1',
+        status: 'IN_PROGRESS',
+        formData: {
+          ...LINKED,
+          customer: { type: 'PERSON', fullName: 'Астапов Дмитрий', phones: ['+79990001111'] },
+          object: { objectAddress: 'г.Мурманск Бабикова 12 кв 56' },
+        },
+      },
+    ]);
+
+    const updated = await service.syncCustomerInPackages(makeCustomer(), {
+      keepObjectAddress: true,
+    });
+
+    expect(updated).toBe(1);
+    expect(updates[0].formData.customer).toMatchObject({ fullName: 'Гусева Рина Витальевна' });
+    expect(updates[0].formData.object).toMatchObject({
+      objectAddress: 'г.Мурманск Бабикова 12 кв 56',
+    });
+  });
+
+  it('keepObjectAddress: без изменений блока пакет не пишется, даже если адрес в карточке другой', async () => {
+    const customer = makeCustomer();
+    const { service, updates } = makeService([
+      {
+        id: 'pkg_1',
+        status: 'IN_PROGRESS',
+        formData: {
+          ...LINKED,
+          customer: buildPackageCustomerBlockFromCustomerRow(customer),
+          object: { objectAddress: 'Адрес другого объекта' },
+        },
+      },
+    ]);
+
+    const updated = await service.syncCustomerInPackages(customer, {
+      keepObjectAddress: true,
+    });
+
+    expect(updated).toBe(0);
+    expect(updates).toHaveLength(0);
+  });
+
   it('после записи пакета обновляет снимок заказчика в записях журнала ДП', async () => {
     const { service, updates, moneyMovements } = makeService([
       {

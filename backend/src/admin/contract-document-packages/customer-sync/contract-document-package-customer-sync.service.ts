@@ -25,7 +25,15 @@ export class ContractDocumentPackageCustomerSyncService {
     private readonly moneyMovements: MoneyMovementPackageSnapshotService,
   ) {}
 
-  async syncCustomerInPackages(customer: CustomerRowForPackageSync): Promise<number> {
+  /**
+   * `keepObjectAddress` — обновлять только блок «Заказчик», адрес объекта пакета не трогать
+   * (объединение карточек: пакет, перешедший с дубля, сохраняет адрес своего объекта, а не
+   * первый адрес основной карточки).
+   */
+  async syncCustomerInPackages(
+    customer: CustomerRowForPackageSync,
+    options?: { keepObjectAddress?: boolean },
+  ): Promise<number> {
     const customerId = customer.id.trim();
     if (!customerId) return 0;
 
@@ -35,7 +43,7 @@ export class ContractDocumentPackageCustomerSyncService {
     })) as Array<{ id: string; status: string; formData: unknown }>;
 
     const nextBlock = buildPackageCustomerBlockFromCustomerRow(customer);
-    const nextAddress = customerObjectAddressFromRow(customer);
+    const nextAddress = options?.keepObjectAddress ? '' : customerObjectAddressFromRow(customer);
     const nextBlockJson = JSON.stringify(nextBlock);
 
     let updatedCount = 0;

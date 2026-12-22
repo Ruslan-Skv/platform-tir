@@ -4,16 +4,23 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 
 import { useAdminSectionCanEdit } from '@/features/admin/contexts/AdminSectionPermissionContext';
 import {
+  type CrmCustomerDetail,
   type CrmCustomerDuplicate,
   checkCrmCustomerDuplicates,
   createCrmCustomer,
+  getCrmCustomer,
+  updateCrmCustomer,
 } from '@/shared/api/admin-crm';
 import { BadgeTooltip } from '@/shared/ui/BadgeTooltip';
 import { Modal } from '@/shared/ui/Modal';
 import modalStyles from '@/views/admin/Catalog/Components/shared/ComponentCatalogModal.module.css';
 
 import { CrmCustomerFormFields } from '../shared/CrmCustomerFormFields';
-import { normalizeObjectAddresses } from '../shared/crmCustomerExtendedProfile';
+import {
+  crmDetailWithPreferredObjectAddress,
+  normalizeObjectAddresses,
+  parseObjectAddresses,
+} from '../shared/crmCustomerExtendedProfile';
 import {
   computeCrmCustomerFormFillPercent,
   crmCustomerFillPercentHint,
@@ -33,6 +40,7 @@ import {
   isCrmCustomerCreateMinimumFilled,
   validateCrmCustomerForm,
 } from '../shared/crmCustomerFormValidation';
+import { crmObjectAddressesMissingInCard } from '../shared/crmCustomerMerge';
 import { buildPersonExtendedProfileFields, parseFullNameString } from '../shared/crmCustomerName';
 import { formatCrmPhoneDisplay, normalizeCrmPhonesList } from '../shared/crmCustomerPhone';
 import phoneStyles from './AddCrmCustomerModal.module.css';
@@ -91,12 +99,18 @@ export function AddCrmCustomerModal({
   isOpen,
   onClose,
   onCreated,
+  onUseExisting,
   initialDraft,
 }: {
   isOpen: boolean;
   onClose: () => void;
   /** Передаётся тело ответа API создания заказчика (для подстановки в формы и т.п.). */
   onCreated?: (created: unknown) => void;
+  /**
+   * Дубль оказался тем же клиентом: новая карточка не создаётся, вызывающая форма
+   * получает существующую карточку (с добавленными адресами объекта, если они были новые).
+   */
+  onUseExisting?: (detail: CrmCustomerDetail) => void;
   /** Подстановка полей только при открытии модалки (например с формы замера до привязки карточки). */
   initialDraft?: CustomerDraft;
 }) {
@@ -106,6 +120,7 @@ export function AddCrmCustomerModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [duplicates, setDuplicates] = useState<CrmCustomerDuplicate[]>([]);
+  const [usingDuplicateId, setUsingDuplicateId] = useState<string | null>(null);
   const wasOpenRef = useRef(false);
   const initialDraftRef = useRef(initialDraft);
   /** Осознанный обход проверки дублей после показа найденных карточек. */
@@ -124,6 +139,10 @@ export function AddCrmCustomerModal({
 
   const fillPercent = useMemo(() => computeCrmCustomerFormFillPercent(form), [form]);
   const canCreate = useMemo(() => isCrmCustomerCreateMinimumFilled(form), [form]);
+  const hasObjectAddressesDraft = useMemo(
+    () => normalizeObjectAddresses(form.objectAddresses).length > 0,
+    [form.objectAddresses]
+  );
 
   const clearFieldError = useCallback((key: string) => {
     setFieldErrors((prev) => clearCrmCustomerFieldError(prev, key));
@@ -157,6 +176,37 @@ export function AddCrmCustomerModal({
     reset();
     onClose();
   }, [onClose, reset]);
+
+  /** Найденный «дубль» — тот же клиент: не создаём вторую карточку, а добавляем в неё
+   *  новые адреса объекта и отдаём её вызывающей форме. */
+  const handleUseExisting = async (duplicate: CrmCustomerDuplicate) => {
+    if (!canEdit || usingDuplicateId) return;
+    setUsingDuplicateId(duplicate.id);
+    setError(null);
+    try {
+      let detail = await getCrmCustomer(duplicate.id);
+      const toAdd = crmObjectAddressesMissingInCard(detail, form.objectAddresses);
+      if (toAdd.length > 0) {
+        await updateCrmCustomer(duplicate.id, {
+          extendedProfile: {
+            objectAddresses: normalizeObjectAddresses([
+              ...parseObjectAddresses(detail.extendedProfile as Record<string, unknown>),
+              ...toAdd,
+            ]),
+          },
+        });
+        detail = await getCrmCustomer(duplicate.id);
+        // Форма, из которой создаётся карточка, работает с новым объектом — его адрес первым.
+        detail = crmDetailWithPreferredObjectAddress(detail, toAdd[0]);
+      }
+      onUseExisting?.(detail);
+      handleClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Не удалось добавить адрес объекта в карточку');
+    } finally {
+      setUsingDuplicateId(null);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -327,14 +377,31 @@ export function AddCrmCustomerModal({
           <div data-modal-form-group role="alert">
             <p className={phoneStyles.phoneHint}>
               Возможные дубли ({duplicates.length}). Убедитесь, что этого клиента ещё нет в базе.
+              Если это тот же клиент (например, тот же заказчик на новом объекте) — не создавайте
+              вторую карточку: добавьте адрес объекта в существующую.
             </p>
             <ul>
               {duplicates.map((d) => (
-                <li key={d.id}>
-                  <strong>{d.displayName}</strong>
-                  {d.phone || d.phones?.[0] ? ` — тел. ${d.phone ?? d.phones[0]}` : ''}
-                  {d.email ? `, ${d.email}` : ''}
-                  {d.address ? ` — ${d.address}` : ''}
+                <li key={d.id} className={phoneStyles.duplicateItem}>
+                  <span>
+                    <strong>{d.displayName}</strong>
+                    {d.phone || d.phones?.[0] ? ` — тел. ${d.phone ?? d.phones[0]}` : ''}
+                    {d.email ? `, ${d.email}` : ''}
+                    {d.address ? ` — ${d.address}` : ''}
+                  </span>
+                  <button
+                    data-admin-mutation
+                    type="button"
+                    data-modal-btn="secondary"
+                    disabled={submitting || usingDuplicateId !== null}
+                    onClick={() => void handleUseExisting(d)}
+                  >
+                    {usingDuplicateId === d.id
+                      ? 'Сохранение…'
+                      : hasObjectAddressesDraft
+                        ? 'Это тот же клиент — добавить адрес объекта в эту карточку'
+                        : 'Это тот же клиент — использовать эту карточку'}
+                  </button>
                 </li>
               ))}
             </ul>

@@ -306,6 +306,14 @@ export function CrmCustomerSearchPanel({
           }
           setAddCrmCustomerOpen(false);
         }}
+        // Дубль оказался тем же клиентом: форма получает существующую карточку
+        // (с добавленным адресом объекта), вторая карточка не создаётся.
+        onUseExisting={(detail) => {
+          onCustomerApplied(detail);
+          setCrmSearchResults([]);
+          setCrmSearchInput('');
+          setCrmSearchDebounced('');
+        }}
       />
     </>
   );

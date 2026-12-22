@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ArrowsRightLeftIcon,
   ClipboardDocumentListIcon,
   ClockIcon,
   PencilSquareIcon,
@@ -12,9 +13,11 @@ import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react
 import Link from 'next/link';
 
 import { useAdminSectionCanEdit } from '@/features/admin/contexts/AdminSectionPermissionContext';
+import { useAuth } from '@/features/auth/context/AuthContext';
 import {
   type CrmCustomerDetail,
   type CrmCustomerLinksCount,
+  type CrmCustomerMergeResult,
   getCrmCustomer,
   getCrmCustomerLinksCount,
   trashCrmCustomer,
@@ -64,6 +67,7 @@ import formStyles from './AddCrmCustomerModal.module.css';
 import styles from './CrmCustomerDetailModal.module.css';
 import { CrmCustomerHistoryModal } from './CrmCustomerHistoryModal';
 import { CrmCustomerManagerQuestionnaire1Modal } from './CrmCustomerManagerQuestionnaire1Modal';
+import { CrmCustomerMergeModal } from './CrmCustomerMergeModal';
 
 function formatCurrency(value: number): string {
   return new Intl.NumberFormat('ru-RU', {
@@ -166,6 +170,9 @@ export function CrmCustomerDetailModal({
   onTrashed?: () => void;
 }) {
   const { canEdit } = useAdminSectionCanEdit();
+  // Объединение карточек-дублей — только суперадмину (та же проверка на бэкенде).
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
   const [data, setData] = useState<CrmCustomerDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -179,6 +186,7 @@ export function CrmCustomerDetailModal({
   const [showHistory, setShowHistory] = useState(false);
   const [showManagerQuestionnaire, setShowManagerQuestionnaire] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showMerge, setShowMerge] = useState(false);
   const [trashing, setTrashing] = useState(false);
   const [linksCount, setLinksCount] = useState<CrmCustomerLinksCount | null>(null);
 
@@ -211,6 +219,7 @@ export function CrmCustomerDetailModal({
       setShowHistory(false);
       setShowManagerQuestionnaire(false);
       setShowDeleteConfirm(false);
+      setShowMerge(false);
       return;
     }
     void loadCustomer(customerId);
@@ -244,6 +253,19 @@ export function CrmCustomerDetailModal({
     } finally {
       setTrashing(false);
     }
+  };
+
+  const handleMerged = (result: CrmCustomerMergeResult) => {
+    setShowMerge(false);
+    if (result.targetId === customerId) {
+      // Эта карточка — главная: остаётся открытой с обновлёнными данными.
+      void loadCustomer(customerId);
+      onUpdated?.();
+      return;
+    }
+    // Эта карточка — дубль: она ушла в корзину, смотреть больше нечего.
+    onTrashed?.();
+    onClose();
   };
 
   const clearFieldError = useCallback((key: string) => {
@@ -430,6 +452,17 @@ export function CrmCustomerDetailModal({
           >
             <ClockIcon className={styles.editIcon} aria-hidden />
           </button>
+          {isSuperAdmin ? (
+            <button
+              type="button"
+              className={styles.historyBtn}
+              onClick={() => setShowMerge(true)}
+              title="Объединить с другой карточкой (если заказчик внесён в базу дважды)"
+              aria-label="Объединить с другой карточкой"
+            >
+              <ArrowsRightLeftIcon className={styles.editIcon} aria-hidden />
+            </button>
+          ) : null}
           <button
             data-admin-mutation
             type="button"
@@ -712,6 +745,15 @@ export function CrmCustomerDetailModal({
         />
       ) : null}
 
+      {showMerge && data && customerId ? (
+        <CrmCustomerMergeModal
+          isOpen
+          customer={data}
+          onClose={() => setShowMerge(false)}
+          onMerged={handleMerged}
+        />
+      ) : null}
+
       <Modal
         isOpen={showDeleteConfirm}
         onClose={() => {
@@ -731,13 +773,11 @@ export function CrmCustomerDetailModal({
           </p>
           {linksCount && linksCount.total > 0 ? (
             <p className={confirmModalStyles.message} style={{ color: '#b45309' }}>
-              Внимание: к этой карточке привязаны документы — договоров: {linksCount.contracts}
-              {linksCount.documentPackages > 0
-                ? ` (пакетов документов: ${linksCount.documentPackages})`
-                : ''}
-              , замеров: {linksCount.measurements}, сделок: {linksCount.deals}. Если это дубль —
-              сначала переприкрепите документы на основную карточку, иначе они потеряют привязку к
-              заказчику.
+              Внимание: к этой карточке привязаны документы — договоров:{' '}
+              {linksCount.documentPackages}, замеров: {linksCount.measurements}, сделок:{' '}
+              {linksCount.deals}. Если это дубль — не удаляйте, а объедините карточки: документы
+              перейдут на основную
+              {isSuperAdmin ? '' : ' (объединяет суперадмин)'}.
             </p>
           ) : null}
           <div className={confirmModalStyles.actions}>
@@ -749,6 +789,19 @@ export function CrmCustomerDetailModal({
             >
               Отмена
             </button>
+            {isSuperAdmin && linksCount && linksCount.total > 0 ? (
+              <button
+                type="button"
+                className={confirmModalStyles.cancelButton}
+                disabled={trashing}
+                onClick={() => {
+                  setShowDeleteConfirm(false);
+                  setShowMerge(true);
+                }}
+              >
+                Это дубль — объединить
+              </button>
+            ) : null}
             <button
               data-admin-mutation
               type="button"

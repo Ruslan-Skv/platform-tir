@@ -464,6 +464,8 @@ export function CustomersPageView({ model }: CustomersPageViewProps) {
         isOpen={addCustomerOpen}
         onClose={() => setAddCustomerOpen(false)}
         onCreated={bumpListRefresh}
+        // Дубль оказался тем же клиентом: адрес объекта добавлен в существующую карточку.
+        onUseExisting={bumpListRefresh}
       />
     </div>
   );

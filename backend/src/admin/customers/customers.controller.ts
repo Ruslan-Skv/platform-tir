@@ -11,9 +11,11 @@ import {
   Request,
 } from '@nestjs/common';
 import { CustomersService } from './customers.service';
+import { CustomersMergeService } from './merge/customers-merge.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { CreateInteractionDto } from './dto/create-interaction.dto';
+import { MergeCustomersDto } from './dto/merge-customers.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -38,11 +40,29 @@ const CRM_ROLES = [
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...CRM_ROLES)
 export class CustomersController {
-  constructor(private readonly customersService: CustomersService) {}
+  constructor(
+    private readonly customersService: CustomersService,
+    private readonly customersMergeService: CustomersMergeService,
+  ) {}
 
   @Post()
   create(@Body() createCustomerDto: CreateCustomerDto, @Request() req: RequestWithUser) {
     return this.customersService.create(createCustomerDto, req.user?.id);
+  }
+
+  /**
+   * Объединение карточек-дублей: связи дубля переходят на основную карточку, дубль уходит
+   * в корзину с отметкой «объединена в …». Только суперадмин: действие необратимо
+   * (дубль не восстанавливается) и переносит договоры и расчёты.
+   */
+  @Post('merge')
+  @Roles('SUPER_ADMIN')
+  mergeCustomers(@Body() dto: MergeCustomersDto, @Request() req: RequestWithUser) {
+    return this.customersMergeService.merge({
+      sourceId: dto.sourceCustomerId,
+      targetId: dto.targetCustomerId,
+      actorUserId: req.user?.id,
+    });
   }
 
   @Get()

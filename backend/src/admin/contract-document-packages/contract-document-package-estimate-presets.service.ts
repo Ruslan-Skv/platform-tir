@@ -47,16 +47,51 @@ export class ContractDocumentPackageEstimatePresetsService {
     const name = displayName.trim();
     if (!id || !name) return 0;
 
+    return this.mapEstimatePresetsEverywhere((item) => {
+      if (item.crmCustomerId?.trim() !== id) return null;
+      if ((item.customerName ?? '').trim() === name) return null;
+      return { ...item, customerName: name };
+    });
+  }
+
+  /**
+   * Перенос расчётов с карточки-дубля на основную при объединении карточек CRM:
+   * `crmCustomerId` — основная карточка, `customerName` — как у неё. Идемпотентно:
+   * повторный вызов ничего не меняет. Возвращает число перенесённых расчётов.
+   */
+  async relinkCustomerInEstimatePresets(
+    sourceCustomerId: string,
+    targetCustomerId: string,
+    displayName: string,
+  ): Promise<number> {
+    const source = sourceCustomerId.trim();
+    const target = targetCustomerId.trim();
+    if (!source || !target || source === target) return 0;
+
+    return this.mapEstimatePresetsEverywhere((item) => {
+      if (item.crmCustomerId?.trim() !== source) return null;
+      const name = displayName.trim() || (item.customerName ?? '').trim();
+      return { ...item, crmCustomerId: target, customerName: name };
+    });
+  }
+
+  /**
+   * Применяет `map` к расчётам всех направлений и сохраняет изменившиеся блобы.
+   * `map` возвращает новый расчёт или `null` (не менять). Число изменённых расчётов.
+   */
+  private async mapEstimatePresetsEverywhere(
+    map: (item: ContractEstimatePresetDto) => ContractEstimatePresetDto | null,
+  ): Promise<number> {
     let updatedCount = 0;
     for (const kind of Object.values(ContractDocumentPackageKind)) {
       const raw = await this.loadGlobalEstimatePresetsBlobInternal(kind);
       let changed = false;
       const items = raw.items.map((item) => {
-        if (item.crmCustomerId?.trim() !== id) return item;
-        if ((item.customerName ?? '').trim() === name) return item;
+        const next = map(item);
+        if (!next) return item;
         changed = true;
         updatedCount += 1;
-        return { ...item, customerName: name };
+        return next;
       });
       if (!changed) continue;
       const payload = JSON.stringify({ items, groups: raw.groups });

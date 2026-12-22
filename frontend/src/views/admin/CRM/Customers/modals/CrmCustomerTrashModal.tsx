@@ -152,16 +152,33 @@ export function CrmCustomerTrashModal({ isOpen, onClose, onRestored }: CrmCustom
                       Удалён {formatCrmDateTimeLocale(row.deletedAt)} ·{' '}
                       {formatCrmAuditActor(row.deletedBy)}
                     </span>
+                    {row.mergedInto ? (
+                      <span className={styles.entryMerged}>
+                        Объединена в карточку «{row.mergedInto.displayName}»
+                        {row.mergedAt ? ` · ${formatCrmDateTimeLocale(row.mergedAt)}` : ''}
+                      </span>
+                    ) : null}
                   </div>
-                  <button
-                    data-admin-mutation
-                    type="button"
-                    className={styles.restoreBtn}
-                    disabled={restoringId === row.id}
-                    onClick={() => void handleRestore(row.id)}
-                  >
-                    {restoringId === row.id ? '…' : 'Восстановить'}
-                  </button>
+                  {row.mergedInto ? (
+                    <button
+                      type="button"
+                      className={styles.restoreBtn}
+                      disabled
+                      title={`Карточка объединена с «${row.mergedInto.displayName}»: её договоры, замеры и расчёты перенесены туда, а восстановление создало бы пустой дубль.`}
+                    >
+                      Не восстанавливается
+                    </button>
+                  ) : (
+                    <button
+                      data-admin-mutation
+                      type="button"
+                      className={styles.restoreBtn}
+                      disabled={restoringId === row.id}
+                      onClick={() => void handleRestore(row.id)}
+                    >
+                      {restoringId === row.id ? '…' : 'Восстановить'}
+                    </button>
+                  )}
                 </div>
               </article>
             ))}
@@ -196,7 +213,8 @@ export function CrmCustomerTrashModal({ isOpen, onClose, onRestored }: CrmCustom
           <span data-modal-footer-info-icon aria-hidden="true" />
           <span data-modal-footer-info-text>
             Карточки в корзине скрыты из общего справочника заказчиков. Восстановление вернёт
-            клиента в список.
+            клиента в список. Объединённые карточки-дубли не восстанавливаются: их договоры, замеры
+            и расчёты перенесены в основную карточку.
           </span>
         </div>
       </form>

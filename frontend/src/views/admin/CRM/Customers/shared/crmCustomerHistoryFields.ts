@@ -1,6 +1,7 @@
-import type { CrmCustomerDetail } from '@/shared/api/admin-crm';
+import type { CrmCustomerDetail, CrmCustomerMergeMoved } from '@/shared/api/admin-crm';
 
 import { formatCrmEntityType } from './crmCustomerDisplay';
+import { formatCrmMergeMoved } from './crmCustomerMerge';
 import { formatCrmPhoneOrDash } from './crmCustomerPhone';
 
 export const CRM_CUSTOMER_HISTORY_FIELD_LABELS: Record<string, string> = {
@@ -97,4 +98,24 @@ export function formatCrmCustomerHistoryValue(key: string, value: unknown): stri
 
 export function crmCustomerHistoryFieldLabel(key: string): string {
   return CRM_CUSTOMER_HISTORY_FIELD_LABELS[key] ?? key;
+}
+
+/** Строка записи об объединении карточек: что пришло с дубля либо куда карточка объединена. */
+export function crmMergeHistorySummary(snapshot: Record<string, unknown>): string {
+  const mergedFrom = snapshot.mergedFrom;
+  if (typeof mergedFrom === 'object' && mergedFrom !== null && !Array.isArray(mergedFrom)) {
+    const from = mergedFrom as { displayName?: unknown; moved?: unknown };
+    const name = typeof from.displayName === 'string' ? from.displayName.trim() : '';
+    const moved = (
+      typeof from.moved === 'object' && from.moved !== null ? from.moved : {}
+    ) as CrmCustomerMergeMoved;
+    return `Из карточки «${name || '—'}»: ${formatCrmMergeMoved(moved)}`;
+  }
+
+  const mergedInto = snapshot.mergedInto;
+  if (typeof mergedInto === 'object' && mergedInto !== null && !Array.isArray(mergedInto)) {
+    const name = (mergedInto as { displayName?: unknown }).displayName;
+    if (typeof name === 'string' && name.trim()) return `Карточка объединена в «${name.trim()}»`;
+  }
+  return 'Объединение карточек';
 }

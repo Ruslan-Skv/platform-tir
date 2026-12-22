@@ -525,6 +525,7 @@ export function usePackageDocumentEditorController({
     attachableForSelectedGroup,
     attachableAddendumEstimatePresets,
     attachableAddendumExcludedEstimatePresets,
+    addendumPresetsBlockedByObject,
     attachBlockedByCrmMismatch,
     attachBlockedByDirectionMismatch,
   } = usePackageEstimateAttachCatalog({
@@ -706,6 +707,7 @@ export function usePackageDocumentEditorController({
     estimatePresets,
     attachableAddendumEstimatePresets,
     attachableAddendumExcludedEstimatePresets,
+    addendumPresetsBlockedByObject,
     estimateUsageById,
     addendumPresetToAttach,
     setAddendumPresetToAttach,
