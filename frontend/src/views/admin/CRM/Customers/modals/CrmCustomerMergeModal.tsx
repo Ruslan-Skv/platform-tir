@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
   type ClientDirectoryRow,
@@ -16,14 +16,16 @@ import { Modal } from '@/shared/ui/Modal';
 import { extProfileString, formatCrmDateTime } from '../shared/crmCustomerDisplay';
 import { parseObjectAddresses } from '../shared/crmCustomerExtendedProfile';
 import {
+  type CrmMergeSearchStatus,
   crmCustomerPhones,
   crmCustomersSharePhone,
   crmMergeAddedPreview,
   crmMergeSearchSeed,
   defaultMergeTargetId,
+  formatCrmMergeSearchStatus,
 } from '../shared/crmCustomerMerge';
 import { personDisplayNameFromCrmDetail } from '../shared/crmCustomerName';
-import { formatCrmPhoneOrDash } from '../shared/crmCustomerPhone';
+import { formatCrmPhoneDisplay, formatCrmPhoneOrDash } from '../shared/crmCustomerPhone';
 import panelStyles from './AddCrmCustomerModal.module.css';
 import styles from './CrmCustomerMergeModal.module.css';
 import searchStyles from './CrmCustomerSearchPanel.module.css';
@@ -101,12 +103,17 @@ export function CrmCustomerMergeModal({
   const [targetId, setTargetId] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Пользователь ищет вручную (поле поиска показывается только когда нужно). */
+  const [manualSearch, setManualSearch] = useState(false);
+
+  // Окно открыто из карточки заказчика — он и есть предмет поиска: кандидаты ищутся
+  // автоматически по его телефону (цифрами, находятся все карточки с этим номером).
+  const seed = useMemo(() => crmMergeSearchSeed(customer), [customer]);
+  const customerPhones = useMemo(() => crmCustomerPhones(customer), [customer]);
 
   useEffect(() => {
     if (!isOpen) return;
-    // Стартовый запрос — телефон цифрами: находятся все карточки с этим номером.
-    const seed = crmMergeSearchSeed(customer);
-    setQuery(seed);
+    setQuery('');
     setDebouncedQuery(seed);
     setResults([]);
     setSearchError(null);
@@ -114,12 +121,14 @@ export function CrmCustomerMergeModal({
     setTargetId('');
     setError(null);
     setSubmitting(false);
-  }, [isOpen, customer]);
+    setManualSearch(false);
+  }, [isOpen, customer, seed]);
 
+  // Пустое поле = автопоиск по телефону заказчика.
   useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 380);
+    const t = window.setTimeout(() => setDebouncedQuery(query.trim() || seed), 380);
     return () => window.clearTimeout(t);
-  }, [query]);
+  }, [query, seed]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -198,17 +207,42 @@ export function CrmCustomerMergeModal({
     }
   };
 
+  // Подпись над списком: по чему искали (телефон заказчика или введённый запрос) и что нашли.
+  const searchStatus: CrmMergeSearchStatus =
+    debouncedQuery.length < 2
+      ? { state: 'tooShort' }
+      : debouncedQuery === seed
+        ? { state: 'byPhone', count: results.length }
+        : { state: 'byQuery', query: debouncedQuery, count: results.length };
+
+  // Поле поиска появляется, только когда автопоиску по телефону нечего предложить:
+  // у карточки нет телефона, по телефону ничего не найдено или пользователь ищет вручную.
+  const phoneSearchExhausted =
+    Boolean(seed) && !searching && !searchError && debouncedQuery === seed && results.length === 0;
+  const showSearchField = manualSearch || !seed || phoneSearchExhausted;
+
+  // Заказчик, чью карточку объединяем, — справа в заголовке окна.
+  const customerAside = (
+    <div className={styles.customerAside}>
+      <span className={styles.customerAsideName}>{cardName(customer)}</span>
+      {customerPhones.length > 0 ? (
+        <span className={styles.customerAsidePhone}>
+          {customerPhones.map((p) => formatCrmPhoneDisplay(p) || p).join(', ')}
+        </span>
+      ) : null}
+    </div>
+  );
+
   const resultsList = (
     <>
-      {searching ? <p className={searchStyles.customerCrmMuted}>Поиск…</p> : null}
       {searchError ? (
         <p className={searchStyles.customerCrmError} role="alert">
           {searchError}
         </p>
       ) : null}
-      {!searching && !searchError && results.length === 0 ? (
-        <p className={searchStyles.customerCrmMuted}>
-          Другие карточки не найдены — измените запрос (ФИО, телефон, адрес объекта)
+      {!searchError ? (
+        <p className={searchStyles.customerCrmMuted} role="status">
+          {searching ? 'Поиск…' : formatCrmMergeSearchStatus(searchStatus)}
         </p>
       ) : null}
       {!searching && !searchError && results.length > 0 ? (
@@ -248,8 +282,9 @@ export function CrmCustomerMergeModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Объединение карточек клиента"
+      titleAside={customerAside}
       size="lg"
-      className={panelStyles.modalPanel}
+      className={`${panelStyles.modalPanel} ${styles.mergePanel}`}
       showCloseButton
       compactOnMobile
     >
@@ -257,21 +292,30 @@ export function CrmCustomerMergeModal({
         {!other ? (
           <>
             <p data-modal-form-hint>
-              Найдите карточку-дубль этого заказчика. Одна из карточек останется главной, вторая
-              уйдёт в корзину, а все её договоры, замеры и расчёты перейдут на главную.
+              Выберите карточку-дубль этого заказчика. Одна из карточек останется главной, вторая
+              уйдёт в корзину, а её договоры, замеры и расчёты перейдут на главную.
             </p>
-            <div data-modal-form-group>
-              <label htmlFor="crm-customer-merge-search">Карточка для объединения</label>
-              <input
-                id="crm-customer-merge-search"
-                type="search"
-                className={`${searchStyles.searchInput} ${searchStyles.customerCrmSearchInput}`}
-                placeholder="Поиск: ФИО, телефон, адрес…"
-                value={query}
-                autoComplete="off"
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </div>
+            {showSearchField ? (
+              <div data-modal-form-group>
+                <label htmlFor="crm-customer-merge-search">
+                  {seed && !manualSearch
+                    ? 'Дубль записан с другим телефоном — найдите его по ФИО или адресу объекта'
+                    : 'Поиск карточки-дубля'}
+                </label>
+                {/* Без классов поля из панели поиска: его `flex-basis` в колонке формы задаёт высоту. */}
+                <input
+                  id="crm-customer-merge-search"
+                  type="search"
+                  placeholder="ФИО, телефон или адрес объекта…"
+                  value={query}
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setManualSearch(true);
+                    setQuery(e.target.value);
+                  }}
+                />
+              </div>
+            ) : null}
             {resultsList}
           </>
         ) : (

@@ -98,6 +98,29 @@ export function crmMergeSearchSeed(card: Pick<CrmCustomerDetail, 'phone' | 'phon
   return digits.length >= 4 ? digits : '';
 }
 
+/** Что показано над списком карточек для объединения: кандидаты найдены по телефону
+ *  заказчика (автопоиск) или по введённому вручную запросу. */
+export type CrmMergeSearchStatus =
+  | { state: 'byPhone'; count: number }
+  | { state: 'byQuery'; query: string; count: number }
+  /** Запрос короче двух символов и телефона у карточки нет — искать не по чему. */
+  | { state: 'tooShort' };
+
+/** Пояснение над списком кандидатов: по чему искали и что нашли. */
+export function formatCrmMergeSearchStatus(status: CrmMergeSearchStatus): string {
+  if (status.state === 'tooShort') {
+    return 'Введите ФИО, телефон или адрес объекта — от двух символов.';
+  }
+  if (status.state === 'byPhone') {
+    return status.count > 0
+      ? `С тем же телефоном найдено: ${status.count}. Выберите карточку-дубль.`
+      : 'С тем же телефоном других карточек нет.';
+  }
+  return status.count > 0
+    ? `Найдено: ${status.count}. Выберите карточку-дубль.`
+    : `По запросу «${status.query}» карточек не найдено.`;
+}
+
 /** Адреса объекта, которых ещё нет в карточке: их добавляем, когда «новый» заказчик
  *  оказался уже существующим (дубль по телефону). */
 export function crmObjectAddressesMissingInCard(

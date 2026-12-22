@@ -8,7 +8,34 @@ import {
   crmObjectAddressesMissingInCard,
   defaultMergeTargetId,
   formatCrmMergeMoved,
+  formatCrmMergeSearchStatus,
 } from './crmCustomerMerge';
+
+describe('formatCrmMergeSearchStatus', () => {
+  it('автопоиск по телефону заказчика: найдено или пусто', () => {
+    expect(formatCrmMergeSearchStatus({ state: 'byPhone', count: 2 })).toBe(
+      'С тем же телефоном найдено: 2. Выберите карточку-дубль.'
+    );
+    expect(formatCrmMergeSearchStatus({ state: 'byPhone', count: 0 })).toBe(
+      'С тем же телефоном других карточек нет.'
+    );
+  });
+
+  it('поиск по введённому запросу', () => {
+    expect(formatCrmMergeSearchStatus({ state: 'byQuery', query: 'Астапов', count: 1 })).toBe(
+      'Найдено: 1. Выберите карточку-дубль.'
+    );
+    expect(formatCrmMergeSearchStatus({ state: 'byQuery', query: 'Астапов', count: 0 })).toBe(
+      'По запросу «Астапов» карточек не найдено.'
+    );
+  });
+
+  it('без телефона и с коротким запросом искать не по чему', () => {
+    expect(formatCrmMergeSearchStatus({ state: 'tooShort' })).toBe(
+      'Введите ФИО, телефон или адрес объекта — от двух символов.'
+    );
+  });
+});
 
 describe('crmCustomerMerge', () => {
   it('телефоны карточки: phones, иначе одиночный phone, без пустых и дублей', () => {

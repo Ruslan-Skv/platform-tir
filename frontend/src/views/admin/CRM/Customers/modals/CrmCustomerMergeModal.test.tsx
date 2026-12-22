@@ -25,10 +25,28 @@ jest.mock('./CrmCustomerMergeModal.module.css', mockCssProxy);
 jest.mock('./CrmCustomerSearchPanel.module.css', mockCssProxy);
 jest.mock('@/shared/ui/ConfirmModal/ConfirmModal.module.css', mockCssProxy);
 
-// Общая модалка (Headless UI Dialog) здесь не нужна: проверяем содержимое окна объединения.
+// Общая модалка (Headless UI Dialog) здесь не нужна: заголовок с подписью справа и содержимое.
 jest.mock('@/shared/ui/Modal', () => ({
-  Modal: ({ isOpen, children }: { isOpen: boolean; children: ReactNode }) =>
-    isOpen ? <div role="dialog">{children}</div> : null,
+  Modal: ({
+    isOpen,
+    title,
+    titleAside,
+    children,
+  }: {
+    isOpen: boolean;
+    title?: ReactNode;
+    titleAside?: ReactNode;
+    children: ReactNode;
+  }) =>
+    isOpen ? (
+      <div role="dialog">
+        <header>
+          <h2>{title}</h2>
+          {titleAside}
+        </header>
+        {children}
+      </div>
+    ) : null,
 }));
 
 jest.mock('@/shared/api/admin-crm', () => ({
@@ -190,19 +208,80 @@ async function clickMerge() {
 }
 
 describe('CrmCustomerMergeModal', () => {
-  it('ищет по телефону цифрами и показывает чужие карточки по одной, без себя', async () => {
+  it('при открытии ищет по телефону заказчика: заказчик в заголовке, поля поиска нет', async () => {
     await renderModal();
 
     expect(mockApi.getClientDirectory).toHaveBeenCalledWith(
       expect.objectContaining({ search: '89110601157' })
     );
+    // Поле поиска в основном сценарии не показывается: заказчик, чью карточку объединяем,
+    // и его телефон — справа в заголовке; кандидаты грузятся сами.
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    const title = screen.getByRole('heading', { name: 'Объединение карточек клиента' });
+    const header = title.parentElement ?? title;
+    expect(header).toHaveTextContent('Астапов Дмитрий Игоревич');
+    expect(header).toHaveTextContent('8(911)-060-11-57');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'С тем же телефоном найдено: 2. Выберите карточку-дубль.'
+    );
     expect(screen.getAllByRole('option')).toHaveLength(2);
     expect(screen.getByRole('option', { name: /Иванов Иван/ })).toBeInTheDocument();
-    // Себя, строки «только договор» и повтор строки того же адреса не показываем.
+    // Себя, строки «только договор» и повтор строки того же адреса в списке не показываем.
+    expect(
+      screen.queryByRole('option', { name: /Астапов Дмитрий Игоревич/ })
+    ).not.toBeInTheDocument();
     expect(screen.queryByText('Только договор')).not.toBeInTheDocument();
-    expect(screen.queryByText('Астапов Дмитрий Игоревич')).not.toBeInTheDocument();
     expect(screen.getByText(/Объект: г\.Мурманск Бабикова 12 кв 56/)).toBeInTheDocument();
     expect(screen.queryByText(/Второй адрес той же карточки/)).not.toBeInTheDocument();
+  });
+
+  it('если по телефону ничего не найдено — появляется поле ручного поиска', async () => {
+    // По телефону — только сама карточка; по запросу — находим другую.
+    mockApi.getClientDirectory.mockImplementation(async (params: { search: string }) => ({
+      data:
+        params.search === 'Иванов'
+          ? [directoryRow('cst_other', 'Иванов Иван')]
+          : [directoryRow('cst_main', 'Астапов Дмитрий Игоревич')],
+      total: 1,
+      page: 1,
+      limit: 30,
+      totalPages: 1,
+    }));
+    await renderModal();
+
+    expect(screen.getByRole('status')).toHaveTextContent('С тем же телефоном других карточек нет.');
+    const searchField = screen.getByRole('searchbox', {
+      name: 'Дубль записан с другим телефоном — найдите его по ФИО или адресу объекта',
+    });
+    // Поле — обычное поле модалки: класс из панели поиска задаёт flex-basis, который
+    // в колонке формы превращается в высоту (поле растягивалось на четверть окна).
+    expect(searchField).not.toHaveClass('customerCrmSearchInput');
+    expect(searchField).toHaveValue('');
+
+    await act(async () => {
+      fireEvent.change(searchField, { target: { value: 'Иванов' } });
+    });
+    await settle();
+    expect(mockApi.getClientDirectory).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: 'Иванов' })
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Найдено: 1. Выберите карточку-дубль.');
+    expect(screen.getByRole('option', { name: /Иванов Иван/ })).toBeInTheDocument();
+  });
+
+  it('карточка без телефона — поле поиска показывается сразу', async () => {
+    render(
+      <CrmCustomerMergeModal
+        isOpen
+        customer={{ ...MAIN, phone: null, phones: [] }}
+        onClose={jest.fn()}
+        onMerged={jest.fn()}
+      />
+    );
+    await settle();
+
+    expect(mockApi.getClientDirectory).not.toHaveBeenCalled();
+    expect(screen.getByRole('searchbox', { name: 'Поиск карточки-дубля' })).toBeInTheDocument();
   });
 
   it('после выбора карточки главной по умолчанию становится старая', async () => {
