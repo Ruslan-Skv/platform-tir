@@ -17,9 +17,9 @@ const SCROLL_HYSTERESIS = 80;
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
 /**
- * Кнопка «Наверх» — плавающая, только на телефоне (≤768px, см. css): длинную страницу не
- * приходится проматывать вручную. Появляется после прокрутки на SCROLL_THRESHOLD и снова
- * скрывается у верха страницы.
+ * Кнопка «Наверх» — плавающая, у левого края экрана (место — в css: на телефоне над нижним
+ * меню, на десктопе над иконкой обратной связи): длинную страницу не приходится проматывать
+ * вручную. Появляется после прокрутки на SCROLL_THRESHOLD и снова скрывается у верха страницы.
  */
 export function ScrollToTopButton() {
   const visible = useHeaderScrolled(SCROLL_THRESHOLD, SCROLL_HYSTERESIS);

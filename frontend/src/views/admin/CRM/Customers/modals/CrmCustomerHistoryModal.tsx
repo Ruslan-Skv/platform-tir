@@ -36,6 +36,7 @@ function snapshotAfterEntry(
 }
 
 interface CrmCustomerHistoryModalProps {
+  isOpen: boolean;
   customerId: string;
   customer: CrmCustomerDetail;
   customerLabel?: string;
@@ -43,6 +44,7 @@ interface CrmCustomerHistoryModalProps {
 }
 
 export function CrmCustomerHistoryModal({
+  isOpen,
   customerId,
   customer,
   customerLabel,
@@ -68,9 +70,13 @@ export function CrmCustomerHistoryModal({
     }
   }, [customerId]);
 
+  // Окно смонтировано всё время, пока открыта карточка (иначе не проигрывается анимация
+  // закрытия): историю загружаем при каждом открытии, раскрытую запись сворачиваем.
   useEffect(() => {
+    if (!isOpen) return;
+    setExpandedId(null);
     void loadHistory();
-  }, [loadHistory]);
+  }, [isOpen, loadHistory]);
 
   const modalTitle = customerLabel
     ? `История карточки клиента: ${customerLabel}`
@@ -78,7 +84,7 @@ export function CrmCustomerHistoryModal({
 
   return (
     <Modal
-      isOpen
+      isOpen={isOpen}
       onClose={onClose}
       title={modalTitle}
       size="lg"

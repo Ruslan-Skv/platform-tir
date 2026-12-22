@@ -726,32 +726,35 @@ export function CrmCustomerDetailModal({
           </>
         ) : null}
       </Modal>
-      {showHistory && data && customerId ? (
-        <CrmCustomerHistoryModal
-          customerId={customerId}
-          customer={data}
-          customerLabel={displayName !== '—' ? displayName : undefined}
-          onClose={() => setShowHistory(false)}
-        />
-      ) : null}
-      {showManagerQuestionnaire && customerId ? (
-        <CrmCustomerManagerQuestionnaire1Modal
-          customerId={customerId}
-          isOpen={showManagerQuestionnaire}
-          onClose={() => setShowManagerQuestionnaire(false)}
-          onUpdated={() => {
-            if (customerId) void loadCustomer(customerId);
-          }}
-        />
-      ) : null}
-
-      {showMerge && data && customerId ? (
-        <CrmCustomerMergeModal
-          isOpen
-          customer={data}
-          onClose={() => setShowMerge(false)}
-          onMerged={handleMerged}
-        />
+      {/*
+        Окна из шапки карточки смонтированы всё время, пока открыта карточка, и открываются
+        пропом isOpen: смонтированная уже открытой модалка появляется без анимации, а снятая
+        с монтирования в момент закрытия не успевает её проиграть.
+      */}
+      {data && customerId ? (
+        <>
+          <CrmCustomerHistoryModal
+            isOpen={showHistory}
+            customerId={customerId}
+            customer={data}
+            customerLabel={displayName !== '—' ? displayName : undefined}
+            onClose={() => setShowHistory(false)}
+          />
+          <CrmCustomerManagerQuestionnaire1Modal
+            isOpen={showManagerQuestionnaire}
+            customerId={customerId}
+            onClose={() => setShowManagerQuestionnaire(false)}
+            onUpdated={() => {
+              if (customerId) void loadCustomer(customerId);
+            }}
+          />
+          <CrmCustomerMergeModal
+            isOpen={showMerge}
+            customer={data}
+            onClose={() => setShowMerge(false)}
+            onMerged={handleMerged}
+          />
+        </>
       ) : null}
 
       <Modal

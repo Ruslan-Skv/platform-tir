@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
  * сама по себе, туда-сюда.
  *
  * Общий для липкой шапки на десктопе (StickyHeader), «пилюль» на телефоне
- * (MobileHeader, MobileBottomNav) и кнопки «Наверх» телефона (ScrollToTopButton):
+ * (MobileHeader, MobileBottomNav) и кнопки «Наверх» (ScrollToTopButton):
  * у каждого своё состояние со своим порогом, но одно правило переключения.
  */
 export function useHeaderScrolled(threshold: number, hysteresis: number) {
