@@ -48,6 +48,19 @@ export class ContactSalonManagerDto {
   @MaxLength(200)
   email?: string | null;
 
+  /** Чем занимается менеджер: задачи и вопросы, с которыми к нему обращаться */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  responsibilities?: string | null;
+
+  @ApiPropertyOptional({ description: 'Фото менеджера (URL загруженного файла)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  photoUrl?: string | null;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsInt()
@@ -71,7 +84,16 @@ export class CreateContactSalonDto {
   @MaxLength(100)
   phone?: string | null;
 
-  @ApiPropertyOptional()
+  /** Фото салона в порядке показа; первое — основное */
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(500, { each: true })
+  images?: string[];
+
+  /** Устарело: одиночное фото салона. Читается, только если images не передан */
+  @ApiPropertyOptional({ deprecated: true })
   @IsOptional()
   @IsString()
   imageUrl?: string | null;

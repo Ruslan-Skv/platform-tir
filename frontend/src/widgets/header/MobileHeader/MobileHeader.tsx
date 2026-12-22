@@ -125,6 +125,7 @@ function LocationRow({ hidden = false }: { hidden?: boolean }) {
     <div className={styles.locationRow} aria-hidden={hidden || undefined}>
       <LocationLabel className={styles.location} iconClassName={styles.locationIcon} />
       <a href={PHONE_LINK} className={styles.phone}>
+        <PhoneIcon className={styles.phoneIcon} aria-hidden />
         {companyInfo.phone}
       </a>
     </div>

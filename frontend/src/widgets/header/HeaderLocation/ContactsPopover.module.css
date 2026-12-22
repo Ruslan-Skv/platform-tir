@@ -90,6 +90,16 @@
   font-weight: 500;
 }
 
+/* Чем занимается менеджер — под именем; длинный текст обрезается до двух строк,
+ * целиком — на странице «Контакты» */
+.managerResponsibilities {
+  display: -webkit-box;
+  overflow: hidden;
+  opacity: 0.82;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .managerContacts {
   display: flex;
   flex-wrap: wrap;

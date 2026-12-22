@@ -89,7 +89,7 @@ export class ContactsAdminController {
   @ApiBody({
     schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
   })
-  @ApiOperation({ summary: 'Загрузить фото салона' })
+  @ApiOperation({ summary: 'Загрузить фото (салона или менеджера)' })
   async upload(@UploadedFile() file: Express.Multer.File, @Req() req: Request) {
     const baseUrl = process.env.API_BASE_URL || `${req.protocol}://${req.get('host')}`;
     return this.contacts.uploadImage(file, baseUrl);

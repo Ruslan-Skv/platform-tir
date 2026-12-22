@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, ConflictException } from '@nestjs/common
 import * as fs from 'fs';
 import * as path from 'path';
 import { extname } from 'path';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { uploadsBaseUrl } from '../common/utils/uploads-url';
 import {
@@ -22,6 +23,9 @@ export interface ContactSalonManagerData {
   name: string;
   phone: string | null;
   email: string | null;
+  /** Чем занимается менеджер: задачи и вопросы, с которыми к нему обращаться */
+  responsibilities: string | null;
+  photoUrl: string | null;
   sortOrder: number;
 }
 
@@ -30,7 +34,8 @@ export interface ContactSalonData {
   name: string;
   address: string;
   phone: string | null;
-  imageUrl: string | null;
+  /** Фото салона в порядке показа; первое — основное */
+  images: string[];
   sortOrder: number;
   isPublished: boolean;
   managers: ContactSalonManagerData[];
@@ -46,7 +51,7 @@ type SalonWithManagers = {
   name: string;
   address: string;
   phone: string | null;
-  imageUrl: string | null;
+  images: Prisma.JsonValue;
   sortOrder: number;
   isPublished: boolean;
   managers: Array<{
@@ -54,9 +59,29 @@ type SalonWithManagers = {
     name: string;
     phone: string | null;
     email: string | null;
+    responsibilities: string | null;
+    photoUrl: string | null;
     sortOrder: number;
   }>;
 };
+
+/** Фото салона из JSON-списка: только непустые строки без повторов, в том же порядке. */
+export function normalizeContactSalonImages(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const urls: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') continue;
+    const url = item.trim();
+    if (url && !urls.includes(url)) urls.push(url);
+  }
+  return urls;
+}
+
+/** Фото салона из запроса: список images, а если он не передан — устаревшее одиночное imageUrl. */
+function requestedImages(dto: { images?: string[]; imageUrl?: string | null }): string[] {
+  if (dto.images !== undefined) return normalizeContactSalonImages(dto.images);
+  return normalizeContactSalonImages([dto.imageUrl]);
+}
 
 function mapManager(m: SalonWithManagers['managers'][number]): ContactSalonManagerData {
   return {
@@ -64,6 +89,8 @@ function mapManager(m: SalonWithManagers['managers'][number]): ContactSalonManag
     name: m.name.trim(),
     phone: m.phone?.trim() || null,
     email: m.email?.trim() || null,
+    responsibilities: m.responsibilities?.trim() || null,
+    photoUrl: m.photoUrl?.trim() || null,
     sortOrder: m.sortOrder,
   };
 }
@@ -74,7 +101,7 @@ function mapSalon(salon: SalonWithManagers): ContactSalonData {
     name: salon.name.trim(),
     address: salon.address.trim(),
     phone: salon.phone?.trim() || null,
-    imageUrl: salon.imageUrl?.trim() || null,
+    images: normalizeContactSalonImages(salon.images),
     sortOrder: salon.sortOrder,
     isPublished: salon.isPublished,
     managers: salon.managers
@@ -178,7 +205,7 @@ export class ContactsService {
         name: dto.name.trim(),
         address: dto.address.trim(),
         phone: dto.phone?.trim() || null,
-        imageUrl: dto.imageUrl?.trim() || null,
+        images: requestedImages(dto),
         sortOrder: dto.sortOrder ?? 0,
         isPublished: dto.isPublished ?? true,
         managers: {
@@ -202,7 +229,9 @@ export class ContactsService {
           ...(dto.name !== undefined && { name: dto.name.trim() }),
           ...(dto.address !== undefined && { address: dto.address.trim() }),
           ...(dto.phone !== undefined && { phone: dto.phone?.trim() || null }),
-          ...(dto.imageUrl !== undefined && { imageUrl: dto.imageUrl?.trim() || null }),
+          ...((dto.images !== undefined || dto.imageUrl !== undefined) && {
+            images: requestedImages(dto),
+          }),
           ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
           ...(dto.isPublished !== undefined && { isPublished: dto.isPublished }),
           ...(dto.managers !== undefined && {
@@ -220,6 +249,8 @@ export class ContactsService {
     await this.prisma.contactSalon.delete({ where: { id } });
   }
 
+  /** Фото салона или менеджера: общий каталог uploads/contacts; имя файла — уникальное,
+   * чтобы одновременная загрузка нескольких фото не перезаписала соседние. */
   async uploadImage(file: Express.Multer.File, baseUrl: string): Promise<{ imageUrl: string }> {
     if (!file?.path) {
       throw new ConflictException('Файл не загружен');
@@ -229,7 +260,8 @@ export class ContactsService {
       fs.mkdirSync(uploadsDir, { recursive: true });
     }
     const ext = extname(file.originalname) || '.jpg';
-    const filename = `salon-${Date.now()}${ext}`;
+    const suffix = Math.random().toString(36).slice(2, 8);
+    const filename = `salon-${Date.now()}-${suffix}${ext}`;
     const destPath = path.join(uploadsDir, filename);
     fs.renameSync(file.path, destPath);
     const imageUrl = `/uploads/contacts/${filename}`;
@@ -245,6 +277,8 @@ export class ContactsService {
         name: m.name.trim(),
         phone: m.phone?.trim() || null,
         email: m.email?.trim() || null,
+        responsibilities: m.responsibilities?.trim() || null,
+        photoUrl: m.photoUrl?.trim() || null,
         sortOrder: m.sortOrder ?? index,
       }));
   }

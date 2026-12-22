@@ -4,8 +4,10 @@ import {
   type PublicContactsData,
   formatContactPhoneHref,
   getContactImageUrl,
+  getContactSalonImages,
 } from '@/shared/lib/contacts';
 
+import { ContactSalonGallery } from './ContactSalonGallery';
 import styles from './ContactsPageView.module.css';
 
 type ContactsPageViewProps = {
@@ -44,13 +46,11 @@ export function ContactsPageView({ data }: ContactsPageViewProps) {
       ) : (
         <div className={styles.list}>
           {data.salons.map((salon) => {
-            const imageUrl = getContactImageUrl(salon.imageUrl);
+            const images = getContactSalonImages(salon);
             return (
               <article key={salon.id} className={styles.card}>
-                {imageUrl ? (
-                  <div className={styles.imageWrap}>
-                    <img src={imageUrl} alt={salon.name} className={styles.image} />
-                  </div>
+                {images.length > 0 ? (
+                  <ContactSalonGallery images={images} alt={salon.name} />
                 ) : null}
                 <div className={styles.cardContent}>
                   <h2 className={styles.cardTitle}>{salon.name}</h2>
@@ -64,19 +64,38 @@ export function ContactsPageView({ data }: ContactsPageViewProps) {
                     <div className={styles.managers}>
                       <h3 className={styles.managersTitle}>Менеджеры</h3>
                       <ul className={styles.managersList}>
-                        {salon.managers.map((manager) => (
-                          <li key={manager.id} className={styles.managerItem}>
-                            <span className={styles.managerName}>{manager.name}</span>
-                            <div className={styles.managerContacts}>
-                              {manager.phone ? (
-                                <a href={formatContactPhoneHref(manager.phone)}>{manager.phone}</a>
+                        {salon.managers.map((manager) => {
+                          const photo = getContactImageUrl(manager.photoUrl);
+                          return (
+                            <li key={manager.id} className={styles.managerItem}>
+                              <div className={styles.managerHeader}>
+                                {photo ? (
+                                  <img src={photo} alt="" className={styles.managerPhoto} />
+                                ) : null}
+                                <div>
+                                  <span className={styles.managerName}>{manager.name}</span>
+                                  {manager.responsibilities ? (
+                                    <p className={styles.managerResponsibilities}>
+                                      {manager.responsibilities}
+                                    </p>
+                                  ) : null}
+                                </div>
+                              </div>
+                              {manager.phone || manager.email ? (
+                                <div className={styles.managerContacts}>
+                                  {manager.phone ? (
+                                    <a href={formatContactPhoneHref(manager.phone)}>
+                                      {manager.phone}
+                                    </a>
+                                  ) : null}
+                                  {manager.email ? (
+                                    <a href={`mailto:${manager.email}`}>{manager.email}</a>
+                                  ) : null}
+                                </div>
                               ) : null}
-                              {manager.email ? (
-                                <a href={`mailto:${manager.email}`}>{manager.email}</a>
-                              ) : null}
-                            </div>
-                          </li>
-                        ))}
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   ) : null}

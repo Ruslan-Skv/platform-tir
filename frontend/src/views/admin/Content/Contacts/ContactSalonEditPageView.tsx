@@ -9,15 +9,19 @@ import {
   createAdminContactSalon,
   getAdminContactSalon,
   updateAdminContactSalon,
-  uploadContactSalonImage,
+  uploadContactPhoto,
 } from '@/shared/api/contacts';
 import type { ContactSalonManagerInput } from '@/shared/lib/contacts';
-import { getContactImageUrl } from '@/shared/lib/contacts';
+import { getContactImageUrl, getContactImageUrls } from '@/shared/lib/contacts';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
 import { useAdminSaveFeedback } from '@/shared/ui/admin/useAdminSaveFeedback';
 import { SettingsSubPageView } from '@/views/admin/Settings/shared/SettingsSubPageView';
 
 import styles from './ContactsAdminPage.module.css';
+
+/** Сколько фото салона можно добавить: ряд миниатюр в форме и галерея на странице рассчитаны на него. */
+const MAX_SALON_PHOTOS = 12;
+const ACCEPTED_PHOTO_TYPES = 'image/jpeg,image/png,image/webp,image/gif';
 
 type ManagerFormRow = ContactSalonManagerInput & { key: string };
 
@@ -25,7 +29,7 @@ type FormState = {
   name: string;
   address: string;
   phone: string;
-  imageUrl: string;
+  images: string[];
   sortOrder: number;
   isPublished: boolean;
   managers: ManagerFormRow[];
@@ -35,7 +39,7 @@ const EMPTY_FORM: FormState = {
   name: '',
   address: '',
   phone: '',
-  imageUrl: '',
+  images: [],
   sortOrder: 0,
   isPublished: true,
   managers: [],
@@ -47,6 +51,8 @@ function createManagerRow(partial?: Partial<ContactSalonManagerInput>): ManagerF
     name: partial?.name ?? '',
     phone: partial?.phone ?? '',
     email: partial?.email ?? '',
+    responsibilities: partial?.responsibilities ?? '',
+    photoUrl: partial?.photoUrl ?? '',
     sortOrder: partial?.sortOrder ?? 0,
   };
 }
@@ -54,6 +60,63 @@ function createManagerRow(partial?: Partial<ContactSalonManagerInput>): ManagerF
 type ContactSalonEditPageViewProps = {
   salonId?: string;
 };
+
+/** Фото менеджера в карточке: круглое превью и загрузка / замена / удаление. */
+function ManagerPhotoField({
+  photoUrl,
+  uploading,
+  onSelect,
+  onRemove,
+}: {
+  photoUrl: string | null | undefined;
+  uploading: boolean;
+  onSelect: (event: React.ChangeEvent<HTMLInputElement>) => void;
+  onRemove: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const src = getContactImageUrl(photoUrl);
+
+  return (
+    <div className={styles.managerPhotoField}>
+      {src ? (
+        <img src={src} alt="" className={styles.managerPhoto} />
+      ) : (
+        <span className={styles.managerPhotoPlaceholder} aria-hidden>
+          Нет фото
+        </span>
+      )}
+      <div className={styles.managerPhotoActions}>
+        <span className={styles.managerPhotoLabel}>Фото менеджера</span>
+        <input
+          ref={inputRef}
+          type="file"
+          accept={ACCEPTED_PHOTO_TYPES}
+          onChange={onSelect}
+          hidden
+        />
+        <button
+          data-admin-mutation
+          type="button"
+          className={styles.uploadButton}
+          disabled={uploading}
+          onClick={() => inputRef.current?.click()}
+        >
+          {uploading ? 'Загрузка...' : src ? 'Заменить фото' : 'Загрузить фото'}
+        </button>
+        {src ? (
+          <button
+            data-admin-mutation
+            type="button"
+            className={styles.removeManagerButton}
+            onClick={onRemove}
+          >
+            Удалить
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewProps) {
   const router = useRouter();
@@ -73,7 +136,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
       name: data.name,
       address: data.address,
       phone: data.phone ?? '',
-      imageUrl: data.imageUrl ?? '',
+      images: getContactImageUrls(data.images),
       sortOrder: data.sortOrder,
       isPublished: data.isPublished,
       managers: data.managers.map((m) =>
@@ -81,6 +144,8 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
           name: m.name,
           phone: m.phone ?? '',
           email: m.email ?? '',
+          responsibilities: m.responsibilities ?? '',
+          photoUrl: m.photoUrl ?? '',
           sortOrder: m.sortOrder,
         })
       ),
@@ -123,21 +188,64 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
     }));
   };
 
-  const handleImageSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  /** Фото загружаются по одному и в выбранном порядке: каждое добавляется в конец списка. */
+  const uploadPhotos = async (files: File[], onUploaded: (url: string) => void) => {
     setUploading(true);
     resetSaveFeedback();
-    try {
-      const { imageUrl } = await uploadContactSalonImage(file);
-      updateField('imageUrl', imageUrl);
-      showSaveSuccess();
-    } catch (err) {
-      showSaveError(err instanceof Error ? err.message : 'Ошибка загрузки');
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        const { imageUrl } = await uploadContactPhoto(file);
+        onUploaded(imageUrl);
+      } catch {
+        failed.push(file.name);
+      }
     }
+    setUploading(false);
+    if (failed.length > 0) {
+      showSaveError(`Не удалось загрузить: ${failed.join(', ')}`);
+    } else {
+      showSaveSuccess();
+    }
+  };
+
+  const handleSalonPhotosSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    // Сброс, чтобы то же фото можно было выбрать снова после удаления
+    event.target.value = '';
+    if (files.length === 0) return;
+    const room = MAX_SALON_PHOTOS - form.images.length;
+    if (room <= 0) return;
+    if (files.length > room) {
+      showSaveError(`Можно добавить не больше ${MAX_SALON_PHOTOS} фото. Добавлены первые ${room}.`);
+    }
+    await uploadPhotos(files.slice(0, room), (url) =>
+      setForm((prev) => ({ ...prev, images: [...prev.images, url] }))
+    );
+  };
+
+  const moveSalonPhoto = (index: number, step: -1 | 1) => {
+    setForm((prev) => {
+      const target = index + step;
+      if (target < 0 || target >= prev.images.length) return prev;
+      const images = prev.images.slice();
+      [images[index], images[target]] = [images[target], images[index]];
+      return { ...prev, images };
+    });
+  };
+
+  const removeSalonPhoto = (index: number) => {
+    setForm((prev) => ({ ...prev, images: prev.images.filter((_, i) => i !== index) }));
+  };
+
+  const handleManagerPhotoSelect = async (
+    key: string,
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    await uploadPhotos([file], (url) => updateManager(key, { photoUrl: url }));
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -151,6 +259,8 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
           name: m.name.trim(),
           phone: m.phone?.trim() || null,
           email: m.email?.trim() || null,
+          responsibilities: m.responsibilities?.trim() || null,
+          photoUrl: m.photoUrl?.trim() || null,
           sortOrder: m.sortOrder ?? index,
         }));
 
@@ -158,7 +268,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
         name: form.name.trim(),
         address: form.address.trim(),
         phone: form.phone.trim() || null,
-        imageUrl: form.imageUrl.trim() || null,
+        images: form.images,
         sortOrder: form.sortOrder,
         isPublished: form.isPublished,
         managers,
@@ -181,7 +291,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
     }
   };
 
-  const previewUrl = getContactImageUrl(form.imageUrl);
+  const photosFull = form.images.length >= MAX_SALON_PHOTOS;
 
   if (loading) {
     return (
@@ -248,37 +358,74 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
 
         <div className={styles.imageField}>
           <span className={styles.field}>Фото салона</span>
-          {previewUrl ? (
-            <div className={styles.imagePreview}>
-              <img src={previewUrl} alt={form.name || 'Превью'} />
-            </div>
+          <p className={styles.hint}>
+            Можно добавить до {MAX_SALON_PHOTOS} фото. Первое — основное на странице контактов,
+            остальные переключаются миниатюрами.
+          </p>
+          {form.images.length > 0 ? (
+            <ul className={styles.gallery} aria-label="Фото салона">
+              {form.images.map((image, index) => (
+                <li key={image} className={styles.galleryItem}>
+                  <img
+                    src={image}
+                    alt={`Фото салона ${index + 1}`}
+                    className={styles.galleryThumb}
+                  />
+                  <div className={styles.galleryActions}>
+                    <button
+                      data-admin-mutation
+                      type="button"
+                      className={styles.galleryButton}
+                      aria-label={`Передвинуть фото ${index + 1} влево`}
+                      disabled={index === 0}
+                      onClick={() => moveSalonPhoto(index, -1)}
+                    >
+                      ←
+                    </button>
+                    <button
+                      data-admin-mutation
+                      type="button"
+                      className={styles.galleryButton}
+                      aria-label={`Передвинуть фото ${index + 1} вправо`}
+                      disabled={index === form.images.length - 1}
+                      onClick={() => moveSalonPhoto(index, 1)}
+                    >
+                      →
+                    </button>
+                    <button
+                      data-admin-mutation
+                      type="button"
+                      className={styles.removeManagerButton}
+                      onClick={() => removeSalonPhoto(index)}
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
           ) : null}
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            onChange={handleImageSelect}
+            accept={ACCEPTED_PHOTO_TYPES}
+            multiple
+            onChange={handleSalonPhotosSelect}
             hidden
           />
           <button
             data-admin-mutation
             type="button"
             className={styles.uploadButton}
-            disabled={uploading}
+            disabled={uploading || photosFull}
             onClick={() => fileInputRef.current?.click()}
           >
-            {uploading ? 'Загрузка...' : previewUrl ? 'Заменить фото' : 'Загрузить фото'}
+            {uploading
+              ? 'Загрузка...'
+              : form.images.length > 0
+                ? 'Добавить фото'
+                : 'Загрузить фото'}
           </button>
-          {previewUrl ? (
-            <button
-              data-admin-mutation
-              type="button"
-              className={styles.deleteButton}
-              onClick={() => updateField('imageUrl', '')}
-            >
-              Удалить фото
-            </button>
-          ) : null}
         </div>
 
         <section className={styles.managersSection}>
@@ -296,49 +443,69 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
           {form.managers.length === 0 ? (
             <p className={styles.empty}>Менеджеры не добавлены.</p>
           ) : (
-            form.managers.map((manager, index) => (
-              <div key={manager.key} className={styles.managerCard}>
-                <div className={styles.managerCardHeader}>
-                  <p className={styles.managerCardTitle}>Менеджер {index + 1}</p>
-                  <button
-                    data-admin-mutation
-                    type="button"
-                    className={styles.removeManagerButton}
-                    onClick={() => removeManager(manager.key)}
-                  >
-                    Удалить
-                  </button>
+            form.managers.map((manager, index) => {
+              return (
+                <div key={manager.key} className={styles.managerCard}>
+                  <div className={styles.managerCardHeader}>
+                    <p className={styles.managerCardTitle}>Менеджер {index + 1}</p>
+                    <button
+                      data-admin-mutation
+                      type="button"
+                      className={styles.removeManagerButton}
+                      onClick={() => removeManager(manager.key)}
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                  <ManagerPhotoField
+                    photoUrl={manager.photoUrl}
+                    uploading={uploading}
+                    onSelect={(event) => handleManagerPhotoSelect(manager.key, event)}
+                    onRemove={() => updateManager(manager.key, { photoUrl: '' })}
+                  />
+                  <label className={styles.field}>
+                    <span>Имя *</span>
+                    <input
+                      type="text"
+                      value={manager.name}
+                      onChange={(e) => updateManager(manager.key, { name: e.target.value })}
+                      placeholder="Иванова Мария"
+                      required
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span>Чем занимается</span>
+                    <textarea
+                      value={manager.responsibilities ?? ''}
+                      onChange={(e) =>
+                        updateManager(manager.key, { responsibilities: e.target.value })
+                      }
+                      rows={2}
+                      maxLength={1000}
+                      placeholder="Например: жалюзи и карнизы — консультация, замер, договор и монтаж"
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span>Телефон</span>
+                    <input
+                      type="text"
+                      value={manager.phone ?? ''}
+                      onChange={(e) => updateManager(manager.key, { phone: e.target.value })}
+                      placeholder="8 (9xx) xxx-xx-xx"
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span>Email</span>
+                    <input
+                      type="email"
+                      value={manager.email ?? ''}
+                      onChange={(e) => updateManager(manager.key, { email: e.target.value })}
+                      placeholder="manager@example.ru"
+                    />
+                  </label>
                 </div>
-                <label className={styles.field}>
-                  <span>Имя *</span>
-                  <input
-                    type="text"
-                    value={manager.name}
-                    onChange={(e) => updateManager(manager.key, { name: e.target.value })}
-                    placeholder="Иванова Мария"
-                    required
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span>Телефон</span>
-                  <input
-                    type="text"
-                    value={manager.phone ?? ''}
-                    onChange={(e) => updateManager(manager.key, { phone: e.target.value })}
-                    placeholder="8 (9xx) xxx-xx-xx"
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span>Email</span>
-                  <input
-                    type="email"
-                    value={manager.email ?? ''}
-                    onChange={(e) => updateManager(manager.key, { email: e.target.value })}
-                    placeholder="manager@example.ru"
-                  />
-                </label>
-              </div>
-            ))
+              );
+            })
           )}
         </section>
 

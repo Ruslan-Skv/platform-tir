@@ -105,7 +105,8 @@ export async function deleteAdminContactSalon(id: string): Promise<void> {
   }
 }
 
-export async function uploadContactSalonImage(file: File): Promise<{ imageUrl: string }> {
+/** Загрузить фото салона или менеджера: общий эндпоинт, возвращает адрес файла. */
+export async function uploadContactPhoto(file: File): Promise<{ imageUrl: string }> {
   const formData = new FormData();
   formData.append('file', file);
   const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;

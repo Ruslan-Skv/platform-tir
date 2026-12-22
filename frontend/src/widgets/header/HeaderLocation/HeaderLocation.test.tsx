@@ -73,7 +73,7 @@ const salons: ContactSalonInfo[] = [
     name: 'Салон на Ленинградской',
     address: 'г. Мурманск, ул. Ленинградская, д. 24',
     phone: '8 (8152) 60-12-70',
-    imageUrl: null,
+    images: [],
     sortOrder: 0,
     isPublished: true,
     managers: [
@@ -82,9 +82,19 @@ const salons: ContactSalonInfo[] = [
         name: 'Анна Иванова',
         phone: '+7 (911) 100-10-10',
         email: 'anna@example.ru',
+        responsibilities: 'Жалюзи и карнизы: замер и договор',
+        photoUrl: null,
         sortOrder: 0,
       },
-      { id: 'm2', name: 'Пётр Смирнов', phone: null, email: null, sortOrder: 1 },
+      {
+        id: 'm2',
+        name: 'Пётр Смирнов',
+        phone: null,
+        email: null,
+        responsibilities: null,
+        photoUrl: null,
+        sortOrder: 1,
+      },
     ],
   },
   {
@@ -92,7 +102,7 @@ const salons: ContactSalonInfo[] = [
     name: 'Салон «Победа»',
     address: 'г. Мурманск, пр-т Ленина, д. 10',
     phone: null,
-    imageUrl: null,
+    images: [],
     sortOrder: 1,
     isPublished: true,
     managers: [],
@@ -216,6 +226,8 @@ describe('HeaderLocation — окошко контактов', () => {
       'href',
       'mailto:anna@example.ru'
     );
+    // Чем занимается менеджер — под именем
+    expect(within(anna).getByText('Жалюзи и карнизы: замер и договор')).toBeInTheDocument();
     // Менеджер без контактов — только имя
     const pyotr = within(salon).getByText('Пётр Смирнов').closest('li') as HTMLElement;
     expect(within(pyotr).queryByRole('link')).not.toBeInTheDocument();

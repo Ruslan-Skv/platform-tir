@@ -11,6 +11,10 @@ export interface ContactSalonManagerInfo {
   name: string;
   phone: string | null;
   email: string | null;
+  /** Чем занимается менеджер: задачи и вопросы, с которыми к нему обращаться */
+  responsibilities: string | null;
+  /** Фото менеджера */
+  photoUrl: string | null;
   sortOrder: number;
 }
 
@@ -19,7 +23,8 @@ export interface ContactSalonInfo {
   name: string;
   address: string;
   phone: string | null;
-  imageUrl: string | null;
+  /** Фото салона в порядке показа; первое — основное */
+  images: string[];
   sortOrder: number;
   isPublished: boolean;
   managers: ContactSalonManagerInfo[];
@@ -34,6 +39,8 @@ export type ContactSalonManagerInput = {
   name: string;
   phone?: string | null;
   email?: string | null;
+  responsibilities?: string | null;
+  photoUrl?: string | null;
   sortOrder?: number;
 };
 
@@ -41,16 +48,34 @@ export type ContactSalonInput = {
   name: string;
   address: string;
   phone?: string | null;
-  imageUrl?: string | null;
+  images?: string[];
   sortOrder?: number;
   isPublished?: boolean;
   managers?: ContactSalonManagerInput[];
 };
 
 export function getContactImageUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  const resolved = publicUploadUrl(url);
+  if (!url?.trim()) return null;
+  const resolved = publicUploadUrl(url.trim());
   return resolved || null;
+}
+
+/** Фото в порядке показа, без пустых; нет списка (старый бэкенд) — пусто. */
+export function getContactImageUrls(
+  urls: readonly (string | null | undefined)[] | null | undefined
+): string[] {
+  return (urls ?? []).map(getContactImageUrl).filter((url): url is string => url !== null);
+}
+
+/**
+ * Фото салона из публичных данных. Бэкенд старше и не знает списка фото — у него одно фото
+ * в поле imageUrl; показываем его, чтобы страница не осталась без фото.
+ */
+export function getContactSalonImages(
+  salon: Pick<ContactSalonInfo, 'images'> & { imageUrl?: string | null }
+): string[] {
+  if (Array.isArray(salon.images)) return getContactImageUrls(salon.images);
+  return getContactImageUrls([salon.imageUrl]);
 }
 
 export function formatContactPhoneHref(phone: string): string {

@@ -216,19 +216,6 @@
   gap: var(--admin-space-md);
 }
 
-.imagePreview {
-  max-width: 16rem;
-  border-radius: var(--admin-radius-md);
-  overflow: hidden;
-  border: 1px solid var(--admin-border);
-}
-
-.imagePreview img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
 .uploadButton {
   justify-self: start;
   padding: var(--admin-space-sm) var(--admin-space-lg);
@@ -242,6 +229,101 @@
 .uploadButton:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-text-muted);
+}
+
+/* Фото салона: миниатюры в ряд; у каждой — место в порядке показа и удаление */
+.gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.galleryItem {
+  display: grid;
+  gap: var(--admin-space-sm);
+  width: 9rem;
+}
+
+.galleryThumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--admin-radius-md);
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface-muted, #f3f4f6);
+}
+
+.galleryActions {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-sm);
+}
+
+.galleryButton {
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-surface);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.2;
+  padding: 0.1rem 0.5rem;
+}
+
+.galleryButton:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Фото менеджера: круглое превью слева, подпись и кнопки — справа */
+.managerPhotoField {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-xl);
+}
+
+.managerPhoto,
+.managerPhotoPlaceholder {
+  border-radius: 50%;
+  flex-shrink: 0;
+  height: 4rem;
+  width: 4rem;
+}
+
+.managerPhoto {
+  object-fit: cover;
+}
+
+.managerPhotoPlaceholder {
+  align-items: center;
+  border: 1px dashed var(--admin-border);
+  color: var(--admin-text-muted);
+  display: flex;
+  font-size: var(--admin-font-size-sm);
+  justify-content: center;
+  text-align: center;
+}
+
+.managerPhotoActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--admin-space-md);
+}
+
+.managerPhotoLabel {
+  font-size: var(--admin-font-size-base);
+  color: var(--admin-text-secondary);
 }
 
 @media (max-width: 720px) {

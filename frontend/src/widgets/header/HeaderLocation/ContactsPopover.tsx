@@ -71,6 +71,11 @@ export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
                   {salon.managers.map((manager) => (
                     <li key={manager.id} className={styles.manager}>
                       <span className={styles.managerName}>{manager.name}</span>
+                      {manager.responsibilities ? (
+                        <span className={styles.managerResponsibilities}>
+                          {manager.responsibilities}
+                        </span>
+                      ) : null}
                       {(manager.phone || manager.email) && (
                         <span className={styles.managerContacts}>
                           {manager.phone ? (

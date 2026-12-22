@@ -158,6 +158,9 @@ export function ContactsAdminPageView() {
                   <h3 className={styles.cardTitle}>{salon.name}</h3>
                   <p className={styles.cardMeta}>{salon.address}</p>
                   {salon.phone ? <p className={styles.cardMeta}>{salon.phone}</p> : null}
+                  {salon.images.length > 0 ? (
+                    <p className={styles.cardMeta}>Фото: {salon.images.length}</p>
+                  ) : null}
                   {salon.managers.length > 0 ? (
                     <p className={styles.cardMeta}>Менеджеров: {salon.managers.length}</p>
                   ) : null}
