@@ -1,37 +1,31 @@
 /* Окно объединения карточек-дублей: выбор карточки и подтверждение. */
 
-/* Заказчик, чью карточку объединяем: справа в строке заголовка, у кнопки закрытия. */
+/* Заказчик, чью карточку объединяем: вплотную за названием окна, в скобках. */
 .mergePanel :global([class*='titleRow']) {
   flex: 1 1 auto;
+  gap: 0;
   min-width: 0;
 }
 
 .mergePanel :global([class*='titleRow']) :global([class*='titleAside']) {
   flex: 0 1 auto;
-  margin-left: auto;
   min-width: 0;
-  text-align: right;
+  text-align: left;
 }
 
 .customerAside {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
+/* Размер и насыщенность — как у названия (наследуются); ФИО — синим. */
 .customerAsideName {
-  color: var(--admin-text-secondary, #374151);
-  font-size: var(--modal-fs-sm, 0.8125rem);
-  font-weight: 600;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
+  color: var(--admin-info-strong, #1d4ed8);
 }
 
 .customerAsidePhone {
   color: var(--admin-text-muted, #6b7280);
-  font-size: var(--admin-font-size-xs, 0.75rem);
   font-variant-numeric: tabular-nums;
-  line-height: 1.3;
 }
 
 .shell {

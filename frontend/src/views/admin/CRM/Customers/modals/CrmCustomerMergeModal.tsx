@@ -221,16 +221,20 @@ export function CrmCustomerMergeModal({
     Boolean(seed) && !searching && !searchError && debouncedQuery === seed && results.length === 0;
   const showSearchField = manualSearch || !seed || phoneSearchExhausted;
 
-  // Заказчик, чью карточку объединяем, — справа в заголовке окна.
+  // Заказчик, чью карточку объединяем: в заголовке окна сразу за названием, в скобках.
   const customerAside = (
-    <div className={styles.customerAside}>
+    <span className={styles.customerAside}>
+      {/* Неразрывный пробел: прижато к названию, но не слитно с его последней буквой. */}
+      {'\u00A0('}
       <span className={styles.customerAsideName}>{cardName(customer)}</span>
       {customerPhones.length > 0 ? (
         <span className={styles.customerAsidePhone}>
+          {', '}
           {customerPhones.map((p) => formatCrmPhoneDisplay(p) || p).join(', ')}
         </span>
       ) : null}
-    </div>
+      {')'}
+    </span>
   );
 
   const resultsList = (

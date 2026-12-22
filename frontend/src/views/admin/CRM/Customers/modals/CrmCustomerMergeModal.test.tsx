@@ -215,12 +215,16 @@ describe('CrmCustomerMergeModal', () => {
       expect.objectContaining({ search: '89110601157' })
     );
     // Поле поиска в основном сценарии не показывается: заказчик, чью карточку объединяем,
-    // и его телефон — справа в заголовке; кандидаты грузятся сами.
+    // и его телефон стоят сразу за названием окна, в скобках; кандидаты грузятся сами.
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     const title = screen.getByRole('heading', { name: 'Объединение карточек клиента' });
     const header = title.parentElement ?? title;
-    expect(header).toHaveTextContent('Астапов Дмитрий Игоревич');
-    expect(header).toHaveTextContent('8(911)-060-11-57');
+    expect(header).toHaveTextContent(
+      /^Объединение карточек клиента \(Астапов Дмитрий Игоревич, 8\(911\)-060-11-57\)$/
+    );
+    expect(header.querySelector('.customerAsideName')).toHaveTextContent(
+      'Астапов Дмитрий Игоревич'
+    );
     expect(screen.getByRole('status')).toHaveTextContent(
       'С тем же телефоном найдено: 2. Выберите карточку-дубль.'
     );
