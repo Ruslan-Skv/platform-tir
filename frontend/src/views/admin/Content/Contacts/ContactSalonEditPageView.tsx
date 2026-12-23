@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import { SalonSchedule, type SalonScheduleSalon } from '@/features/contacts/SalonSchedule';
 import {
   type TemporaryWorkingHoursFormRow,
   type WorkingHoursForm,
@@ -15,15 +16,28 @@ import {
 import {
   createAdminContactSalon,
   getAdminContactSalon,
+  getContactEmployeeOptions,
+  getContactOfficeOptions,
   updateAdminContactSalon,
   uploadContactPhoto,
 } from '@/shared/api/contacts';
 import { type FooterWorkingHours, getFooterWorkingHours } from '@/shared/api/home';
 import { companyInfo } from '@/shared/constants/footer';
-import type { ContactSalonInput, ContactSalonManagerInput } from '@/shared/lib/contacts';
+import type {
+  ContactEmployeeOption,
+  ContactOfficeOption,
+  ContactSalonInfo,
+  ContactSalonInput,
+  ContactSalonManagerInput,
+} from '@/shared/lib/contacts';
 import { getContactImageUrl, getContactImageUrls } from '@/shared/lib/contacts';
 import { getMoscowTodayIso, getPeriodStatus } from '@/shared/lib/effective-periods';
-import { type TemporaryWorkingHours } from '@/shared/lib/working-hours';
+import {
+  type SalonWorkingHoursMode,
+  type TemporaryWorkingHours,
+  type WorkingHours,
+  getWorkingHoursLines,
+} from '@/shared/lib/working-hours';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
 import { useAdminSaveFeedback } from '@/shared/ui/admin/useAdminSaveFeedback';
 import { SettingsSubPageView } from '@/views/admin/Settings/shared/SettingsSubPageView';
@@ -34,7 +48,13 @@ import styles from './ContactsAdminPage.module.css';
 const MAX_SALON_PHOTOS = 12;
 const ACCEPTED_PHOTO_TYPES = 'image/jpeg,image/png,image/webp,image/gif';
 
-type ManagerFormRow = ContactSalonManagerInput & { key: string };
+type ManagerFormRow = Omit<ContactSalonManagerInput, 'name' | 'userId'> & {
+  key: string;
+  /** Имя на сайте — запасное, если менеджер не привязан к сотруднику или у того не заполнено имя */
+  name: string;
+  /** Аккаунт сотрудника; '' — не привязан */
+  userId: string;
+};
 
 type FormState = {
   name: string;
@@ -44,7 +64,12 @@ type FormState = {
   sortOrder: number;
   isPublished: boolean;
   managers: ManagerFormRow[];
-  /** Стандартный режим: пустая строка — на сайте берётся общий режим из подвала */
+  /** Откуда берётся режим: по графику офиса и менеджеров («Рабочие дни») или вручную */
+  workingHoursMode: SalonWorkingHoursMode;
+  /** Офис «Рабочих дней», по графику которого работает салон; '' — не выбран */
+  officeId: string;
+  workOnHolidays: boolean;
+  /** Ручной режим: пустая строка — на сайте берётся общий режим из подвала */
   workingHours: WorkingHoursForm;
   temporaryWorkingHours: TemporaryWorkingHoursFormRow[];
 };
@@ -57,14 +82,22 @@ const EMPTY_FORM: FormState = {
   sortOrder: 0,
   isPublished: true,
   managers: [],
+  // Новый салон — по графику офиса и менеджеров: это основной способ
+  workingHoursMode: 'OFFICE',
+  officeId: '',
+  workOnHolidays: false,
   workingHours: { weekdays: '', saturday: '', sunday: '' },
   temporaryWorkingHours: [],
 };
+
+/** В особом периоде по графику пустая строка закрывает салон в этот день — в отличие от ручного режима. */
+const CLOSED_PLACEHOLDERS = { weekdays: 'закрыто', saturday: 'закрыто', sunday: 'закрыто' };
 
 function createManagerRow(partial?: Partial<ContactSalonManagerInput>): ManagerFormRow {
   return {
     key: `mgr-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     name: partial?.name ?? '',
+    userId: partial?.userId ?? '',
     phone: partial?.phone ?? '',
     email: partial?.email ?? '',
     responsibilities: partial?.responsibilities ?? '',
@@ -83,6 +116,30 @@ function createTemporaryRow(partial?: TemporaryWorkingHours | null): TemporaryWo
     saturday: partial?.saturday ?? '',
     sunday: partial?.sunday ?? '',
   };
+}
+
+/** Сотрудник в списке привязки: имя и фамилия, как в админке, и офис «Рабочих дней». */
+function employeeLabel(employee: ContactEmployeeOption): string {
+  return employee.officeName ? `${employee.name} — ${employee.officeName}` : employee.name;
+}
+
+/** Проверка менеджеров перед сохранением: у каждого должно быть имя на сайте. */
+function validateManagers(
+  rows: ManagerFormRow[],
+  employees: ContactEmployeeOption[]
+): string | null {
+  for (const [index, row] of rows.entries()) {
+    const employee = employees.find((item) => item.id === row.userId);
+    if (!row.userId && !row.name.trim()) {
+      return `У менеджера ${index + 1} не заполнено имя. Привяжите сотрудника или укажите имя вручную.`;
+    }
+    if (employee && !employee.firstName && !row.name.trim()) {
+      return `У сотрудника «${employee.name || 'без имени'}» (менеджер ${
+        index + 1
+      }) не заполнено имя — укажите имя менеджера вручную.`;
+    }
+  }
+  return null;
 }
 
 /** Три строки режима — пн-пт, суббота, воскресенье; в placeholder — что покажется вместо пустой. */
@@ -190,6 +247,10 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
   const [uploading, setUploading] = useState(false);
   /** Общий режим из подвала — подсказка в полях: какая строка покажется на сайте вместо пустой */
   const [generalWorkingHours, setGeneralWorkingHours] = useState<FooterWorkingHours | null>(null);
+  const [offices, setOffices] = useState<ContactOfficeOption[]>([]);
+  const [employees, setEmployees] = useState<ContactEmployeeOption[]>([]);
+  /** Салон как сохранён — предпросмотр режима работы на сайте */
+  const [saved, setSaved] = useState<ContactSalonInfo | null>(null);
   const { saveNoticeVisible, errorMessage, showSaveSuccess, showSaveError, resetSaveFeedback } =
     useAdminSaveFeedback();
 
@@ -206,9 +267,28 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      getContactOfficeOptions().catch(() => null),
+      getContactEmployeeOptions().catch(() => null),
+    ]).then(([officeItems, employeeItems]) => {
+      if (cancelled) return;
+      if (officeItems) setOffices(officeItems);
+      if (employeeItems) setEmployees(employeeItems);
+      if (!officeItems || !employeeItems) {
+        showSaveError('Не удалось загрузить офисы и сотрудников — привязка недоступна');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [showSaveError]);
+
   const load = useCallback(async () => {
     if (!salonId) return;
     const data = await getAdminContactSalon(salonId);
+    setSaved(data);
     setForm({
       name: data.name,
       address: data.address,
@@ -216,6 +296,9 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
       images: getContactImageUrls(data.images),
       sortOrder: data.sortOrder,
       isPublished: data.isPublished,
+      workingHoursMode: data.workingHoursMode ?? 'MANUAL',
+      officeId: data.office?.id ?? '',
+      workOnHolidays: data.workOnHolidays ?? false,
       workingHours: {
         weekdays: data.workingHours?.weekdays ?? '',
         saturday: data.workingHours?.saturday ?? '',
@@ -227,6 +310,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
       managers: data.managers.map((m) =>
         createManagerRow({
           name: m.name,
+          userId: m.employee?.id ?? null,
           phone: m.phone ?? '',
           email: m.email ?? '',
           responsibilities: m.responsibilities ?? '',
@@ -252,7 +336,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const updateManager = (key: string, patch: Partial<ContactSalonManagerInput>) => {
+  const updateManager = (key: string, patch: Partial<ManagerFormRow>) => {
     setForm((prev) => ({
       ...prev,
       managers: prev.managers.map((m) => (m.key === key ? { ...m, ...patch } : m)),
@@ -366,11 +450,18 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
         showSaveError(periodError);
         return;
       }
+      const managerError = validateManagers(form.managers, employeeOptions);
+      if (managerError) {
+        showSaveError(managerError);
+        return;
+      }
 
       const managers = form.managers
-        .filter((m) => m.name.trim())
+        // Строка без имени и без привязки — пустая, не сохраняем
+        .filter((m) => m.userId || m.name.trim())
         .map((m, index) => ({
-          name: m.name.trim(),
+          name: m.name.trim() || null,
+          userId: m.userId || null,
           phone: m.phone?.trim() || null,
           email: m.email?.trim() || null,
           responsibilities: m.responsibilities?.trim() || null,
@@ -386,6 +477,9 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
         sortOrder: form.sortOrder,
         isPublished: form.isPublished,
         managers,
+        workingHoursMode: form.workingHoursMode,
+        officeId: form.officeId || null,
+        workOnHolidays: form.workOnHolidays,
         workingHours: toWorkingHoursInput(form.workingHours),
         temporaryWorkingHours: toTemporaryWorkingHoursInput(form.temporaryWorkingHours),
       };
@@ -420,6 +514,65 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
     sunday: form.workingHours.sunday.trim() || general.sunday,
   };
   const today = getMoscowTodayIso();
+  const isOfficeMode = form.workingHoursMode === 'OFFICE';
+
+  // Уже привязанные офис и сотрудники, которых нет в списках для выбора (офис отключён,
+  // сотрудник неактивен или суперадмин), — дополняем списки, чтобы выбор не потерялся
+  const savedOffice = saved?.office ?? null;
+  const officeOptions: ContactOfficeOption[] =
+    savedOffice && !offices.some((office) => office.id === savedOffice.id)
+      ? [...offices, { id: savedOffice.id, name: savedOffice.name, address: null, weeklyLines: [] }]
+      : offices;
+  const missingEmployees: ContactEmployeeOption[] = [];
+  for (const manager of saved?.managers ?? []) {
+    const { employee } = manager;
+    if (employee && !employees.some((item) => item.id === employee.id)) {
+      missingEmployees.push({
+        id: employee.id,
+        firstName: employee.firstName,
+        lastName: employee.lastName,
+        name: [employee.firstName, employee.lastName].filter(Boolean).join(' ') || 'Без имени',
+        officeName: employee.officeName,
+      });
+    }
+  }
+  const employeeOptions = [...employees, ...missingEmployees];
+  const selectedOffice = officeOptions.find((office) => office.id === form.officeId) ?? null;
+
+  // Предпросмотр сайта — по сохранённым данным; закончившиеся особые периоды не показываем.
+  // Ручные строки — с подстановкой общего режима из подвала вместо пустых, как в публичной выдаче
+  const previewWorkingHours: WorkingHours = {
+    weekdays: saved?.workingHours?.weekdays ?? general.weekdays,
+    saturday: saved?.workingHours?.saturday ?? general.saturday,
+    sunday: saved?.workingHours?.sunday ?? general.sunday,
+  };
+  const previewSalon: SalonScheduleSalon | null = saved
+    ? {
+        managers: saved.managers,
+        workingHours: previewWorkingHours,
+        temporaryWorkingHours: (saved.temporaryWorkingHours ?? [])
+          .filter((hours) => !hours.dateTo || hours.dateTo >= today)
+          .map((hours) =>
+            saved.workingHoursMode === 'MANUAL'
+              ? {
+                  ...hours,
+                  weekdays: hours.weekdays ?? previewWorkingHours.weekdays,
+                  saturday: hours.saturday ?? previewWorkingHours.saturday,
+                  sunday: hours.sunday ?? previewWorkingHours.sunday,
+                }
+              : hours
+          ),
+        today: saved.today,
+        nextOpenAt: saved.nextOpenAt,
+        holidays: saved.holidays,
+        // Без привязанного офиса недельный график на сайте строится из ручных строк
+        schedule: saved.schedule
+          ? saved.office
+            ? saved.schedule
+            : { ...saved.schedule, weeklyLines: getWorkingHoursLines(previewWorkingHours) }
+          : null,
+      }
+    : null;
 
   if (loading) {
     return (
@@ -558,20 +711,95 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
 
         <section className={styles.workingHoursSection}>
           <h3>Режим работы салона</h3>
+
+          <div className={styles.radioGroup} role="radiogroup" aria-label="Способ задания режима">
+            <label className={styles.radioField}>
+              <input
+                type="radio"
+                name="working-hours-mode"
+                checked={isOfficeMode}
+                onChange={() => updateField('workingHoursMode', 'OFFICE')}
+              />
+              <span>По графику офиса и менеджеров</span>
+            </label>
+            <label className={styles.radioField}>
+              <input
+                type="radio"
+                name="working-hours-mode"
+                checked={!isOfficeMode}
+                onChange={() => updateField('workingHoursMode', 'MANUAL')}
+              />
+              <span>Вручную</span>
+            </label>
+          </div>
+
+          {isOfficeMode ? (
+            <>
+              <p className={styles.hint}>
+                Режим берётся из «Рабочих дней»: недельный график офиса, индивидуальные графики
+                привязанных менеджеров, их согласованные выходные, отпуска и поздние выходы. Салон
+                открыт, пока работает хотя бы один менеджер.
+              </p>
+              <label className={styles.field}>
+                <span>Офис</span>
+                <select
+                  value={form.officeId}
+                  onChange={(e) => updateField('officeId', e.target.value)}
+                >
+                  <option value="">Не выбран</option>
+                  {officeOptions.map((office) => (
+                    <option key={office.id} value={office.id}>
+                      {office.address ? `${office.name} — ${office.address}` : office.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {selectedOffice ? (
+                <p className={styles.hint}>
+                  График офиса: {selectedOffice.weeklyLines.join(' · ') || 'не заполнен'}.
+                </p>
+              ) : (
+                <p className={styles.warning}>
+                  Офис не выбран — на сайте показывается общий режим из подвала: {generalLines}. Без
+                  привязанных менеджеров салон работает по нему.
+                </p>
+              )}
+              <p className={styles.hint}>
+                <Link href="/admin/settings/work-days">Графики офисов и сотрудников</Link> — в
+                разделе «Рабочие дни».
+              </p>
+            </>
+          ) : (
+            <>
+              <p className={styles.hint}>
+                Общий режим в подвале сайта: {generalLines}. Оставьте строку пустой — на сайте
+                покажется общая.
+              </p>
+              <WorkingHoursFields
+                lines={form.workingHours}
+                placeholders={general}
+                onChange={(lines) => updateField('workingHours', lines)}
+              />
+            </>
+          )}
+
+          <label className={styles.checkboxField}>
+            <input
+              type="checkbox"
+              checked={form.workOnHolidays}
+              onChange={(e) => updateField('workOnHolidays', e.target.checked)}
+            />
+            <span>Салон работает в праздничные дни</span>
+          </label>
           <p className={styles.hint}>
-            Общий режим в подвале сайта: {generalLines}. Оставьте строку пустой — на сайте покажется
-            общая.
+            В праздничные дни салоны закрыты. Включите, если этот салон в праздники работает, —
+            тогда он открыт по обычному графику. Праздники задаются в списке контактов.
           </p>
-          <WorkingHoursFields
-            lines={form.workingHours}
-            placeholders={general}
-            onChange={(lines) => updateField('workingHours', lines)}
-          />
         </section>
 
         <section className={styles.workingHoursSection}>
           <div className={styles.workingHoursHeader}>
-            <h3>Временный режим работы</h3>
+            <h3>Особые периоды</h3>
             <button
               data-admin-mutation
               type="button"
@@ -582,11 +810,14 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
             </button>
           </div>
           <p className={styles.hint}>
-            На время отпуска или праздников. Пока период действует, на сайте показываются и
-            временный, и стандартный режим салона. Пустая строка периода — как в стандартном режиме.
+            На время отпуска или праздников. Пока период действует, на сайте показываются и он, и
+            обычный график салона.{' '}
+            {isOfficeMode
+              ? 'Пустая строка периода — салон закрыт в этот день.'
+              : 'Пустая строка периода — как в стандартном режиме.'}
           </p>
           {form.temporaryWorkingHours.length === 0 ? (
-            <p className={styles.empty}>Временных режимов нет.</p>
+            <p className={styles.empty}>Особых периодов нет.</p>
           ) : (
             form.temporaryWorkingHours.map((row, index) => {
               // Статус — по датам в форме, а не сохранённым: видно, начнёт ли период
@@ -596,7 +827,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
                 <div key={row.key} className={styles.periodCard}>
                   <div className={styles.periodCardHeader}>
                     <p className={styles.periodCardTitle}>
-                      {`Временный режим ${index + 1}`}
+                      {`Особый период ${index + 1}`}
                       {status === 'current' ? (
                         <span className={`${styles.badge} ${styles.periodStatus}`}>
                           Действует сейчас
@@ -649,7 +880,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
                   </div>
                   <WorkingHoursFields
                     lines={row}
-                    placeholders={standardLines}
+                    placeholders={isOfficeMode ? CLOSED_PLACEHOLDERS : standardLines}
                     onChange={(lines) =>
                       updateTemporary(row.key, {
                         weekdays: lines.weekdays,
@@ -676,10 +907,37 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
               + Добавить менеджера
             </button>
           </div>
+          <p className={styles.hint}>
+            Сотрудник в списке — с фамилией; на сайте у привязанного менеджера показывается только
+            имя из его аккаунта.
+          </p>
           {form.managers.length === 0 ? (
             <p className={styles.empty}>Менеджеры не добавлены.</p>
           ) : (
             form.managers.map((manager, index) => {
+              const employee = employeeOptions.find((item) => item.id === manager.userId) ?? null;
+              // Что даёт привязка: имя на сайте — из аккаунта, график — по офису сотрудника
+              // (без офиса в «Рабочих днях» — по офису салона)
+              let note = isOfficeMode
+                ? 'Без привязки: на сайте — только имя и контакты, считается работающим по графику офиса.'
+                : 'Без привязки: на сайте — имя, как введено вручную.';
+              if (employee) {
+                const parts = [
+                  employee.firstName
+                    ? `На сайте: ${employee.firstName}.`
+                    : 'У сотрудника не заполнено имя — на сайте покажется имя, введённое вручную.',
+                ];
+                if (isOfficeMode) {
+                  if (!employee.officeName) {
+                    parts.push('Без офиса в «Рабочих днях» — работает по графику офиса салона.');
+                  } else if (selectedOffice?.name !== employee.officeName) {
+                    parts.push(
+                      `Числится в офисе «${employee.officeName}» — график считается по нему.`
+                    );
+                  }
+                }
+                note = parts.join(' ');
+              }
               return (
                 <div key={manager.key} className={styles.managerCard}>
                   <div className={styles.managerCardHeader}>
@@ -700,13 +958,31 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
                     onRemove={() => updateManager(manager.key, { photoUrl: '' })}
                   />
                   <label className={styles.field}>
-                    <span>Имя *</span>
+                    <span>Аккаунт сотрудника</span>
+                    <select
+                      value={manager.userId}
+                      onChange={(e) => updateManager(manager.key, { userId: e.target.value })}
+                    >
+                      <option value="">Не привязан</option>
+                      {employeeOptions.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {employeeLabel(item)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className={styles.hint}>{note}</p>
+                  <label className={styles.field}>
+                    <span>Имя на сайте</span>
                     <input
                       type="text"
                       value={manager.name}
                       onChange={(e) => updateManager(manager.key, { name: e.target.value })}
-                      placeholder="Иванова Мария"
-                      required
+                      placeholder={
+                        employee?.firstName
+                          ? `не нужно — на сайте «${employee.firstName}»`
+                          : 'Имя менеджера'
+                      }
                     />
                   </label>
                   <label className={styles.field}>
@@ -764,6 +1040,20 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
           <span>Показывать на сайте</span>
         </label>
       </form>
+
+      {previewSalon ? (
+        <section className={styles.previewSection}>
+          <h3 className={styles.previewTitle}>Как это выглядит на сайте</h3>
+          <p className={styles.hint}>
+            По сохранённым данным. Статус и отсчёт до открытия — на текущий момент; после сохранения
+            предпросмотр обновляется.
+          </p>
+          <div className={styles.preview}>
+            <h4 className={styles.previewSalonTitle}>Режим работы</h4>
+            <SalonSchedule salon={previewSalon} />
+          </div>
+        </section>
+      ) : null}
     </SettingsSubPageView>
   );
 }

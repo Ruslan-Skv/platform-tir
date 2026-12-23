@@ -1,5 +1,5 @@
 import { SalaryDayBasis } from '@prisma/client';
-import { type WorkDayCalendar } from '../../work-days/utils/work-day.utils';
+import { type WorkDayCalendar } from '../../../work-schedule/work-day.utils';
 import { round2, toDateIso } from '../salary.constants';
 import { type SalaryRateResolver } from './salary-rate-resolver';
 

@@ -1,0 +1,184 @@
+import { Injectable } from '@nestjs/common';
+import { ContactWorkingHoursMode, UserRole, WorkDayRequestStatus } from '@prisma/client';
+import { ADMIN_ROLES } from '../common/config/admin-roles.config';
+import { addDaysUtc } from '../common/utils/effective-periods.helper';
+import { PrismaService } from '../database/prisma.service';
+import { DEFAULT_WORK_DAY_SETTINGS } from '../work-schedule/work-day.constants';
+import { OFFICE_WORK_SCHEDULE_SELECT } from '../work-schedule/work-day-schedule.helpers';
+import { getTodayDateInTimezone } from '../work-schedule/work-day.utils';
+import {
+  HOLIDAYS_AHEAD_DAYS,
+  SCHEDULE_LOOKAHEAD_DAYS,
+  isoDate,
+  officeWeeklySchedule,
+  weeklyScheduleLines,
+  type ScheduleData,
+} from './contacts-schedule';
+import {
+  mapSalon,
+  NO_SCHEDULE_DATA,
+  type GeneralWorkingHours,
+  type OfficeRecord,
+  type SalonRecord,
+  type ScheduleContext,
+} from './contacts-schedule.mapper';
+import type {
+  ContactEmployeeOption,
+  ContactHolidayItem,
+  ContactOfficeOption,
+  ContactSalonData,
+} from './contacts.types';
+
+/**
+ * Данные «Рабочих дней» для режима салонов: графики офисов, праздники, отпуска
+ * и согласованные заявки сотрудников, а также справочники для привязок в админке
+ * контактов. Чистый расчёт режима — в contacts-schedule.ts, преобразование записей
+ * базы в ответ API — в contacts-schedule.mapper.ts.
+ */
+@Injectable()
+export class ContactsScheduleService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Активные офисы с недельным графиком — выбрать, по какому офису работает салон. */
+  async listOfficeOptions(): Promise<ContactOfficeOption[]> {
+    const today = getTodayDateInTimezone();
+    const [offices, data] = await Promise.all([
+      this.prisma.office.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+        select: { ...OFFICE_WORK_SCHEDULE_SELECT, address: true },
+      }),
+      this.loadScheduleData([], today),
+    ]);
+    return offices.map((office) => ({
+      id: office.id,
+      name: office.name,
+      address: office.address,
+      weeklyLines: weeklyScheduleLines(officeWeeklySchedule(office, today, data)),
+    }));
+  }
+
+  /** Сотрудники, которых можно привязать к менеджеру: те же, что и в настройках «Рабочих дней». */
+  async listEmployeeOptions(): Promise<ContactEmployeeOption[]> {
+    const users = await this.prisma.user.findMany({
+      where: {
+        isActive: true,
+        role: { in: ADMIN_ROLES.filter((role) => role !== UserRole.SUPER_ADMIN) },
+      },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      select: { id: true, firstName: true, lastName: true, office: { select: { name: true } } },
+    });
+    return users.map((user) => ({
+      id: user.id,
+      firstName: user.firstName?.trim() || null,
+      lastName: user.lastName?.trim() || null,
+      name: [user.firstName?.trim(), user.lastName?.trim()].filter(Boolean).join(' '),
+      officeName: user.office?.name ?? null,
+    }));
+  }
+
+  /** Праздничные дни вперёд (сегодня и позже) — в админку контактов. */
+  async listHolidays(): Promise<ContactHolidayItem[]> {
+    const holidays = await this.prisma.workDayHoliday.findMany({
+      where: { dateTo: { gte: getTodayDateInTimezone() } },
+      orderBy: [{ dateFrom: 'asc' }, { dateTo: 'asc' }],
+    });
+    return holidays.map((holiday) => ({
+      id: holiday.id,
+      title: holiday.title,
+      dateFrom: isoDate(holiday.dateFrom),
+      dateTo: isoDate(holiday.dateTo),
+    }));
+  }
+
+  /**
+   * Салоны из базы — для ответа API. Дозагружаются графики офисов и данные «Рабочих дней»
+   * (праздники, отпуска, согласованные заявки менеджеров) на сегодня и пять недель вперёд —
+   * одним запросом на все салоны.
+   */
+  async toApiSalons(
+    items: SalonRecord[],
+    options: { general?: GeneralWorkingHours },
+  ): Promise<ContactSalonData[]> {
+    const today = getTodayDateInTimezone();
+    let offices = new Map<string, OfficeRecord>();
+    let data = NO_SCHEDULE_DATA;
+    if (items.length > 0) {
+      const officeSalons = items.filter(
+        (item) => item.workingHoursMode === ContactWorkingHoursMode.OFFICE,
+      );
+      const officeIds = [
+        ...new Set(
+          officeSalons.map((item) => item.officeId).filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const employeeIds = [
+        ...new Set(
+          officeSalons.flatMap((item) =>
+            item.managers
+              .map((manager) => manager.user?.id)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        ),
+      ];
+      [offices, data] = await Promise.all([
+        officeIds.length
+          ? this.prisma.office
+              .findMany({ where: { id: { in: officeIds } }, select: OFFICE_WORK_SCHEDULE_SELECT })
+              .then((rows) => new Map(rows.map((row) => [row.id, row])))
+          : Promise.resolve(offices),
+        this.loadScheduleData(employeeIds, today),
+      ]);
+    }
+    const ctx: ScheduleContext = { today, general: options.general, offices, data };
+    return items.map((item) => mapSalon(item, ctx));
+  }
+
+  /** Данные «Рабочих дней»: настройки, праздники, отпуска и согласованные заявки сотрудников. */
+  private async loadScheduleData(employeeIds: string[], today: Date): Promise<ScheduleData> {
+    const [settingsRow, holidays, leaves, requests] = await Promise.all([
+      this.prisma.workDaySettings.findUnique({
+        where: { id: 'main' },
+        select: { defaultGracePeriodMinutes: true },
+      }),
+      this.prisma.workDayHoliday.findMany({
+        where: {
+          dateFrom: { lte: addDaysUtc(today, HOLIDAYS_AHEAD_DAYS) },
+          dateTo: { gte: today },
+        },
+      }),
+      employeeIds.length
+        ? this.prisma.workDayLeave.findMany({
+            where: {
+              userId: { in: employeeIds },
+              dateFrom: { lte: addDaysUtc(today, SCHEDULE_LOOKAHEAD_DAYS) },
+              dateTo: { gte: today },
+            },
+          })
+        : [],
+      employeeIds.length
+        ? this.prisma.workDayRequest.findMany({
+            where: {
+              userId: { in: employeeIds },
+              status: WorkDayRequestStatus.APPROVED,
+              requestDate: { lte: addDaysUtc(today, SCHEDULE_LOOKAHEAD_DAYS) },
+              OR: [
+                { requestDateTo: { gte: today } },
+                { requestDateTo: null, requestDate: { gte: today } },
+              ],
+            },
+          })
+        : [],
+    ]);
+    return {
+      settings: {
+        defaultGracePeriodMinutes:
+          settingsRow?.defaultGracePeriodMinutes ??
+          DEFAULT_WORK_DAY_SETTINGS.defaultGracePeriodMinutes,
+      },
+      holidays,
+      leaves,
+      requests,
+    };
+  }
+}

@@ -1,5 +1,5 @@
 import { SalaryDayBasis } from '@prisma/client';
-import { buildWorkDayCalendar, type WorkDayCalendar } from '../../work-days/utils/work-day.utils';
+import { buildWorkDayCalendar, type WorkDayCalendar } from '../../../work-schedule/work-day.utils';
 import { accrueByDays, salaryDivisorAt } from './salary-daily-accrual.helper';
 import { SalaryRateResolver } from './salary-rate-resolver';
 

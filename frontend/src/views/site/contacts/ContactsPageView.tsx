@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { SalonSchedule } from '@/features/contacts/SalonSchedule';
 import {
   type ContactSalonInfo,
   type PublicContactsData,
@@ -7,7 +8,7 @@ import {
   getContactImageUrl,
   getContactSalonImages,
 } from '@/shared/lib/contacts';
-import { formatWorkingHoursPeriod, getWorkingHoursLines } from '@/shared/lib/working-hours';
+import { getWorkingHoursLines } from '@/shared/lib/working-hours';
 
 import { ContactSalonGallery } from './ContactSalonGallery';
 import styles from './ContactsPageView.module.css';
@@ -16,46 +17,22 @@ type ContactsPageViewProps = {
   data: PublicContactsData;
 };
 
-/**
- * Режим работы салона. Пока действует временный режим (отпуск, праздники), он показан
- * первым — с поводом и периодом, — а стандартный режим салона подписан под ним:
- * видны оба.
- */
+/** Блок «Режим работы» в карточке салона — если есть что показывать. */
 function SalonWorkingHours({ salon }: { salon: ContactSalonInfo }) {
-  const standard = getWorkingHoursLines(salon.workingHours);
-  const temporary = salon.temporaryWorkingHours ?? [];
-  if (standard.length === 0 && temporary.length === 0) return null;
+  const lines = salon.schedule?.weeklyLines ?? getWorkingHoursLines(salon.workingHours);
+  if (lines.length === 0 && !salon.today) return null;
 
   return (
     <div className={styles.workingHours}>
       <h3 className={styles.workingHoursTitle}>Режим работы</h3>
-      {temporary.map((hours, index) => {
-        const period = formatWorkingHoursPeriod(hours);
-        const title = hours.title?.trim() || 'Временный режим';
-        return (
-          <div key={index} className={styles.temporaryHours}>
-            <p className={styles.temporaryTitle}>
-              {title}
-              {period ? ` · ${period}` : ''}
-            </p>
-            <ul className={styles.hoursList}>
-              {getWorkingHoursLines(hours).map((line, lineIndex) => (
-                <li key={lineIndex}>{line}</li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-      {temporary.length > 0 ? (
-        <p className={styles.standardLabel}>Стандартный режим работы</p>
-      ) : null}
-      <ul className={styles.hoursList}>
-        {standard.map((line, index) => (
-          <li key={index}>{line}</li>
-        ))}
-      </ul>
+      <SalonSchedule salon={salon} />
     </div>
   );
+}
+
+/** Имя менеджера на сайте: имя сотрудника из аккаунта (без фамилии), иначе — введённое вручную. */
+function managerName(manager: ContactSalonInfo['managers'][number]): string {
+  return manager.displayName || manager.name;
 }
 
 export function ContactsPageView({ data }: ContactsPageViewProps) {
@@ -118,7 +95,7 @@ export function ContactsPageView({ data }: ContactsPageViewProps) {
                                   <img src={photo} alt="" className={styles.managerPhoto} />
                                 ) : null}
                                 <div>
-                                  <span className={styles.managerName}>{manager.name}</span>
+                                  <span className={styles.managerName}>{managerName(manager)}</span>
                                   {manager.responsibilities ? (
                                     <p className={styles.managerResponsibilities}>
                                       {manager.responsibilities}

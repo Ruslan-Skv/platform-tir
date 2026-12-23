@@ -18,10 +18,14 @@ import { diskStorage } from 'multer';
 import * as fs from 'fs';
 import * as path from 'path';
 import { extname } from 'path';
+import { UserRole } from '@prisma/client';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { WorkDayHolidaysService } from '../work-schedule/work-day-holidays.service';
+import { CreateWorkDayHolidayDto } from '../work-schedule/dto/work-day-holiday.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { RequestWithUser } from '../common/types/request-with-user.types';
 import { ContactsService } from './contacts.service';
 import { CreateContactSalonDto, UpdateContactsPageDto } from './dto/contacts.dto';
 import { UpdateContactSalonDto } from './dto/update-contact-salon.dto';
@@ -56,7 +60,11 @@ export class ContactsPublicController {
 @Roles('ADMIN', 'CONTENT_MANAGER', 'SUPER_ADMIN')
 @ApiBearerAuth()
 export class ContactsAdminController {
-  constructor(private readonly contacts: ContactsService) {}
+  constructor(
+    private readonly contacts: ContactsService,
+    // Праздники общие для «Рабочих дней» и сайта: объявляются здесь же, для суперадмина
+    private readonly workDayHolidays: WorkDayHolidaysService,
+  ) {}
 
   @Get('page')
   @ApiOperation({ summary: 'Настройки страницы контактов' })
@@ -99,6 +107,40 @@ export class ContactsAdminController {
   @ApiOperation({ summary: 'Список салонов (админ)' })
   listSalons() {
     return this.contacts.listAdminSalons();
+  }
+
+  @Get('offices')
+  @ApiOperation({ summary: 'Офисы с недельным графиком — выбрать, по какому офису работает салон' })
+  listOffices() {
+    return this.contacts.listOfficeOptions();
+  }
+
+  @Get('employees')
+  @ApiOperation({ summary: 'Сотрудники — привязать менеджера салона к аккаунту сотрудника' })
+  listEmployees() {
+    return this.contacts.listEmployeeOptions();
+  }
+
+  @Get('holidays')
+  @ApiOperation({ summary: 'Праздничные дни вперёд — в эти дни салоны закрыты' })
+  listHolidays() {
+    return this.contacts.listHolidays();
+  }
+
+  @Post('holidays')
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({
+    summary: 'Объявить праздничный день или период (для всех сотрудников и салонов)',
+  })
+  createHoliday(@Req() req: RequestWithUser, @Body() dto: CreateWorkDayHolidayDto) {
+    return this.workDayHolidays.createHoliday(req.user.id, dto);
+  }
+
+  @Delete('holidays/:id')
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Отменить праздничный день' })
+  removeHoliday(@Param('id') id: string) {
+    return this.workDayHolidays.deleteHoliday(id);
   }
 
   @Post('salons')

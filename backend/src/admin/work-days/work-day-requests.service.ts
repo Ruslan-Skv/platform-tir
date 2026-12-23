@@ -14,7 +14,10 @@ import {
 import { PrismaService } from '../../database/prisma.service';
 import { CreateWorkDayRequestDto, ReviewWorkDayRequestDto } from './dto/work-day.dto';
 import { WorkDayNotifyService } from './services/work-day-notify.service';
-import { getTodayDateInTimezone, isWorkDayPeriodRequestType } from './utils/work-day.utils';
+import {
+  getTodayDateInTimezone,
+  isWorkDayPeriodRequestType,
+} from '../../work-schedule/work-day.utils';
 
 const REQUEST_INCLUDE = {
   user: {

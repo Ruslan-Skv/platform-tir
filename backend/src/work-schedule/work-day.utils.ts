@@ -6,8 +6,8 @@ import {
   findPeriodOn,
   findPeriodsOverlap,
   parseIsoDateOrNull as parsePeriodIsoDate,
-} from '../../../common/utils/effective-periods.helper';
-import { MAX_WORK_DAY_RESTARTS_PER_DAY } from '../work-day.constants';
+} from '../common/utils/effective-periods.helper';
+import { MAX_WORK_DAY_RESTARTS_PER_DAY } from './work-day.constants';
 import {
   type DayScheduleEntry,
   type LegacyScheduleFields,

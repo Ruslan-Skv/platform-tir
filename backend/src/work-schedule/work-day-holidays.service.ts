@@ -1,8 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { type WorkDayHoliday } from '@prisma/client';
-import { PrismaService } from '../../database/prisma.service';
-import { CreateWorkDayHolidayDto } from './dto/work-day.dto';
-import { dateKey } from './services/work-day-journal-rows';
+import { PrismaService } from '../database/prisma.service';
+import { CreateWorkDayHolidayDto } from './dto/work-day-holiday.dto';
 
 type HolidayInclude = WorkDayHoliday & {
   createdBy: {
@@ -13,10 +12,16 @@ type HolidayInclude = WorkDayHoliday & {
   } | null;
 };
 
+/** Ключ даты «ГГГГ-ММ-ДД»: даты праздников хранятся как @db.Date и приходят UTC-полночью. */
+function dateKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
 /**
  * Нерабочие праздничные дни (или периоды), объявленные суперадмином
  * для всех сотрудников: за такие дни прогул не фиксируется, а выход
- * на работу помечается как «Работа в выходной».
+ * на работу помечается как «Работа в выходной». Те же праздники закрывают
+ * салоны на сайте (модуль contacts) — поэтому сервис живёт в общем ядре.
  */
 @Injectable()
 export class WorkDayHolidaysService {

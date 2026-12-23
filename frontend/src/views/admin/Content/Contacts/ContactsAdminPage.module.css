@@ -47,7 +47,8 @@
 }
 
 .field input,
-.field textarea {
+.field textarea,
+.field select {
   width: 100%;
   padding: var(--admin-space-md) var(--admin-space-lg);
   border: 1px solid var(--admin-border);
@@ -55,6 +56,117 @@
   font: inherit;
   color: inherit;
   background: var(--admin-surface);
+}
+
+/* Выбор способа задания режима: два переключателя в ряд */
+.radioGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-md) var(--admin-space-2xl);
+}
+
+.radioField {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-sm);
+  font-size: var(--admin-font-size-base);
+  color: var(--admin-text-secondary);
+  cursor: pointer;
+}
+
+.radioField input {
+  accent-color: var(--admin-accent);
+  margin: 0;
+}
+
+/* Предупреждение вместо подсказки: офис не выбран */
+.warning {
+  margin: 0;
+  padding: var(--admin-space-md) var(--admin-space-lg);
+  border-left: 3px solid var(--admin-warning-strong);
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-warning-bg);
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-warning-text);
+}
+
+/* Предпросмотр режима работы на сайте — тот же блок SalonSchedule, что на странице контактов */
+.previewSection {
+  display: grid;
+  gap: var(--admin-space-md);
+  margin-top: var(--admin-space-2xl);
+  max-width: 42rem;
+}
+
+.previewTitle {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.preview {
+  display: grid;
+  gap: 0.5rem;
+  padding: var(--admin-space-lg);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-surface);
+}
+
+.previewSalonTitle {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+/* Праздничные дни: список и форма добавления */
+.holidayList {
+  display: grid;
+  gap: var(--admin-space-md);
+  margin: 0 0 var(--admin-space-lg);
+  padding: 0;
+  list-style: none;
+}
+
+.holidayItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--admin-space-xl);
+  padding: var(--admin-space-lg);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-surface);
+}
+
+.holidayTitle {
+  margin: 0 0 var(--admin-space-sm);
+  font-size: 1rem;
+}
+
+.holidayForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--admin-space-lg);
+  margin-top: var(--admin-space-lg);
+}
+
+.holidayForm .field {
+  flex: 1 1 11rem;
+}
+
+.holidayForm .holidayTitleField {
+  flex: 2 1 16rem;
+}
+
+.sectionHint {
+  margin: 0 0 var(--admin-space-lg);
+  font-size: var(--admin-font-size-base);
+  color: var(--admin-text-secondary);
+}
+
+.sectionHint a {
+  color: var(--admin-accent);
 }
 
 .checkboxField {

@@ -17,10 +17,10 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { ADMIN_ROLES } from '../../common/config/admin-roles.config';
 import { RequestWithUser } from '../../common/types/request-with-user.types';
+import { CreateWorkDayHolidayDto } from '../../work-schedule/dto/work-day-holiday.dto';
 import {
   CloseForgottenWorkDayDto,
   CreateWorkDayExcuseDto,
-  CreateWorkDayHolidayDto,
   CreateWorkDayLeaveDto,
   CreateWorkDayRequestDto,
   ReviewWorkDayRequestDto,
@@ -31,7 +31,7 @@ import {
   UpdateWorkDaySettingsDto,
 } from './dto/work-day.dto';
 import { WorkDayExcusesService } from './work-day-excuses.service';
-import { WorkDayHolidaysService } from './work-day-holidays.service';
+import { WorkDayHolidaysService } from '../../work-schedule/work-day-holidays.service';
 import { WorkDayLeavesService } from './work-day-leaves.service';
 import { WorkDayOfficesService } from './work-day-offices.service';
 import { WorkDayRequestsService } from './work-day-requests.service';

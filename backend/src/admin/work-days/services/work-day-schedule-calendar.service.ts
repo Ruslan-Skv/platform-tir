@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service';
-import { DEFAULT_WORK_DAY_SETTINGS } from '../work-day.constants';
-import { OFFICE_WORK_SCHEDULE_SELECT } from '../work-day-schedule.helpers';
-import { WorkDayHolidaysService } from '../work-day-holidays.service';
-import { buildWorkDayCalendar, type WorkDayCalendar } from '../utils/work-day.utils';
+import { DEFAULT_WORK_DAY_SETTINGS } from '../../../work-schedule/work-day.constants';
+import { OFFICE_WORK_SCHEDULE_SELECT } from '../../../work-schedule/work-day-schedule.helpers';
+import { WorkDayHolidaysService } from '../../../work-schedule/work-day-holidays.service';
+import { buildWorkDayCalendar, type WorkDayCalendar } from '../../../work-schedule/work-day.utils';
 
 /**
  * Календари рабочих дней сотрудников по графику (для расчётов вне журнала рабочих дней —

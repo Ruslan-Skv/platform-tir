@@ -1,10 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ContactWorkingHoursMode } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
   IsDateString,
   IsEmail,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -32,10 +34,19 @@ export class UpdateContactsPageDto {
 }
 
 export class ContactSalonManagerDto {
-  @ApiProperty()
+  /** Имя на сайте, если менеджер не привязан к сотруднику или у сотрудника не заполнено имя */
+  @ApiPropertyOptional()
+  @IsOptional()
   @IsString()
   @MaxLength(200)
-  name!: string;
+  name?: string | null;
+
+  /** Аккаунт сотрудника: имя на сайте берётся из него (только имя), а его график, заявки и отпуска задают режим менеджера */
+  @ApiPropertyOptional({ description: 'ID сотрудника (User)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  userId?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -142,7 +153,26 @@ export class CreateContactSalonDto {
   @IsString()
   imageUrl?: string | null;
 
-  /** Стандартный режим работы салона; пустые строки — берётся общий режим из подвала */
+  /** Откуда берётся режим работы салона: OFFICE — по графику офиса и менеджеров («Рабочие дни»), MANUAL — вручную */
+  @ApiPropertyOptional({ enum: ['OFFICE', 'MANUAL'] })
+  @IsOptional()
+  @IsIn(['OFFICE', 'MANUAL'])
+  workingHoursMode?: ContactWorkingHoursMode;
+
+  /** Офис из «Рабочих дней», чей график и менеджеры задают режим салона (для OFFICE) */
+  @ApiPropertyOptional({ description: 'ID офиса (Office)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  officeId?: string | null;
+
+  /** Салон работает в праздничные дни: объявленные праздники его не закрывают */
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  workOnHolidays?: boolean;
+
+  /** Режим, заданный вручную (MANUAL); пустые строки — берётся общий режим из подвала */
   @ApiPropertyOptional({ type: WorkingHoursDto })
   @IsOptional()
   @ValidateNested()

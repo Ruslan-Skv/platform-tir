@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { getEnabledWeekdays, type WeeklySchedule } from './utils/weekly-schedule.types';
+import { getEnabledWeekdays, type WeeklySchedule } from './weekly-schedule.types';
 
 export function legacyFieldsFromWeeklySchedule(weekly: WeeklySchedule) {
   const enabledDays = getEnabledWeekdays(weekly);

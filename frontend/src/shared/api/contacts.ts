@@ -1,5 +1,8 @@
 import { apiFetch } from '@/shared/lib/api-fetch';
 import type {
+  ContactEmployeeOption,
+  ContactHoliday,
+  ContactOfficeOption,
   ContactSalonInfo,
   ContactSalonInput,
   ContactsPageInfo,
@@ -18,7 +21,15 @@ function getAdminAuthHeaders(): HeadersInit {
   return headers;
 }
 
-export type { ContactSalonInfo, ContactSalonInput, ContactsPageInfo, PublicContactsData };
+export type {
+  ContactEmployeeOption,
+  ContactHoliday,
+  ContactOfficeOption,
+  ContactSalonInfo,
+  ContactSalonInput,
+  ContactsPageInfo,
+  PublicContactsData,
+};
 
 export async function getPublicContacts(): Promise<PublicContactsData> {
   const res = await apiFetch(`${API_URL}/contacts`);
@@ -124,4 +135,61 @@ export async function uploadContactPhoto(file: File): Promise<{ imageUrl: string
     throw new Error(err.message || 'Ошибка загрузки');
   }
   return res.json();
+}
+
+/** Офисы «Рабочих дней» с недельным графиком — выбрать, по какому офису работает салон. */
+export async function getContactOfficeOptions(): Promise<ContactOfficeOption[]> {
+  const res = await apiFetch(`${API_URL}/admin/content/contacts/offices`, {
+    headers: getAdminAuthHeaders(),
+  });
+  if (!res.ok) throw new Error('Не удалось загрузить офисы');
+  return res.json();
+}
+
+/** Сотрудники, которых можно привязать к менеджеру салона. */
+export async function getContactEmployeeOptions(): Promise<ContactEmployeeOption[]> {
+  const res = await apiFetch(`${API_URL}/admin/content/contacts/employees`, {
+    headers: getAdminAuthHeaders(),
+  });
+  if (!res.ok) throw new Error('Не удалось загрузить сотрудников');
+  return res.json();
+}
+
+/** Праздничные дни вперёд — в эти дни салоны закрыты. */
+export async function getContactHolidays(): Promise<ContactHoliday[]> {
+  const res = await apiFetch(`${API_URL}/admin/content/contacts/holidays`, {
+    headers: getAdminAuthHeaders(),
+  });
+  if (!res.ok) throw new Error('Не удалось загрузить праздничные дни');
+  return res.json();
+}
+
+/** Объявить праздничный день или период (для суперадмина). */
+export async function createContactHoliday(data: {
+  title?: string;
+  dateFrom: string;
+  dateTo: string;
+}): Promise<ContactHoliday> {
+  const res = await apiFetch(`${API_URL}/admin/content/contacts/holidays`, {
+    method: 'POST',
+    headers: { ...getAdminAuthHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Ошибка добавления праздника');
+  }
+  return res.json();
+}
+
+/** Отменить праздничный день (для суперадмина). */
+export async function deleteContactHoliday(id: string): Promise<void> {
+  const res = await apiFetch(`${API_URL}/admin/content/contacts/holidays/${id}`, {
+    method: 'DELETE',
+    headers: getAdminAuthHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Ошибка удаления праздника');
+  }
 }

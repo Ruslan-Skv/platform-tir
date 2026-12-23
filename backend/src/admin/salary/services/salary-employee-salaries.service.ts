@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { SalaryDayBasis } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
-import { type WorkDayCalendar } from '../../work-days/utils/work-day.utils';
+import { type WorkDayCalendar } from '../../../work-schedule/work-day.utils';
 import { WorkDayScheduleCalendarService } from '../../work-days/services/work-day-schedule-calendar.service';
 import { WorkDayJournalService } from '../../work-days/services/work-day-journal.service';
 import { fromDateIso, round2, toDateIso } from '../salary.constants';

@@ -3,13 +3,16 @@ import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { ADMIN_ROLES } from '../../common/config/admin-roles.config';
 import { UpdateUserWorkScheduleDto, WorkDaySchedulePeriodDto } from './dto/work-day.dto';
-import { type WeeklySchedule, normalizeWeeklySchedule } from './utils/weekly-schedule.types';
+import {
+  type WeeklySchedule,
+  normalizeWeeklySchedule,
+} from '../../work-schedule/weekly-schedule.types';
 import {
   findSchedulePeriodsOverlap,
   parseIsoDateOrNull,
   validateWeeklyScheduleShape,
-} from './utils/work-day.utils';
-import { USER_WORK_SCHEDULE_SELECT } from './work-day-schedule.helpers';
+} from '../../work-schedule/work-day.utils';
+import { USER_WORK_SCHEDULE_SELECT } from '../../work-schedule/work-day-schedule.helpers';
 
 type PreparedPeriod = {
   id?: string;

@@ -1,5 +1,10 @@
 import { publicUploadUrl } from '@/shared/lib/public-upload-url';
+import { formatWorkingHours } from '@/shared/lib/working-hours';
 import type {
+  SalonDay,
+  SalonHoliday,
+  SalonSchedule,
+  SalonWorkingHoursMode,
   TemporaryWorkingHours,
   TemporaryWorkingHoursInput,
   WorkingHours,
@@ -12,9 +17,21 @@ export interface ContactsPageInfo {
   isPublished: boolean;
 }
 
+/** Аккаунт сотрудника, к которому привязан менеджер (для графика) — только в админке. */
+export interface ContactSalonEmployee {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  /** null — сотрудник не привязан к офису в «Рабочих днях» */
+  officeName: string | null;
+}
+
 export interface ContactSalonManagerInfo {
   id: string;
+  /** Имя, введённое вручную: показывается, если менеджер не привязан к сотруднику или у того не заполнено имя */
   name: string;
+  /** Имя на сайте: имя сотрудника из аккаунта (без фамилии), иначе — name */
+  displayName?: string;
   phone: string | null;
   email: string | null;
   /** Чем занимается менеджер: задачи и вопросы, с которыми к нему обращаться */
@@ -22,6 +39,7 @@ export interface ContactSalonManagerInfo {
   /** Фото менеджера */
   photoUrl: string | null;
   sortOrder: number;
+  employee?: ContactSalonEmployee | null;
 }
 
 export interface ContactSalonInfo {
@@ -34,16 +52,31 @@ export interface ContactSalonInfo {
   sortOrder: number;
   isPublished: boolean;
   managers: ContactSalonManagerInfo[];
+  /** Откуда берётся режим: по графику офиса и менеджеров («Рабочие дни») или вручную */
+  workingHoursMode?: SalonWorkingHoursMode;
+  /** Офис «Рабочих дней», по графику которого работает салон (для OFFICE) */
+  office?: { id: string; name: string } | null;
+  /** Салон работает в праздничные дни: праздники его не закрывают */
+  workOnHolidays?: boolean;
   /**
-   * Стандартный режим работы салона. В админке — как заполнено (null — на сайте берётся общий
-   * режим из подвала); в публичной выдаче — уже с подстановкой общего режима.
+   * Режим, заданный вручную. В админке — как заполнено (null — на сайте берётся общий режим
+   * из подвала); в публичной выдаче — уже с подстановкой общего режима.
    */
   workingHours?: WorkingHours | null;
   /**
-   * Временные режимы на периоды (отпуск, праздники): в админке — все, в публичной выдаче —
-   * только действующие сегодня.
+   * Особые периоды поверх обычного режима (работа в праздник, ремонт, отпуск салона).
+   * В админке — все, с признаком active; в публичной выдаче — действующие сегодня
+   * или начинающиеся в ближайшие пять недель.
    */
   temporaryWorkingHours?: TemporaryWorkingHours[];
+  /** Сегодня: работает ли салон, с какого и по какое время; null — не определить */
+  today?: SalonDay | null;
+  /** Ближайшее открытие после сегодняшнего дня (ISO) */
+  nextOpenAt?: string | null;
+  /** Праздники в ближайшие пять недель, когда салон закрыт */
+  holidays?: SalonHoliday[];
+  /** Режим по данным «Рабочих дней» — только для OFFICE */
+  schedule?: SalonSchedule | null;
 }
 
 export interface PublicContactsData {
@@ -52,7 +85,10 @@ export interface PublicContactsData {
 }
 
 export type ContactSalonManagerInput = {
-  name: string;
+  /** Имя на сайте, если менеджер не привязан к сотруднику или у того не заполнено имя */
+  name?: string | null;
+  /** Аккаунт сотрудника: имя на сайте берётся из него (только имя), график — для режима салона */
+  userId?: string | null;
   phone?: string | null;
   email?: string | null;
   responsibilities?: string | null;
@@ -68,11 +104,66 @@ export type ContactSalonInput = {
   sortOrder?: number;
   isPublished?: boolean;
   managers?: ContactSalonManagerInput[];
-  /** Стандартный режим работы салона; null — строка берётся из общего режима в подвале */
+  workingHoursMode?: SalonWorkingHoursMode;
+  /** Офис «Рабочих дней», по графику которого работает салон */
+  officeId?: string | null;
+  /** Салон работает в праздничные дни */
+  workOnHolidays?: boolean;
+  /** Режим, заданный вручную; null — строка берётся из общего режима в подвале */
   workingHours?: WorkingHoursInput;
-  /** Временные режимы; пустой массив — удалить все */
+  /** Особые периоды поверх обычного режима; пустой массив — удалить все */
   temporaryWorkingHours?: TemporaryWorkingHoursInput[];
 };
+
+/** Офис «Рабочих дней» для привязки салона — с недельным графиком. */
+export interface ContactOfficeOption {
+  id: string;
+  name: string;
+  address: string | null;
+  weeklyLines: string[];
+}
+
+/** Сотрудник для привязки менеджера. */
+export interface ContactEmployeeOption {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  /** Имя и фамилия — как в админке */
+  name: string;
+  officeName: string | null;
+}
+
+/** Праздничный день (период) — в эти дни салоны закрыты. */
+export interface ContactHoliday extends SalonHoliday {
+  id: string;
+}
+
+/** Откуда берётся режим салона — подпись в списке админки. */
+export function formatSalonMode(
+  salon: Pick<ContactSalonInfo, 'workingHoursMode' | 'office' | 'workingHours'>
+): string {
+  if (salon.workingHoursMode === 'OFFICE') {
+    return salon.office
+      ? `по графику офиса «${salon.office.name}»`
+      : 'по общему режиму из подвала (офис не выбран)';
+  }
+  const lines = formatWorkingHours(salon.workingHours);
+  return lines ? `вручную: ${lines}` : 'вручную, строки не заполнены — на сайте общий режим';
+}
+
+/** Менеджеры одной строкой для списка админки: у привязанного — сотрудник (с фамилией) и имя на сайте. */
+export function formatSalonManagers(salon: Pick<ContactSalonInfo, 'managers'>): string {
+  return salon.managers
+    .map((manager) => {
+      const siteName = manager.displayName || manager.name || 'без имени';
+      if (!manager.employee) return `${siteName} (без привязки)`;
+      const account = [manager.employee.lastName, manager.employee.firstName]
+        .filter(Boolean)
+        .join(' ');
+      return `${account || 'Сотрудник'} → на сайте «${siteName}»`;
+    })
+    .join(', ');
+}
 
 export function getContactImageUrl(url: string | null | undefined): string | null {
   if (!url?.trim()) return null;

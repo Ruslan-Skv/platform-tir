@@ -12,13 +12,13 @@ import {
   type WorkDayRequest,
 } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
-import { DEFAULT_WORK_DAY_SETTINGS } from '../work-day.constants';
-import { WorkDayHolidaysService } from '../work-day-holidays.service';
+import { DEFAULT_WORK_DAY_SETTINGS } from '../../../work-schedule/work-day.constants';
+import { WorkDayHolidaysService } from '../../../work-schedule/work-day-holidays.service';
 import {
   getTodayDateInTimezone,
   isWorkDayPeriodRequestType,
   resolveDaySchedule,
-} from '../utils/work-day.utils';
+} from '../../../work-schedule/work-day.utils';
 import {
   type ApprovedDayOffRequestRow,
   type WorkDayExcuseBadge,

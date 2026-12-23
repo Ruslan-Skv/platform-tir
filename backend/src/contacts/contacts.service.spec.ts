@@ -1,12 +1,14 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import {
-  ContactsService,
   isTemporaryWorkingHoursActive,
+  managerDisplayName,
   normalizeContactSalonImages,
   normalizeTemporaryWorkingHours,
   todayCompanyDate,
-} from './contacts.service';
+} from './contacts-schedule.mapper';
+import { ContactsScheduleService } from './contacts-schedule.service';
+import { ContactsService } from './contacts.service';
 
 const dbRecord = {
   id: 's1',
@@ -14,10 +16,14 @@ const dbRecord = {
   address: ' ул. Ленина, 1 ',
   phone: ' 8 (800) 000-00-00 ',
   images: ['main.jpg'],
+  workingHoursMode: 'MANUAL',
+  officeId: null,
+  office: null,
   workingHoursWeekdays: null,
   workingHoursSaturday: null,
   workingHoursSunday: null,
   temporaryWorkingHours: [],
+  workOnHolidays: false,
   sortOrder: 0,
   isPublished: true,
   managers: [],
@@ -30,9 +36,9 @@ const generalWorkingHours = {
   workingHoursSunday: 'вс: выходной',
 };
 
-/** Двойник Prisma: каждый метод — jest.fn с заданным результатом. */
+/** Двойник Prisma: каждый метод — jest.fn с заданным результатом. Оба сервиса работают с ним. */
 function createService(prisma: Record<string, unknown> = {}) {
-  const service = new ContactsService({
+  const db = {
     contactsPageBlock: { findUnique: jest.fn() },
     contactSalon: {
       findMany: jest.fn(),
@@ -42,11 +48,17 @@ function createService(prisma: Record<string, unknown> = {}) {
       delete: jest.fn(),
     },
     contactSalonManager: { deleteMany: jest.fn() },
+    office: { findMany: jest.fn().mockResolvedValue([]), findUnique: jest.fn() },
+    user: { findMany: jest.fn().mockResolvedValue([]) },
+    workDaySettings: { findUnique: jest.fn().mockResolvedValue(null) },
+    workDayHoliday: { findMany: jest.fn().mockResolvedValue([]) },
+    workDayLeave: { findMany: jest.fn().mockResolvedValue([]) },
+    workDayRequest: { findMany: jest.fn().mockResolvedValue([]) },
     footerBlock: { findFirst: jest.fn().mockResolvedValue(generalWorkingHours) },
     $transaction: jest.fn((fn) => fn(prisma)),
     ...prisma,
-  } as never);
-  return service;
+  } as never;
+  return new ContactsService(db, new ContactsScheduleService(db));
 }
 
 describe('normalizeContactSalonImages', () => {
@@ -102,11 +114,12 @@ describe('ContactsService — фото и задачи менеджеров', ()
       expect.objectContaining({ where: { isPublished: true } }),
     );
     expect(data.salons[0].images).toEqual(['main.jpg', 'second.jpg']);
-    // Менеджеры — по порядку сортировки
+    // Менеджеры — по порядку сортировки; имя на сайте — как введено (без привязки к сотруднику)
     expect(data.salons[0].managers).toEqual([
       {
         id: 'm1',
         name: 'Анна',
+        displayName: 'Анна',
         phone: '+79000000000',
         email: null,
         responsibilities: null,
@@ -116,6 +129,7 @@ describe('ContactsService — фото и задачи менеджеров', ()
       {
         id: 'm2',
         name: 'Пётр',
+        displayName: 'Пётр',
         phone: null,
         email: 'p@example.ru',
         responsibilities: 'Замеры и договоры',
@@ -123,6 +137,8 @@ describe('ContactsService — фото и задачи менеджеров', ()
         sortOrder: 2,
       },
     ]);
+    // В публичной выдаче нет данных аккаунта сотрудника
+    expect(data.salons[0].managers[0]).not.toHaveProperty('employee');
   });
 
   it('испорченный список фото в базе не ломает выдачу', async () => {
@@ -175,6 +191,7 @@ describe('ContactsService — фото и задачи менеджеров', ()
             create: [
               {
                 name: 'Анна',
+                userId: null,
                 phone: '+79000000000',
                 email: null,
                 responsibilities: 'Консультации',
@@ -236,6 +253,7 @@ describe('ContactsService — фото и задачи менеджеров', ()
       create: [
         {
           name: 'Анна',
+          userId: null,
           phone: null,
           email: null,
           responsibilities: 'Жалюзи и карнизы',
@@ -358,8 +376,12 @@ describe('ContactsService — режим работы салона', () => {
 
     expect(data.salons[0].temporaryWorkingHours).toEqual([
       expect.objectContaining({ title: 'Отпуск', active: true }),
+      // Ещё не начался, но начинается в ближайшие пять недель — показываем заранее
+      expect.objectContaining({ title: 'Праздники', active: false }),
       expect.objectContaining({ title: 'До особого распоряжения', active: true }),
+      // Прошедшие периоды не показываются
     ]);
+    expect(data.salons[0].temporaryWorkingHours).toHaveLength(3);
   });
 
   it('публично пустые строки временного режима заменяются строками режима салона', async () => {
@@ -571,5 +593,582 @@ describe('ContactsService — сохранение режима работы', (
       workingHoursSunday: null,
     });
     expect(data[3].temporaryWorkingHours).toEqual([]);
+  });
+});
+
+describe('managerDisplayName', () => {
+  it('имя сотрудника из аккаунта — без фамилии; нет имени или привязки — введённое вручную', () => {
+    expect(managerDisplayName('Иванова', 'Мария')).toBe('Мария');
+    expect(managerDisplayName('Иванова', '  ')).toBe('Иванова');
+    expect(managerDisplayName('Пётр', null)).toBe('Пётр');
+    expect(managerDisplayName('', 'Мария')).toBe('Мария');
+  });
+});
+
+describe('ContactsService — режим по офису и менеджерам', () => {
+  /** Понедельник 7 июня 2027, 11:00 по Москве */
+  const now = new Date('2027-06-07T08:00:00Z');
+  const office = {
+    id: 'o1',
+    name: 'Книповича',
+    prefix: null,
+    isActive: true,
+    allowedIps: [],
+    skipWorkDayIpCheck: false,
+    workDayStartTime: '09:00',
+    workDayEndTime: '18:00',
+    workDaysOfWeek: [1, 2, 3, 4, 5],
+    gracePeriodMinutes: 10,
+    workDayWeeklySchedule: null,
+  };
+  const manager = (id: string, name: string, user: object | null, sortOrder = 0) => ({
+    id,
+    name,
+    phone: null,
+    email: null,
+    responsibilities: null,
+    photoUrl: null,
+    sortOrder,
+    user,
+  });
+  const employeeUser = (id: string, firstName: string | null, lastName: string | null) => ({
+    id,
+    firstName,
+    lastName,
+    workDaySchedulePeriods: [],
+    office,
+  });
+  const approved = (userId: string, type: string, proposedEndTime: string | null = null) => ({
+    userId,
+    type,
+    status: 'APPROVED',
+    requestDate: new Date('2027-06-07T00:00:00.000Z'),
+    requestDateTo: null,
+    proposedEndTime,
+  });
+
+  function createOfficeService(salon: object, rest: Record<string, unknown> = {}) {
+    return createService({
+      contactSalon: {
+        findMany: jest.fn().mockResolvedValue([salon]),
+        findUnique: jest.fn().mockResolvedValue(salon),
+      },
+      office: {
+        findMany: jest.fn().mockResolvedValue([office]),
+        findUnique: jest.fn().mockResolvedValue({ id: 'o1' }),
+      },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
+      workDaySettings: { findUnique: jest.fn().mockResolvedValue(null) },
+      workDayHoliday: { findMany: jest.fn().mockResolvedValue([]) },
+      workDayLeave: { findMany: jest.fn().mockResolvedValue([]) },
+      workDayRequest: { findMany: jest.fn().mockResolvedValue([]) },
+      ...rest,
+    });
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('публично: график офиса, статус на сегодня; имя менеджера — имя сотрудника без фамилии', async () => {
+    const salon = {
+      ...dbRecord,
+      workingHoursMode: 'OFFICE',
+      officeId: 'o1',
+      office: { id: 'o1', name: 'Книповича' },
+      managers: [
+        manager('m1', 'Иванова', employeeUser('u1', ' Мария ', 'Иванова')),
+        manager('m2', 'Пётр', null, 1),
+      ],
+    };
+
+    const [result] = (await createOfficeService(salon).getPublic()).salons;
+
+    expect(result).toMatchObject({
+      workingHoursMode: 'OFFICE',
+      office: { id: 'o1', name: 'Книповича' },
+      temporaryWorkingHours: [],
+    });
+    expect(result.schedule).toEqual({
+      weeklyLines: ['пн-пт: 9-18', 'сб-вс: выходной'],
+      employees: [],
+      changes: [],
+    });
+    // Понедельник, 9:00–18:00 по Москве
+    expect(result.today).toMatchObject({
+      date: '2027-06-07',
+      isOpen: true,
+      opensAt: '2027-06-07T06:00:00.000Z',
+      closesAt: '2027-06-07T15:00:00.000Z',
+    });
+    expect(result.nextOpenAt).toBe('2027-06-08T06:00:00.000Z');
+    expect(result.managers.map((m) => [m.name, m.displayName])).toEqual([
+      ['Иванова', 'Мария'],
+      ['Пётр', 'Пётр'],
+    ]);
+    expect(result.managers[0]).not.toHaveProperty('employee');
+  });
+
+  it('согласованные заявки менеджеров — в дне салона и в ближайших изменениях', async () => {
+    const salon = {
+      ...dbRecord,
+      workingHoursMode: 'OFFICE',
+      officeId: 'o1',
+      office: { id: 'o1', name: 'Книповича' },
+      managers: [
+        manager('m1', 'Иванова', employeeUser('u1', 'Мария', 'Иванова'), 0),
+        manager('m2', 'Смирнов', employeeUser('u2', 'Пётр', 'Смирнов'), 1),
+        manager('m3', 'Анна', null, 2),
+      ],
+    };
+    const service = createOfficeService(salon, {
+      workDayRequest: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([approved('u1', 'LATE_ARRIVAL', '13:00'), approved('u2', 'DAY_OFF')]),
+      },
+    });
+
+    const [result] = (await service.getPublic()).salons;
+
+    // Анна без привязки — работает по графику офиса, поэтому салон открывается как обычно
+    expect(result.today).toMatchObject({ isOpen: true, opensAt: '2027-06-07T06:00:00.000Z' });
+    expect(
+      result.today?.managers.map((m) => [m.managerId, m.isWorking, m.startTime, m.offKind, m.late]),
+    ).toEqual([
+      ['m1', true, '13:00', null, true],
+      ['m2', false, null, 'approved_day_off', false],
+      ['m3', false, null, null, false],
+    ]);
+    expect(result.schedule?.changes).toEqual([
+      {
+        date: '2027-06-07',
+        managerId: 'm1',
+        kind: 'late',
+        startTime: '13:00',
+        endTime: null,
+      },
+      {
+        date: '2027-06-07',
+        managerId: 'm2',
+        kind: 'approved_day_off',
+        startTime: null,
+        endTime: null,
+      },
+    ]);
+  });
+
+  it('все менеджеры с привязкой сегодня не работают — салон закрыт, следующее открытие — завтра', async () => {
+    const salon = {
+      ...dbRecord,
+      workingHoursMode: 'OFFICE',
+      officeId: 'o1',
+      office: { id: 'o1', name: 'Книповича' },
+      managers: [
+        manager('m1', 'Иванова', employeeUser('u1', 'Мария', 'Иванова')),
+        manager('m2', 'Смирнов', employeeUser('u2', 'Пётр', 'Смирнов'), 1),
+      ],
+    };
+    const service = createOfficeService(salon, {
+      workDayRequest: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([approved('u1', 'DAY_OFF'), approved('u2', 'DAY_OFF')]),
+      },
+    });
+
+    const [result] = (await service.getPublic()).salons;
+
+    expect(result.today).toMatchObject({
+      isOpen: false,
+      closedKind: 'approved_day_off',
+      opensAt: null,
+      closesAt: null,
+    });
+    expect(result.nextOpenAt).toBe('2027-06-08T06:00:00.000Z');
+  });
+
+  it('без привязанного офиса — общий режим из подвала и статус по его строкам; графики не запрашиваются', async () => {
+    const salon = { ...dbRecord, workingHoursMode: 'OFFICE', officeId: null, office: null };
+    const findOffices = jest.fn();
+    const loadRequests = jest.fn();
+
+    const [result] = (
+      await createOfficeService(salon, {
+        office: { findMany: findOffices },
+        workDayRequest: { findMany: loadRequests },
+      }).getPublic()
+    ).salons;
+
+    expect(result.schedule).toEqual({
+      weeklyLines: ['пн-пт: 11-19', 'сб: 12-16', 'вс: выходной'],
+      employees: [],
+      changes: [],
+    });
+    expect(result.today).toMatchObject({
+      isOpen: true,
+      opensAt: '2027-06-07T08:00:00.000Z',
+      closesAt: '2027-06-07T16:00:00.000Z',
+    });
+    expect(findOffices).not.toHaveBeenCalled();
+    expect(loadRequests).not.toHaveBeenCalled();
+  });
+
+  it('в админке у менеджера — привязанный аккаунт сотрудника', async () => {
+    const salon = {
+      ...dbRecord,
+      workingHoursMode: 'OFFICE',
+      officeId: 'o1',
+      office: { id: 'o1', name: 'Книповича' },
+      managers: [
+        manager('m1', 'Иванова', employeeUser('u1', 'Мария', 'Иванова')),
+        manager('m2', 'Пётр', null, 1),
+      ],
+    };
+
+    const result = await createOfficeService(salon).getAdminSalon('s1');
+
+    expect(result.managers[0]?.employee).toEqual({
+      id: 'u1',
+      firstName: 'Мария',
+      lastName: 'Иванова',
+      officeName: 'Книповича',
+    });
+    expect(result.managers[1]?.employee).toBeNull();
+  });
+
+  it('ручной режим: статус на сегодня — по строкам режима; «по записи» не разобрать', async () => {
+    const parseable = await createOfficeService({
+      ...dbRecord,
+      workingHoursWeekdays: 'пн-пт: 11-19',
+    }).getAdminSalon('s1');
+    expect(parseable.today).toMatchObject({
+      isOpen: true,
+      opensAt: '2027-06-07T08:00:00.000Z',
+      closesAt: '2027-06-07T16:00:00.000Z',
+    });
+    expect(parseable.nextOpenAt).toBe('2027-06-08T08:00:00.000Z');
+    expect(parseable.schedule).toBeNull();
+
+    const byAppointment = await createOfficeService({
+      ...dbRecord,
+      workingHoursWeekdays: 'по записи',
+    }).getAdminSalon('s1');
+    expect(byAppointment.today).toBeNull();
+    expect(byAppointment.nextOpenAt).toBeNull();
+  });
+
+  it('создание: офис и сотрудники проверяются, привязки сохраняются; способ по умолчанию — по офису', async () => {
+    const create = jest.fn().mockResolvedValue(dbRecord);
+    const service = createService({
+      contactSalon: { create },
+      office: { findUnique: jest.fn().mockResolvedValue({ id: 'o1' }) },
+      user: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'u1', firstName: 'Мария' },
+          { id: 'u2', firstName: null },
+        ]),
+      },
+    });
+    const base = { name: 'Салон', address: 'ул. Ленина, 1', phone: null };
+
+    await service.createSalon({
+      ...base,
+      officeId: 'o1',
+      managers: [{ name: '', userId: 'u1' }, { name: 'Пётр', userId: 'u2' }, { name: '   ' }],
+    });
+
+    expect(create.mock.calls[0][0].data).toEqual(
+      expect.objectContaining({
+        workingHoursMode: 'OFFICE',
+        officeId: 'o1',
+        managers: {
+          create: [
+            {
+              name: '',
+              userId: 'u1',
+              phone: null,
+              email: null,
+              responsibilities: null,
+              photoUrl: null,
+              sortOrder: 0,
+            },
+            {
+              name: 'Пётр',
+              userId: 'u2',
+              phone: null,
+              email: null,
+              responsibilities: null,
+              photoUrl: null,
+              sortOrder: 1,
+            },
+          ],
+        },
+      }),
+    );
+
+    const unknownOffice = createService({
+      contactSalon: { create },
+      office: { findUnique: jest.fn().mockResolvedValue(null) },
+    });
+    await expect(unknownOffice.createSalon({ ...base, officeId: 'missing' })).rejects.toThrow(
+      'Офис не найден',
+    );
+    await expect(
+      service.createSalon({ ...base, managers: [{ name: 'Кто-то', userId: 'missing' }] }),
+    ).rejects.toThrow('Сотрудник не найден');
+    // У сотрудника нет имени — нужно запасное имя для сайта
+    await expect(
+      service.createSalon({ ...base, managers: [{ name: '', userId: 'u2' }] }),
+    ).rejects.toThrow('У сотрудника не заполнено имя');
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('обновление меняет офис, способ и работу в праздники, только когда поля переданы', async () => {
+    const update = jest.fn().mockResolvedValue(dbRecord);
+    const service = createService({
+      contactSalon: { findUnique: jest.fn().mockResolvedValue(dbRecord), update },
+      office: { findUnique: jest.fn().mockResolvedValue({ id: 'o1' }) },
+    });
+
+    await service.updateSalon('s1', {
+      officeId: 'o1',
+      workingHoursMode: 'MANUAL',
+      workOnHolidays: true,
+    });
+    await service.updateSalon('s1', { name: 'Новое название' });
+
+    expect(update.mock.calls[0][0].data).toMatchObject({
+      officeId: 'o1',
+      workingHoursMode: 'MANUAL',
+      workOnHolidays: true,
+    });
+    expect(update.mock.calls[1][0].data).not.toHaveProperty('officeId');
+    expect(update.mock.calls[1][0].data).not.toHaveProperty('workingHoursMode');
+    expect(update.mock.calls[1][0].data).not.toHaveProperty('workOnHolidays');
+  });
+
+  describe('праздники и особые периоды', () => {
+    /** Среда внутри праздника «Новый год» (вторник–среда) */
+    const holidayWednesday = new Date('2027-06-09T08:00:00Z');
+    const newYear = {
+      id: 'h1',
+      title: 'Новый год',
+      dateFrom: new Date('2027-06-08T00:00:00.000Z'),
+      dateTo: new Date('2027-06-09T00:00:00.000Z'),
+    };
+    const officeSalon = (extra: object = {}) => ({
+      ...dbRecord,
+      workingHoursMode: 'OFFICE',
+      officeId: 'o1',
+      office: { id: 'o1', name: 'Книповича' },
+      managers: [manager('m1', 'Иванова', employeeUser('u1', 'Мария', 'Иванова'))],
+      ...extra,
+    });
+    const withHoliday = (salon: object) =>
+      createOfficeService(salon, {
+        workDayHoliday: { findMany: jest.fn().mockResolvedValue([newYear]) },
+      });
+
+    it('праздник показан заранее; пока он не начался, салон работает, а после него открывается в рабочий день', async () => {
+      const [result] = (await withHoliday(officeSalon()).getPublic()).salons;
+
+      expect(result.holidays).toEqual([
+        { title: 'Новый год', dateFrom: '2027-06-08', dateTo: '2027-06-09' },
+      ]);
+      expect(result.today).toMatchObject({ isOpen: true, opensAt: '2027-06-07T06:00:00.000Z' });
+      // Вторник и среда — праздник, откроется в четверг
+      expect(result.nextOpenAt).toBe('2027-06-10T06:00:00.000Z');
+    });
+
+    it('в праздник салон закрыт, следующим открытием — первый день после праздника', async () => {
+      jest.setSystemTime(holidayWednesday);
+
+      const [result] = (await withHoliday(officeSalon()).getPublic()).salons;
+
+      expect(result.today).toMatchObject({
+        isOpen: false,
+        closedKind: 'holiday',
+        holidayTitle: 'Новый год',
+        opensAt: null,
+      });
+      expect(result.nextOpenAt).toBe('2027-06-10T06:00:00.000Z');
+    });
+
+    it('салон, который работает в праздники: праздник его не закрывает и не показан', async () => {
+      jest.setSystemTime(holidayWednesday);
+
+      const [result] = (await withHoliday(officeSalon({ workOnHolidays: true })).getPublic())
+        .salons;
+
+      expect(result.holidays).toEqual([]);
+      expect(result.today).toMatchObject({
+        isOpen: true,
+        opensAt: '2027-06-09T06:00:00.000Z',
+        closesAt: '2027-06-09T15:00:00.000Z',
+      });
+    });
+
+    it('особый период поверх графика офиса: работа в праздник своими часами', async () => {
+      jest.setSystemTime(holidayWednesday);
+      const salon = officeSalon({
+        temporaryWorkingHours: [
+          {
+            title: 'Работаем 9 июня',
+            dateFrom: '2027-06-09',
+            dateTo: '2027-06-09',
+            weekdays: 'пн-пт: 10-15',
+            saturday: null,
+            sunday: null,
+          },
+        ],
+      });
+
+      const [result] = (await withHoliday(salon).getPublic()).salons;
+
+      expect(result.today).toMatchObject({
+        isOpen: true,
+        opensAt: '2027-06-09T07:00:00.000Z',
+        closesAt: '2027-06-09T12:00:00.000Z',
+      });
+      expect(result.temporaryWorkingHours).toEqual([
+        {
+          title: 'Работаем 9 июня',
+          dateFrom: '2027-06-09',
+          dateTo: '2027-06-09',
+          weekdays: 'пн-пт: 10-15',
+          saturday: null,
+          sunday: null,
+          active: true,
+        },
+      ]);
+      // Праздник показан и дальше: в остальные его дни салон закрыт
+      expect(result.nextOpenAt).toBe('2027-06-10T06:00:00.000Z');
+    });
+
+    it('ручной режим: праздник закрывает салон; особый период может открыть его в праздник', async () => {
+      jest.setSystemTime(holidayWednesday);
+      const manual = {
+        ...dbRecord,
+        workingHoursWeekdays: 'пн-пт: 11-19',
+        workingHoursSaturday: 'сб: 12-16',
+        workingHoursSunday: 'вс: выходной',
+      };
+
+      const closed = await withHoliday(manual).getAdminSalon('s1');
+      expect(closed.today).toMatchObject({ isOpen: false, closedKind: 'holiday' });
+      expect(closed.holidays).toEqual([
+        { title: 'Новый год', dateFrom: '2027-06-08', dateTo: '2027-06-09' },
+      ]);
+
+      const works = await withHoliday({
+        ...manual,
+        temporaryWorkingHours: [
+          {
+            title: 'Работаем 9 января',
+            dateFrom: '2027-06-09',
+            dateTo: '2027-06-09',
+            weekdays: 'пн-пт: 10-15',
+          },
+        ],
+      }).getAdminSalon('s1');
+      expect(works.today).toMatchObject({
+        isOpen: true,
+        opensAt: '2027-06-09T07:00:00.000Z',
+        closesAt: '2027-06-09T12:00:00.000Z',
+      });
+    });
+
+    it('публично показываются действующие и будущие (до пяти недель) особые периоды; в админке — все', async () => {
+      const periods = [
+        {
+          title: 'Прошедший',
+          dateFrom: '2027-05-01',
+          dateTo: '2027-05-05',
+          weekdays: 'пн-пт: 10-15',
+        },
+        {
+          title: 'Действующий',
+          dateFrom: '2027-06-01',
+          dateTo: '2027-06-10',
+          weekdays: 'пн-пт: 10-15',
+        },
+        { title: 'Скоро', dateFrom: '2027-07-01', dateTo: '2027-07-05', weekdays: 'пн-пт: 10-15' },
+        { title: 'Далеко', dateFrom: '2027-08-10', dateTo: '2027-08-12', weekdays: 'пн-пт: 10-15' },
+      ];
+      const salon = {
+        ...dbRecord,
+        workingHoursWeekdays: 'пн-пт: 11-19',
+        temporaryWorkingHours: periods,
+      };
+
+      const [publicSalon] = (await createOfficeService(salon).getPublic()).salons;
+      const adminSalon = await createOfficeService(salon).getAdminSalon('s1');
+
+      expect(publicSalon.temporaryWorkingHours.map((t) => [t.title, t.active])).toEqual([
+        ['Действующий', true],
+        ['Скоро', false],
+      ]);
+      // Действующий период задаёт и сегодняшние часы
+      expect(publicSalon.today).toMatchObject({ opensAt: '2027-06-07T07:00:00.000Z' });
+      expect(adminSalon.temporaryWorkingHours.map((t) => t.title)).toEqual([
+        'Прошедший',
+        'Действующий',
+        'Скоро',
+        'Далеко',
+      ]);
+    });
+
+    it('список праздников для админки — от сегодняшнего дня вперёд', async () => {
+      const findMany = jest.fn().mockResolvedValue([newYear]);
+      const service = createService({ workDayHoliday: { findMany } });
+
+      expect(await service.listHolidays()).toEqual([
+        { id: 'h1', title: 'Новый год', dateFrom: '2027-06-08', dateTo: '2027-06-09' },
+      ]);
+      expect(findMany).toHaveBeenCalledWith({
+        where: { dateTo: { gte: new Date('2027-06-07T00:00:00.000Z') } },
+        orderBy: [{ dateFrom: 'asc' }, { dateTo: 'asc' }],
+      });
+    });
+  });
+
+  it('справочники для привязки: офисы с графиком и сотрудники', async () => {
+    const service = createService({
+      office: {
+        findMany: jest.fn().mockResolvedValue([{ ...office, address: 'ул. Книповича, 25' }]),
+      },
+      user: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'u1', firstName: 'Мария', lastName: 'Иванова', office: { name: 'Книповича' } },
+          { id: 'u2', firstName: null, lastName: null, office: null },
+        ]),
+      },
+      workDaySettings: { findUnique: jest.fn().mockResolvedValue(null) },
+      workDayHoliday: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+
+    expect(await service.listOfficeOptions()).toEqual([
+      {
+        id: 'o1',
+        name: 'Книповича',
+        address: 'ул. Книповича, 25',
+        weeklyLines: ['пн-пт: 9-18', 'сб-вс: выходной'],
+      },
+    ]);
+    expect(await service.listEmployeeOptions()).toEqual([
+      {
+        id: 'u1',
+        firstName: 'Мария',
+        lastName: 'Иванова',
+        name: 'Мария Иванова',
+        officeName: 'Книповича',
+      },
+      { id: 'u2', firstName: null, lastName: null, name: '', officeName: null },
+    ]);
   });
 });

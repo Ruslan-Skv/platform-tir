@@ -35,16 +35,19 @@ import {
   remainingRestartsToday,
   resolveDaySchedule,
   resolveWorkSchedule,
-} from './utils/work-day.utils';
+} from '../../work-schedule/work-day.utils';
 import { WorkDayNotifyService } from './services/work-day-notify.service';
 import { dateKey } from './services/work-day-journal-rows';
 import {
   type WorkDayJournalListRow,
   WorkDayJournalService,
 } from './services/work-day-journal.service';
-import { WorkDayHolidaysService } from './work-day-holidays.service';
+import { WorkDayHolidaysService } from '../../work-schedule/work-day-holidays.service';
 import { WorkDayRequestsService } from './work-day-requests.service';
-import { DEFAULT_WORK_DAY_SETTINGS, WORK_DAY_RECORD_INCLUDE } from './work-day.constants';
+import {
+  DEFAULT_WORK_DAY_SETTINGS,
+  WORK_DAY_RECORD_INCLUDE,
+} from '../../work-schedule/work-day.constants';
 
 type RequestMeta = {
   userAgent?: string;

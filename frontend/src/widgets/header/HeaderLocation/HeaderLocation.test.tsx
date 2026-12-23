@@ -27,6 +27,7 @@ function mockCssProxy() {
 jest.mock('./HeaderLocation.module.css', mockCssProxy);
 jest.mock('./ContactsPopover.module.css', mockCssProxy);
 jest.mock('@/shared/ui/BadgeTooltip/BadgeTooltip.module.css', mockCssProxy);
+jest.mock('@/features/contacts/SalonSchedule/SalonSchedule.module.css', mockCssProxy);
 
 const mockState = { pathname: '/' };
 
@@ -77,7 +78,7 @@ const salons: ContactSalonInfo[] = [
     sortOrder: 0,
     isPublished: true,
     workingHours: { weekdays: 'пн-пт: 11-19', saturday: 'сб: 12-16', sunday: 'вс: выходной' },
-    // В публичной выдаче приходят только временные режимы, действующие сегодня
+    // В публичной выдаче приходят особые периоды, действующие сегодня или начинающиеся в ближайшие недели
     temporaryWorkingHours: [
       {
         title: 'Отпуск',
@@ -92,7 +93,9 @@ const salons: ContactSalonInfo[] = [
     managers: [
       {
         id: 'm1',
-        name: 'Анна Иванова',
+        // Привязан к сотруднику: на сайте — только имя из аккаунта
+        name: 'Иванова Анна',
+        displayName: 'Анна',
         phone: '+7 (911) 100-10-10',
         email: 'anna@example.ru',
         responsibilities: 'Жалюзи и карнизы: замер и договор',
@@ -231,7 +234,9 @@ describe('HeaderLocation — окошко контактов', () => {
       'href',
       'tel:+78152601270'
     );
-    const anna = within(salon).getByText('Анна Иванова').closest('li') as HTMLElement;
+    // Привязанный к сотруднику менеджер — на сайте только имя из аккаунта, без фамилии
+    const anna = within(salon).getByText('Анна').closest('li') as HTMLElement;
+    expect(within(salon).queryByText('Анна Иванова')).not.toBeInTheDocument();
     expect(within(anna).getByRole('link', { name: '+7 (911) 100-10-10' })).toHaveAttribute(
       'href',
       'tel:+79111001010'
@@ -256,27 +261,82 @@ describe('HeaderLocation — окошко контактов', () => {
     expect(dialog).toHaveClass('tooltipWide');
   });
 
-  it('показывает режим работы салона; при действующем временном — и его, и обычный', () => {
+  it('показывает режим работы салона; при действующем особом периоде — и его, и обычный', () => {
     render(<HeaderLocation />);
     hover(screen.getByRole('button', { name: 'г. Мурманск' }));
     pass(200);
 
     const dialog = getDialog() as HTMLElement;
     const first = within(dialog).getByText('Салон на Ленинградской').closest('li') as HTMLElement;
-    // Временный режим: повод, период по-русски и его строки — одним абзацем
+    // Обычный график — с пометкой «Обычно»
+    expect(within(first).getByText('пн-пт: 11-19 · сб: 12-16 · вс: выходной')).toHaveTextContent(
+      'Обычно: пн-пт: 11-19 · сб: 12-16 · вс: выходной'
+    );
+    // Особый период: повод, период по-русски и его строки — одним абзацем
     expect(
       within(first).getByText('Отпуск · с 1 по 8 июня 2027: пн-пт: 10-14 · выходной · выходной')
     ).toBeInTheDocument();
-    // Стандартный режим — тоже, с пометкой «Обычно»
-    const usualLabel = within(first).getByText(/Обычно:/);
-    expect(usualLabel.parentElement).toHaveTextContent(
-      'Обычно: пн-пт: 11-19 · сб: 12-16 · вс: выходной'
-    );
 
-    // Без временного режима — только строки режима салона, без пометки
+    // Без особого периода — только строки режима салона, без пометки
     const second = within(dialog).getByText('Салон «Победа»').closest('li') as HTMLElement;
     expect(within(second).getByText('пн-пт: 10-20')).toBeInTheDocument();
     expect(within(second).queryByText(/Обычно/)).not.toBeInTheDocument();
+  });
+
+  it('показывает живой статус: салон открыт — сколько до закрытия; имя менеджера — из аккаунта', () => {
+    const now = Date.now();
+    mockUsePublicContacts.mockReturnValue(
+      contactsResult({
+        data: {
+          page: null,
+          salons: [
+            {
+              ...salons[0],
+              today: {
+                date: '2027-06-03',
+                isOpen: true,
+                opensAt: new Date(now - 60 * 60_000).toISOString(),
+                closesAt: new Date(now + 3 * 60 * 60_000).toISOString(),
+                closedKind: null,
+                holidayTitle: null,
+                managers: [],
+              },
+              nextOpenAt: null,
+              holidays: [],
+              schedule: {
+                weeklyLines: ['пн-пт: 11-19', 'сб: 12-16', 'вс: выходной'],
+                employees: [{ managerId: 'm2', lines: ['пн-вс: 11-19'] }],
+                changes: [
+                  {
+                    date: '2027-06-03',
+                    managerId: 'm2',
+                    kind: 'approved_day_off',
+                    startTime: null,
+                    endTime: null,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      })
+    );
+    render(<HeaderLocation />);
+    hover(screen.getByRole('button', { name: 'г. Мурманск' }));
+    pass(200);
+
+    const salon = within(getDialog() as HTMLElement)
+      .getByText('Салон на Ленинградской')
+      .closest('li') as HTMLElement;
+    expect(within(salon).getByText(/^Открыто · закроется через 3 часа · в/)).toBeInTheDocument();
+    // Индивидуальный график менеджера — под именем без фамилии
+    expect(within(salon).getByText(/пн-вс: 11-19$/)).toHaveTextContent(
+      'Пётр Смирнов: пн-вс: 11-19'
+    );
+    // Согласованный выходной сегодня — в окошке
+    expect(
+      within(salon).getByText('Сегодня: Пётр Смирнов — выходной (плавающий)')
+    ).toBeInTheDocument();
   });
 
   it('салон без режима работы (старый бэкенд) — окошко без строк режима', () => {

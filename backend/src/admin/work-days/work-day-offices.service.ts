@@ -4,8 +4,8 @@ import { UpdateOfficeWorkScheduleDto } from './dto/work-day.dto';
 import {
   OFFICE_WORK_SCHEDULE_SELECT,
   legacyFieldsFromWeeklySchedule,
-} from './work-day-schedule.helpers';
-import { type WeeklySchedule } from './utils/weekly-schedule.types';
+} from '../../work-schedule/work-day-schedule.helpers';
+import { type WeeklySchedule } from '../../work-schedule/weekly-schedule.types';
 
 @Injectable()
 export class WorkDayOfficesService {

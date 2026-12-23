@@ -1,6 +1,6 @@
 'use client';
 
-import { ClockIcon, MapPinIcon } from '@heroicons/react/24/outline';
+import { MapPinIcon } from '@heroicons/react/24/outline';
 
 import React from 'react';
 
@@ -8,13 +8,14 @@ import Link from 'next/link';
 
 import type { UseQueryResult } from '@tanstack/react-query';
 
+import { SalonSchedule } from '@/features/contacts/SalonSchedule';
 import { companyInfo } from '@/shared/constants/footer';
 import {
   type ContactSalonInfo,
   type PublicContactsData,
   formatContactPhoneHref,
 } from '@/shared/lib/contacts';
-import { formatWorkingHours, formatWorkingHoursPeriod } from '@/shared/lib/working-hours';
+import { getWorkingHoursLines } from '@/shared/lib/working-hours';
 
 import styles from './ContactsPopover.module.css';
 
@@ -25,46 +26,22 @@ export interface ContactsPopoverProps {
   onClose: () => void;
 }
 
-/**
- * Режим работы салона в окошке — строки через «·». Пока действует временный режим
- * (отпуск, праздники), он выше акцентом, а стандартный — под ним с пометкой «Обычно».
- */
+/** Режим работы салона в окошке — компактно: статус, график одной строкой, изменения на сегодня. */
 function PopoverWorkingHours({ salon }: { salon: ContactSalonInfo }) {
-  const usual = formatWorkingHours(salon.workingHours);
-  const temporary = salon.temporaryWorkingHours ?? [];
-  if (!usual && temporary.length === 0) return null;
+  const lines = salon.schedule?.weeklyLines ?? getWorkingHoursLines(salon.workingHours);
+  if (lines.length === 0 && !salon.today) return null;
+  return <SalonSchedule salon={salon} compact />;
+}
 
-  return (
-    <div className={styles.workingHours}>
-      {temporary.map((hours, index) => {
-        const period = formatWorkingHoursPeriod(hours);
-        const lines = formatWorkingHours(hours);
-        const title = hours.title?.trim() || 'Временный режим';
-        return (
-          <p key={index} className={styles.temporaryLine}>
-            {title}
-            {period ? ` · ${period}` : ''}
-            {lines ? `: ${lines}` : ''}
-          </p>
-        );
-      })}
-      {usual ? (
-        <p className={styles.hoursLine}>
-          <ClockIcon className={styles.hoursIcon} aria-hidden />
-          <span>
-            {temporary.length > 0 ? <span className={styles.usualLabel}>Обычно: </span> : null}
-            {usual}
-          </span>
-        </p>
-      ) : null}
-    </div>
-  );
+/** Имя менеджера на сайте: имя сотрудника из аккаунта (без фамилии), иначе — введённое вручную. */
+function managerName(manager: ContactSalonInfo['managers'][number]): string {
+  return manager.displayName || manager.name;
 }
 
 /**
  * Содержимое окошка контактов локации в шапке — те же данные, что на странице «Контакты»:
- * каждый салон с адресом и телефоном, под ним менеджеры с телефонами и почтой. Пока контакты
- * загружаются или не получены — статус и ссылка на страницу.
+ * каждый салон с адресом, телефоном и режимом работы, под ним менеджеры с телефонами
+ * и почтой. Пока контакты загружаются или не получены — статус и ссылка на страницу.
  */
 export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
   const { data, isLoading, isError } = contacts;
@@ -112,7 +89,7 @@ export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
                 <ul className={styles.managers} aria-label="Менеджеры">
                   {salon.managers.map((manager) => (
                     <li key={manager.id} className={styles.manager}>
-                      <span className={styles.managerName}>{manager.name}</span>
+                      <span className={styles.managerName}>{managerName(manager)}</span>
                       {manager.responsibilities ? (
                         <span className={styles.managerResponsibilities}>
                           {manager.responsibilities}
