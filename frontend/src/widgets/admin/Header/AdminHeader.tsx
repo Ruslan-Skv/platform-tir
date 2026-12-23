@@ -44,6 +44,7 @@ import {
   getAdminBellSalesTotalsNotifications,
   getAdminBellTrainingNotifications,
   getAdminBellWaybillNotifications,
+  getAdminBellWorkDayNoShowNotifications,
   getAdminBellWorkDayNotifications,
   getAdminNotificationsSettings,
   saveAdminBellNotificationHistory,
@@ -66,6 +67,7 @@ import type {
   AdminBellSalesTotalsNotification,
   AdminBellTrainingNotification,
   AdminBellWaybillNotification,
+  AdminBellWorkDayNoShowNotification,
   AdminBellWorkDayNotification,
   AdminBellWorkDayRequestReviewNotification,
   AdminNotificationsSettings,
@@ -138,6 +140,7 @@ import {
   supportToBellNotificationItem,
   trainingToBellNotificationItem,
   waybillToBellNotificationItem,
+  workDayNoShowToBellNotificationItem,
   workDayRequestReviewToBellNotificationItem,
   workDayToBellNotificationItem,
 } from './admin-header-notifications.utils';
@@ -205,6 +208,9 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
   const [workDayRequestReviews, setWorkDayRequestReviews] = useState<
     AdminBellWorkDayRequestReviewNotification[]
   >([]);
+  const [workDayNoShowNotifications, setWorkDayNoShowNotifications] = useState<
+    AdminBellWorkDayNoShowNotification[]
+  >([]);
   const [waybillNotifications, setWaybillNotifications] = useState<AdminBellWaybillNotification[]>(
     []
   );
@@ -265,6 +271,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
     training: number;
     workDays: number;
     myWorkDayRequests: number;
+    workDayNoShow: number;
     waybills: number;
     installationSchedules: number;
     repairSchedules: number;
@@ -426,6 +433,12 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
           ? getAdminBellMyWorkDayRequestReviews(20)
           : Promise.resolve([] as AdminBellWorkDayRequestReviewNotification[]);
 
+      // Невыход на работу — свой чекбокс в настройках, доступ — как у журнала рабочего времени.
+      const loadWorkDayNoShow =
+        settings?.notifyOnWorkDayNoShow !== false && hasAccess('admin.crm.work-days')
+          ? getAdminBellWorkDayNoShowNotifications(20)
+          : Promise.resolve([] as AdminBellWorkDayNoShowNotification[]);
+
       const canAccessWaybills =
         hasAccess('admin.crm.waybills') || hasAccess('admin.crm.waybills.my');
       const loadWaybills =
@@ -515,6 +528,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         trainingResult,
         workDaysResult,
         myWorkDayRequestsResult,
+        workDayNoShowResult,
         waybillsResult,
         installationSchedulesResult,
         repairSchedulesResult,
@@ -546,6 +560,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         loadTraining,
         loadWorkDays,
         loadMyWorkDayRequests,
+        loadWorkDayNoShow,
         loadWaybills,
         loadInstallationSchedules,
         loadRepairSchedules,
@@ -586,6 +601,8 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
       const newWorkDays = workDaysResult.status === 'fulfilled' ? (workDaysResult.value ?? []) : [];
       const newMyWorkDayRequests =
         myWorkDayRequestsResult.status === 'fulfilled' ? (myWorkDayRequestsResult.value ?? []) : [];
+      const newWorkDayNoShow =
+        workDayNoShowResult.status === 'fulfilled' ? (workDayNoShowResult.value ?? []) : [];
       const newWaybills = waybillsResult.status === 'fulfilled' ? (waybillsResult.value ?? []) : [];
       const newInstallationSchedules =
         installationSchedulesResult.status === 'fulfilled'
@@ -627,6 +644,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         training: newTraining.length,
         workDays: newWorkDays.length,
         myWorkDayRequests: newMyWorkDayRequests.length,
+        workDayNoShow: newWorkDayNoShow.length,
         waybills: newWaybills.length,
         installationSchedules: newInstallationSchedules.length,
         repairSchedules: newRepairSchedules.length,
@@ -651,6 +669,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         newTraining.length +
         newWorkDays.length +
         newMyWorkDayRequests.length +
+        newWorkDayNoShow.length +
         newWaybills.length +
         newInstallationSchedules.length +
         newRepairSchedules.length +
@@ -673,6 +692,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
           prev.training +
           prev.workDays +
           prev.myWorkDayRequests +
+          prev.workDayNoShow +
           prev.waybills +
           prev.installationSchedules +
           prev.repairSchedules +
@@ -728,6 +748,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
             ...newTraining.map(trainingToBellNotificationItem),
             ...newWorkDays.map(workDayToBellNotificationItem),
             ...newMyWorkDayRequests.map(workDayRequestReviewToBellNotificationItem),
+            ...newWorkDayNoShow.map(workDayNoShowToBellNotificationItem),
             ...newWaybills.map(waybillToBellNotificationItem),
             ...newInstallationSchedules.map(installationScheduleToBellNotificationItem),
             ...newRepairSchedules.map(repairScheduleToBellNotificationItem),
@@ -760,6 +781,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
       setTrainingNotifications(newTraining);
       setWorkDayNotifications(newWorkDays);
       setWorkDayRequestReviews(newMyWorkDayRequests);
+      setWorkDayNoShowNotifications(newWorkDayNoShow);
       setWaybillNotifications(newWaybills);
       setInstallationScheduleNotifications(newInstallationSchedules);
       setRepairScheduleNotifications(newRepairSchedules);
@@ -964,6 +986,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
     ...trainingNotifications.map(trainingToBellNotificationItem),
     ...workDayNotifications.map(workDayToBellNotificationItem),
     ...workDayRequestReviews.map(workDayRequestReviewToBellNotificationItem),
+    ...workDayNoShowNotifications.map(workDayNoShowToBellNotificationItem),
     ...waybillNotifications.map(waybillToBellNotificationItem),
     ...installationScheduleNotifications.map(installationScheduleToBellNotificationItem),
     ...repairScheduleNotifications.map(repairScheduleToBellNotificationItem),

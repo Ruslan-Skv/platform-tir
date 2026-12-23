@@ -7,7 +7,7 @@ import {
   findPeriodsOverlap,
   parseIsoDateOrNull as parsePeriodIsoDate,
 } from '../common/utils/effective-periods.helper';
-import { MAX_WORK_DAY_RESTARTS_PER_DAY } from './work-day.constants';
+import { MAX_WORK_DAY_RESTARTS_PER_DAY, NO_SHOW_NOTIFY_DELAY_MINUTES } from './work-day.constants';
 import {
   type DayScheduleEntry,
   type LegacyScheduleFields,
@@ -424,6 +424,39 @@ export function calculateEarlyLeaveMinutes(
   const diff = scheduledEnd.getTime() - endedAt.getTime() - graceMs;
   if (diff <= 0) return 0;
   return Math.ceil(diff / 60_000);
+}
+
+export type NoShowDeadline = {
+  /** Время, к которому сотрудник должен был начать день («HH:mm»). */
+  expectedStart: string;
+  /** Момент невыхода: ожидаемое начало + NO_SHOW_NOTIFY_DELAY_MINUTES. */
+  deadline: Date;
+  /** Наступил ли момент невыхода: день рабочий по графику и время подошло. */
+  isDue: boolean;
+};
+
+/**
+ * Момент невыхода на работу за дату — начало дня по графику + 60 минут.
+ * При согласованном «прийти попозже» сотрудник ожидается к согласованному времени,
+ * поэтому порог переносится на него (более раннее время график не сокращает).
+ * В выходной по графику невыхода не бывает.
+ */
+export function resolveNoShowDeadline(
+  now: Date,
+  workDate: Date,
+  schedule: Pick<ResolvedDaySchedule, 'isWorkDay' | 'startTime'>,
+  agreedStartTime: string | null = null,
+  timezone = WORK_DAY_TIMEZONE,
+): NoShowDeadline {
+  const expectedStart =
+    agreedStartTime && agreedStartTime > schedule.startTime ? agreedStartTime : schedule.startTime;
+  const expectedStartAt = combineDateAndTime(workDate, expectedStart, timezone);
+  const deadline = new Date(expectedStartAt.getTime() + NO_SHOW_NOTIFY_DELAY_MINUTES * 60_000);
+  return {
+    expectedStart,
+    deadline,
+    isDue: schedule.isWorkDay && now.getTime() >= deadline.getTime(),
+  };
 }
 
 export function pickRandomGreeting(

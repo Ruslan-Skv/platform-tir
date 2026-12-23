@@ -4,12 +4,14 @@ import { AdminBellPushService } from '../../../bell-push/admin-bell-push.service
 import { ExternalNotifyService } from '../../../external-notify/external-notify.service';
 import { ExternalNotifySettingsService } from '../../../external-notify/external-notify-settings.service';
 import { PrismaService } from '../../../database/prisma.service';
+import { NO_SHOW_NOTIFY_DELAY_MINUTES } from '../../../work-schedule/work-day.constants';
 
 export type WorkDayNotifyKind =
   | 'late'
   | 'early_leave'
   | 'auto_closed'
   | 'reported_close'
+  | 'no_show'
   | 'day_off_request'
   | 'early_leave_request'
   | 'late_arrival_request'
@@ -21,6 +23,7 @@ const KIND_LABELS: Record<WorkDayNotifyKind, string> = {
   early_leave: 'Ранний уход',
   auto_closed: 'Автозакрытие рабочего дня',
   reported_close: 'Закрытие с указанием времени ухода',
+  no_show: 'Невыход на работу',
   day_off_request: 'Запрос выходного',
   early_leave_request: 'Запрос уйти пораньше',
   late_arrival_request: 'Запрос прийти попозже',
@@ -75,6 +78,70 @@ export class WorkDayNotifyService {
 
   onRequestCreated(requestId: string): void {
     void this.notifyRequest(requestId).catch(() => undefined);
+  }
+
+  /**
+   * Невыход на работу: рабочий день не открыт спустя 60 минут после ожидаемого начала.
+   * Каналы рассылки — те же, что у остальных событий учёта рабочего времени.
+   */
+  async onNoShowDetected(event: {
+    id: string;
+    userId: string;
+    workDate: Date;
+    /** Начало дня по графику на дату («HH:mm»). */
+    scheduledStart: string;
+    /** Согласованное время прихода, если сотруднику разрешено прийти попозже. */
+    agreedStart: string | null;
+  }): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: event.userId },
+      select: {
+        firstName: true,
+        lastName: true,
+        email: true,
+        role: true,
+        office: { select: { name: true } },
+      },
+    });
+    if (!user) return;
+
+    const kindLabel = KIND_LABELS.no_show;
+    const employeeName =
+      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email;
+    const workDateLabel = event.workDate.toLocaleDateString('ru-RU');
+    const expectedStart = event.agreedStart ?? event.scheduledStart;
+    const subject = `${kindLabel}: ${employeeName} (${workDateLabel})`;
+    const text = [
+      'Учёт рабочего времени',
+      '',
+      `Событие: ${kindLabel}`,
+      `Дата: ${workDateLabel}`,
+      `Сотрудник: ${employeeName}`,
+      `Email: ${user.email}`,
+      user.role ? `Роль: ${user.role}` : null,
+      user.office?.name ? `Офис: ${user.office.name}` : null,
+      `Начало рабочего дня по графику: ${event.scheduledStart}`,
+      event.agreedStart ? `Согласовано прийти попозже к ${event.agreedStart}` : null,
+      `Рабочий день не открыт спустя ${NO_SHOW_NOTIFY_DELAY_MINUTES} минут после ожидаемого начала.`,
+      `Журнал: /admin/crm/work-days?userId=${event.userId}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const channels = await this.externalNotifySettings.getChannelsForEvent('work_day');
+    await this.externalNotify.send(channels, {
+      subject,
+      text,
+      replyTo: user.email,
+      fromLabel: 'Учёт рабочего времени',
+    });
+
+    await this.adminBellPush.notify('work_day_no_show', {
+      title: kindLabel,
+      body: `${employeeName} · ${workDateLabel} · начало в ${expectedStart}`,
+      url: `/admin/crm/work-days?userId=${event.userId}`,
+      tag: `work-day-no-show-${event.userId}-${event.workDate.toISOString().slice(0, 10)}`,
+    });
   }
 
   /**

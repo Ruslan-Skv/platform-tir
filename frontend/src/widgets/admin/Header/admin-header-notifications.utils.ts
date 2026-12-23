@@ -19,6 +19,7 @@ export type AdminBellNotificationType =
   | 'siteFeedback'
   | 'knowledgeTraining'
   | 'workDays'
+  | 'workDayNoShow'
   | 'myWorkDayRequests'
   | 'waybills'
   | 'installationSchedules'
@@ -70,6 +71,16 @@ export type AdminBellWorkDayNotification = {
   requestDateTo?: string | null;
   lateMinutes: number;
   earlyLeaveMinutes: number;
+  occurredAt: string;
+};
+
+export type AdminBellWorkDayNoShowNotification = {
+  id: string;
+  userId: string;
+  userName: string;
+  workDate: string;
+  /** Ожидаемое начало рабочего дня («HH:mm»): по графику или согласованное. */
+  expectedStart: string;
   occurredAt: string;
 };
 
@@ -389,6 +400,19 @@ export function workDayToBellNotificationItem(
   };
 }
 
+export function workDayNoShowToBellNotificationItem(
+  item: AdminBellWorkDayNoShowNotification
+): AdminBellNotificationItem {
+  const workDateLabel = new Date(item.workDate).toLocaleDateString('ru-RU');
+  return {
+    type: 'workDayNoShow',
+    id: item.id,
+    date: item.occurredAt,
+    link: `/admin/crm/work-days?userId=${item.userId}`,
+    text: `Невыход на работу: ${item.userName} — ${workDateLabel} (начало в ${item.expectedStart})`,
+  };
+}
+
 export function workDayRequestReviewToBellNotificationItem(
   item: AdminBellWorkDayRequestReviewNotification
 ): AdminBellNotificationItem {
@@ -648,7 +672,8 @@ export function isNotificationItemEnabled(
     return hasAccess('admin.knowledge') && isBellTypeEnabled(item.type, settings);
   }
 
-  if (item.type === 'workDays') {
+  // Журнал рабочего времени: события невыхода — с отдельным чекбоксом в настройках.
+  if (item.type === 'workDays' || item.type === 'workDayNoShow') {
     return hasAccess('admin.crm.work-days') && isBellTypeEnabled(item.type, settings);
   }
 
@@ -766,6 +791,8 @@ export function isBellTypeEnabled(
       return settings.notifyOnKnowledgeTraining !== false;
     case 'workDays':
       return settings.notifyOnWorkDays !== false;
+    case 'workDayNoShow':
+      return settings.notifyOnWorkDayNoShow !== false;
     case 'myWorkDayRequests':
       return settings.notifyOnWorkDayRequestReviews !== false;
     case 'waybills':
@@ -874,6 +901,12 @@ export function buildDesktopNotification(item: AdminBellNotificationItem): {
     case 'workDays':
       return {
         title: 'Учёт рабочего времени',
+        body: item.text,
+        tag,
+      };
+    case 'workDayNoShow':
+      return {
+        title: 'Невыход на работу',
         body: item.text,
         tag,
       };

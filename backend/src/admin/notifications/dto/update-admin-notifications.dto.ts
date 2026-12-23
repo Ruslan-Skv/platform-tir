@@ -117,6 +117,13 @@ export class UpdateAdminNotificationsDto {
   @IsBoolean()
   notifyOnWorkDayRequestReviews?: boolean;
 
+  @ApiPropertyOptional({
+    description: 'Невыход на работу (рабочий день не открыт через 60 минут после начала)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  notifyOnWorkDayNoShow?: boolean;
+
   @ApiPropertyOptional({ description: 'Путевой лист (новые задания, правки, выполнение)' })
   @IsOptional()
   @IsBoolean()

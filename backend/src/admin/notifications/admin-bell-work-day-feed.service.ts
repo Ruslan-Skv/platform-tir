@@ -34,6 +34,17 @@ export type AdminBellWorkDayNotification = {
   occurredAt: string;
 };
 
+/** Событие невыхода на работу для колокольчика. */
+export type AdminBellWorkDayNoShowNotification = {
+  id: string;
+  userId: string;
+  userName: string;
+  workDate: string;
+  /** Ожидаемое начало рабочего дня («HH:mm»): по графику или согласованное. */
+  expectedStart: string;
+  occurredAt: string;
+};
+
 /** Персональное уведомление сотруднику об ответе руководителя на его запрос. */
 export type AdminBellWorkDayRequestReviewNotification = {
   id: string;
@@ -236,6 +247,29 @@ export class AdminBellWorkDayFeedService {
       proposedEndTime: req.proposedEndTime,
       reviewComment: req.reviewComment,
       reviewedAt: (req.reviewedAt ?? req.updatedAt).toISOString(),
+    }));
+  }
+
+  /** Невыходы на работу за последние 14 дней — фиксируются проверкой рабочего дня. */
+  async listRecentNoShow(limit = 20): Promise<AdminBellWorkDayNoShowNotification[]> {
+    const since = new Date();
+    since.setDate(since.getDate() - 14);
+
+    const rows = await this.prisma.workDayNoShowEvent.findMany({
+      where: { createdAt: { gte: since } },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+      include: { user: { select: { firstName: true, lastName: true, email: true } } },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      userId: row.userId,
+      userName:
+        [row.user.firstName, row.user.lastName].filter(Boolean).join(' ').trim() || row.user.email,
+      workDate: row.workDate.toISOString().slice(0, 10),
+      expectedStart: row.expectedStart,
+      occurredAt: row.createdAt.toISOString(),
     }));
   }
 

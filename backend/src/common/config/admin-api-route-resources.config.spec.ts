@@ -146,6 +146,9 @@ describe('matchAdminApiResourceRule notification bell personal routes', () => {
       matchAdminApiResourceRule('GET', '/api/v1/admin/notifications/bell/training'),
     ).toBeNull();
     expect(
+      matchAdminApiResourceRule('GET', '/api/v1/admin/notifications/bell/work-days/no-show'),
+    ).toBeNull();
+    expect(
       matchAdminApiResourceRule('GET', '/api/v1/admin/notifications/push/vapid-public-key'),
     ).toBeNull();
     expect(

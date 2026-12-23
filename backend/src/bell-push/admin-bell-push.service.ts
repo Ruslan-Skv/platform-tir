@@ -22,6 +22,7 @@ export type AdminBellPushEvent =
   | 'knowledge_training'
   | 'work_day'
   | 'work_day_request_review'
+  | 'work_day_no_show'
   | 'waybill'
   | 'installation_schedule'
   | 'repair_schedule'
@@ -116,6 +117,7 @@ export class AdminBellPushService {
       notifyOnKnowledgeTraining?: boolean;
       notifyOnWorkDays?: boolean;
       notifyOnWorkDayRequestReviews?: boolean;
+      notifyOnWorkDayNoShow?: boolean;
       notifyOnWaybills?: boolean;
       notifyOnInstallationSchedules?: boolean;
       notifyOnRepairSchedules?: boolean;
@@ -165,6 +167,8 @@ export class AdminBellPushService {
       case 'work_day_request_review':
         // Адресное уведомление сотруднику об ответе на его же запрос.
         return settings.notifyOnWorkDayRequestReviews !== false;
+      case 'work_day_no_show':
+        return settings.notifyOnWorkDayNoShow !== false;
       case 'waybill':
         return settings.notifyOnWaybills !== false;
       case 'installation_schedule':

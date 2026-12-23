@@ -1,9 +1,11 @@
 import {
   buildWorkDayCalendar,
+  combineDateAndTime,
   findSchedulePeriodForDate,
   findSchedulePeriodsOverlap,
   parseIsoDateOrNull,
   resolveDaySchedule,
+  resolveNoShowDeadline,
   validateWeeklyScheduleShape,
   type SchedulePeriodSource,
 } from './work-day.utils';
@@ -214,6 +216,55 @@ describe('buildWorkDayCalendar', () => {
     );
     expect(holidays[27]).toBe('2027-02-28');
     expect(calendarOf(holidays).workDaysInMonth(day('2027-02-10'))).toBe(0);
+  });
+});
+
+describe('resolveNoShowDeadline', () => {
+  // Среда 23 декабря 2026: начало в 09:00 по Москве, момент невыхода — 10:00 (07:00 UTC).
+  const workDate = day('2026-12-23');
+  const workDay = { isWorkDay: true, startTime: '09:00' };
+  const at = (time: string) => combineDateAndTime(workDate, time);
+
+  it('наступает через 60 минут после начала рабочего дня', () => {
+    expect(resolveNoShowDeadline(at('09:59'), workDate, workDay).isDue).toBe(false);
+
+    const due = resolveNoShowDeadline(at('10:00'), workDate, workDay);
+    expect(due.isDue).toBe(true);
+    expect(due.deadline.toISOString()).toBe('2026-12-23T07:00:00.000Z');
+    expect(due.expectedStart).toBe('09:00');
+  });
+
+  it('в выходной по графику невыхода нет', () => {
+    const dayOff = { isWorkDay: false, startTime: '09:00' };
+    expect(resolveNoShowDeadline(at('12:00'), workDate, dayOff).isDue).toBe(false);
+  });
+
+  it('согласованное «прийти попозже» переносит момент на согласованное время прихода', () => {
+    expect(resolveNoShowDeadline(at('14:59'), workDate, workDay, '14:00').isDue).toBe(false);
+
+    const due = resolveNoShowDeadline(at('15:00'), workDate, workDay, '14:00');
+    expect(due.isDue).toBe(true);
+    expect(due.expectedStart).toBe('14:00');
+  });
+
+  it('согласованное время раньше графика не сокращает момент невыхода', () => {
+    const result = resolveNoShowDeadline(at('09:30'), workDate, workDay, '08:00');
+    expect(result.isDue).toBe(false);
+    expect(result.expectedStart).toBe('09:00');
+  });
+
+  it('проверяет сотрудника по его индивидуальному графику на дату', () => {
+    const schedule = resolveDaySchedule(
+      { workDaySchedulePeriods: [period('2026-12-01', null, '10:00')] },
+      null,
+      settings,
+      workDate,
+    );
+
+    // 10:59 по Москве — ещё не 10:00 + 60 минут
+    const result = resolveNoShowDeadline(at('10:59'), workDate, schedule);
+    expect(result.isDue).toBe(false);
+    expect(result.deadline.toISOString()).toBe('2026-12-23T08:00:00.000Z');
   });
 });
 

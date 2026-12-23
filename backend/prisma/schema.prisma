@@ -170,6 +170,7 @@ model User {
   workDayTrackingEnabled                  Boolean                                   @default(true)
   office                                  Office?                                   @relation(fields: [officeId], references: [id], onDelete: SetNull)
   workDays                                WorkDay[]
+  workDayNoShowEvents                     WorkDayNoShowEvent[]
   /// Периоды индивидуального графика (с даты по дату); вне периодов — график офиса.
   workDaySchedulePeriods                  WorkDayUserSchedulePeriod[]               @relation("WorkDayUserSchedulePeriodUser")
   workDaySchedulePeriodsCreated           WorkDayUserSchedulePeriod[]               @relation("WorkDayUserSchedulePeriodCreatedBy")
@@ -3466,6 +3467,7 @@ model UserAdminNotificationOverride {
   notifyOnKnowledgeTraining          Boolean  @default(true)
   notifyOnWorkDays                   Boolean  @default(true)
   notifyOnWorkDayRequestReviews      Boolean  @default(true) // Ответы на собственные запросы рабочего времени
+  notifyOnWorkDayNoShow              Boolean  @default(true) // Невыход на работу (день не открыт через 60 минут после начала)
   notifyOnWaybills                   Boolean  @default(true)
   notifyOnInstallationSchedules      Boolean  @default(true)
   notifyOnRepairSchedules            Boolean  @default(true)
@@ -3554,6 +3556,7 @@ model AdminNotificationsBlock {
   notifyOnKnowledgeTraining          Boolean  @default(true) // Динамика изучения материалов обучения
   notifyOnWorkDays                   Boolean  @default(true) // Учёт рабочего времени
   notifyOnWorkDayRequestReviews      Boolean  @default(true) // Ответы на запросы сотрудников (выходной / пораньше / попозже)
+  notifyOnWorkDayNoShow              Boolean  @default(true) // Невыход на работу (день не открыт через 60 минут после начала)
   notifyOnWaybills                   Boolean  @default(true) // Путевой лист / маршрут водителя
   notifyOnInstallationSchedules      Boolean  @default(true) // Графики монтажей
   notifyOnRepairSchedules            Boolean  @default(true) // План-график ремонта
@@ -6186,6 +6189,25 @@ model WorkDayExcuse {
   @@index([userId])
   @@index([workDate])
   @@map("work_day_excuses")
+}
+
+/// Невыход на работу: рабочий день сотрудника не открыт спустя 60 минут после
+/// ожидаемого начала по графику. Записи WorkDay за такой день нет, поэтому событие
+/// хранится отдельно — по нему колокольчик узнаёт о невыходе, уникальность пары
+/// «сотрудник + дата» не даёт уведомить дважды за день.
+model WorkDayNoShowEvent {
+  id            String   @id @default(cuid())
+  userId        String
+  workDate      DateTime @db.Date
+  /// Время, к которому сотрудник должен был начать день («HH:mm»): по графику или согласованное.
+  expectedStart String
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workDate])
+  @@index([createdAt])
+  @@map("work_day_no_show_events")
 }
 
 /// Нерабочий праздничный день (или период дней), объявленный суперадмином

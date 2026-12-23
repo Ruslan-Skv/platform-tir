@@ -202,6 +202,14 @@ export class AdminNotificationsController {
   }
 
   @SkipThrottle()
+  @Get('bell/work-days/no-show')
+  @ApiOperation({ summary: 'События невыхода на работу для колокольчика админки' })
+  getBellWorkDayNoShowFeed(@Query('limit') limit?: string) {
+    const take = Math.min(50, Math.max(1, limit ? parseInt(limit, 10) : 20));
+    return this.bellWorkDayFeed.listRecentNoShow(take);
+  }
+
+  @SkipThrottle()
   @Get('bell/waybills')
   @ApiOperation({ summary: 'События путевого листа для колокольчика (персонально)' })
   getBellWaybillFeed(@Req() req: RequestWithUser, @Query('limit') limit?: string) {

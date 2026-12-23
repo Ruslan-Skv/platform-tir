@@ -28,6 +28,7 @@ export interface AdminNotificationsSettings {
   notifyOnKnowledgeTraining: boolean;
   notifyOnWorkDays: boolean;
   notifyOnWorkDayRequestReviews: boolean;
+  notifyOnWorkDayNoShow: boolean;
   notifyOnWaybills: boolean;
   notifyOnInstallationSchedules: boolean;
   notifyOnRepairSchedules: boolean;
@@ -81,6 +82,7 @@ const MY_NOTIFY_EVENT_KEYS = [
   'notifyOnKnowledgeTraining',
   'notifyOnWorkDays',
   'notifyOnWorkDayRequestReviews',
+  'notifyOnWorkDayNoShow',
   'notifyOnWaybills',
   'notifyOnInstallationSchedules',
   'notifyOnRepairSchedules',
@@ -280,6 +282,7 @@ export async function updateAdminNotificationsSettingsByUser(
     notifyOnKnowledgeTraining: data.notifyOnKnowledgeTraining,
     notifyOnWorkDays: data.notifyOnWorkDays,
     notifyOnWorkDayRequestReviews: data.notifyOnWorkDayRequestReviews,
+    notifyOnWorkDayNoShow: data.notifyOnWorkDayNoShow,
     notifyOnWaybills: data.notifyOnWaybills,
     notifyOnInstallationSchedules: data.notifyOnInstallationSchedules,
     notifyOnRepairSchedules: data.notifyOnRepairSchedules,
@@ -346,6 +349,7 @@ export async function updateAdminNotificationsSettings(
     notifyOnKnowledgeTraining: data.notifyOnKnowledgeTraining,
     notifyOnWorkDays: data.notifyOnWorkDays,
     notifyOnWorkDayRequestReviews: data.notifyOnWorkDayRequestReviews,
+    notifyOnWorkDayNoShow: data.notifyOnWorkDayNoShow,
     notifyOnWaybills: data.notifyOnWaybills,
     notifyOnInstallationSchedules: data.notifyOnInstallationSchedules,
     notifyOnRepairSchedules: data.notifyOnRepairSchedules,
@@ -585,6 +589,28 @@ export async function getAdminBellMyWorkDayRequestReviews(
     { headers: getAdminAuthHeaders() }
   );
   if (!res.ok) throw new Error('Не удалось загрузить ответы на запросы рабочего времени');
+  const data = await res.json();
+  return Array.isArray(data) ? data : [];
+}
+
+export type AdminBellWorkDayNoShowNotification = {
+  id: string;
+  userId: string;
+  userName: string;
+  workDate: string;
+  /** Ожидаемое начало рабочего дня («HH:mm»): по графику или согласованное. */
+  expectedStart: string;
+  occurredAt: string;
+};
+
+export async function getAdminBellWorkDayNoShowNotifications(
+  limit = 20
+): Promise<AdminBellWorkDayNoShowNotification[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  const res = await apiFetch(`${API_URL}/admin/notifications/bell/work-days/no-show?${params}`, {
+    headers: getAdminAuthHeaders(),
+  });
+  if (!res.ok) throw new Error('Не удалось загрузить уведомления о невыходе на работу');
   const data = await res.json();
   return Array.isArray(data) ? data : [];
 }

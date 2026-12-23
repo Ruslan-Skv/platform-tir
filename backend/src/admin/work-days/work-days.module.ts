@@ -4,6 +4,7 @@ import { DatabaseModule } from '../../database/database.module';
 import { ExternalNotifyModule } from '../../external-notify/external-notify.module';
 import { WorkScheduleModule } from '../../work-schedule/work-schedule.module';
 import { WorkDayJournalService } from './services/work-day-journal.service';
+import { WorkDayNoShowService } from './services/work-day-no-show.service';
 import { WorkDayNotifyService } from './services/work-day-notify.service';
 import { WorkDayScheduleCalendarService } from './services/work-day-schedule-calendar.service';
 import { WorkDayExcusesService } from './work-day-excuses.service';
@@ -21,6 +22,7 @@ import { WorkDaysService } from './work-days.service';
   providers: [
     WorkDaysService,
     WorkDayNotifyService,
+    WorkDayNoShowService,
     WorkDayRequestsService,
     WorkDayOfficesService,
     WorkDayJournalService,

@@ -118,6 +118,11 @@ export class UpdateMyAdminNotificationDeliveryDto {
   @IsBoolean()
   notifyOnWorkDayRequestReviews?: boolean;
 
+  @ApiPropertyOptional({ description: 'Личное переопределение: невыход на работу' })
+  @IsOptional()
+  @IsBoolean()
+  notifyOnWorkDayNoShow?: boolean;
+
   @ApiPropertyOptional({ description: 'Личное переопределение: путевые листы' })
   @IsOptional()
   @IsBoolean()
