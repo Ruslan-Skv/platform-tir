@@ -27,6 +27,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AdminPushSubscribeDto } from '../../bell-push/dto/admin-push-subscribe.dto';
 import { AdminPushSubscriptionsService } from '../../bell-push/admin-push-subscriptions.service';
+import { WORK_DAY_NO_SHOW_NOTIFY_ROLES } from '../../bell-push/admin-bell-roles';
 import { uploadsBaseUrl } from '../../common/utils/uploads-url';
 import { UpdateAdminNotificationsDto } from './dto/update-admin-notifications.dto';
 import { UpdateMyAdminNotificationDeliveryDto } from './dto/update-my-admin-notification-delivery.dto';
@@ -203,7 +204,9 @@ export class AdminNotificationsController {
 
   @SkipThrottle()
   @Get('bell/work-days/no-show')
-  @ApiOperation({ summary: 'События невыхода на работу для колокольчика админки' })
+  @UseGuards(RolesGuard)
+  @Roles(...WORK_DAY_NO_SHOW_NOTIFY_ROLES)
+  @ApiOperation({ summary: 'События невыхода на работу для колокольчика (суперадмин и админ)' })
   getBellWorkDayNoShowFeed(@Query('limit') limit?: string) {
     const take = Math.min(50, Math.max(1, limit ? parseInt(limit, 10) : 20));
     return this.bellWorkDayFeed.listRecentNoShow(take);

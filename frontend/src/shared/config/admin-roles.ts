@@ -206,6 +206,13 @@ export function canUseAdminNotificationBell(role: string | null | undefined): bo
   return (ADMIN_NOTIFICATION_BELL_ROLES as readonly string[]).includes(role);
 }
 
+/** Роли, которым приходят уведомления о невыходе сотрудников на работу. */
+export const WORK_DAY_NO_SHOW_NOTIFY_ROLES: readonly BackendRole[] = ['SUPER_ADMIN', 'ADMIN'];
+
+export function canReceiveWorkDayNoShow(role: string | null | undefined): boolean {
+  return (WORK_DAY_NO_SHOW_NOTIFY_ROLES as readonly string[]).includes(role ?? '');
+}
+
 /** Те же роли, что и для колокольчика: все сотрудники админки кроме стажёра. */
 export function canSeeAdminOnlineAvatars(role: string | null | undefined): boolean {
   return canUseAdminNotificationBell(role);

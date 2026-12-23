@@ -7,6 +7,7 @@ import type { AdminReview } from '@/shared/api/admin-reviews';
 import type { AdminSupportConversation } from '@/shared/api/admin-support';
 import type { LeadSource, UnifiedLeadItem } from '@/shared/api/crm/admin-leads';
 import { LEAD_SOURCES } from '@/shared/api/crm/admin-leads';
+import { canReceiveWorkDayNoShow } from '@/shared/config/admin-roles';
 
 export type AdminBellNotificationType =
   | 'review'
@@ -672,9 +673,17 @@ export function isNotificationItemEnabled(
     return hasAccess('admin.knowledge') && isBellTypeEnabled(item.type, settings);
   }
 
-  // Журнал рабочего времени: события невыхода — с отдельным чекбоксом в настройках.
-  if (item.type === 'workDays' || item.type === 'workDayNoShow') {
+  if (item.type === 'workDays') {
     return hasAccess('admin.crm.work-days') && isBellTypeEnabled(item.type, settings);
+  }
+
+  // Невыходы сотрудников — только руководству: суперадмину и админу.
+  if (item.type === 'workDayNoShow') {
+    return (
+      canReceiveWorkDayNoShow(userRole) &&
+      hasAccess('admin.crm.work-days') &&
+      isBellTypeEnabled(item.type, settings)
+    );
   }
 
   if (item.type === 'myWorkDayRequests') {

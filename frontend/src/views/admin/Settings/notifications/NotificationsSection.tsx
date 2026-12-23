@@ -24,7 +24,10 @@ import {
   updateAllAdminCustomerNotificationSettings,
   uploadAdminNotificationSound,
 } from '@/shared/api/admin-notifications';
-import { ADMIN_NOTIFICATION_BELL_ROLES } from '@/shared/config/admin-roles';
+import {
+  ADMIN_NOTIFICATION_BELL_ROLES,
+  WORK_DAY_NO_SHOW_NOTIFY_ROLES,
+} from '@/shared/config/admin-roles';
 import { type NotificationSoundType, playNotificationSound } from '@/shared/lib/notification-sound';
 import cdHub from '@/views/admin/ContractDocuments/styles/contracts-list-hub.module.css';
 import cdChrome from '@/views/admin/ContractDocuments/styles/editor-chrome.module.css';
@@ -66,6 +69,8 @@ type EventToggle = {
   key: MyNotifyEventKey;
   label: string;
   superAdminOnly?: boolean;
+  /** Роли, которым доступно событие; без поля — всем. */
+  roles?: readonly string[];
 };
 
 const EVENT_TOGGLES: EventToggle[] = [
@@ -93,6 +98,7 @@ const EVENT_TOGGLES: EventToggle[] = [
   {
     key: 'notifyOnWorkDayNoShow',
     label: 'Невыход на работу (рабочий день не открыт через 60 минут после начала)',
+    roles: WORK_DAY_NO_SHOW_NOTIFY_ROLES,
   },
   {
     key: 'notifyOnWaybills',
@@ -476,7 +482,19 @@ export function NotificationsSection() {
   const saveDisabled =
     saving || showLoading || showUserSelectPrompt || showCustomerSelectPrompt || !hasUnsavedChanges;
 
-  const visibleEvents = EVENT_TOGGLES.filter((t) => !t.superAdminOnly || isSuperAdmin);
+  // Событие отдельных ролей показываем в профилях этих ролей и «По умолчанию»
+  // (он действует и для них, пока у роли нет своего профиля), для пользователя — по его роли.
+  const eventApplies = (toggle: EventToggle) => {
+    if (!toggle.roles) return true;
+    if (editMode === 'user') {
+      return Boolean(selectedUser && toggle.roles.includes(selectedUser.role));
+    }
+    return selectedRole === 'default' || toggle.roles.includes(selectedRole);
+  };
+
+  const visibleEvents = EVENT_TOGGLES.filter(
+    (toggle) => (!toggle.superAdminOnly || isSuperAdmin) && eventApplies(toggle)
+  );
 
   return (
     <div>

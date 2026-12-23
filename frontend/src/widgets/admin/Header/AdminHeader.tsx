@@ -83,7 +83,11 @@ import {
   updateAdminLead,
 } from '@/shared/api/crm/admin-leads';
 import type { UnifiedLeadItem } from '@/shared/api/crm/admin-leads';
-import { canUseAdminNotificationBell, getRoleLabel } from '@/shared/config/admin-roles';
+import {
+  canReceiveWorkDayNoShow,
+  canUseAdminNotificationBell,
+  getRoleLabel,
+} from '@/shared/config/admin-roles';
 import {
   PUBLIC_SITE_EDIT_MODE_EVENT,
   canRoleEditCatalogOnPublicSite,
@@ -433,9 +437,11 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
           ? getAdminBellMyWorkDayRequestReviews(20)
           : Promise.resolve([] as AdminBellWorkDayRequestReviewNotification[]);
 
-      // Невыход на работу — свой чекбокс в настройках, доступ — как у журнала рабочего времени.
+      // Невыходы сотрудников — только руководству (суперадмину и админу) с доступом к журналу.
       const loadWorkDayNoShow =
-        settings?.notifyOnWorkDayNoShow !== false && hasAccess('admin.crm.work-days')
+        canReceiveWorkDayNoShow(user?.role) &&
+        settings?.notifyOnWorkDayNoShow !== false &&
+        hasAccess('admin.crm.work-days')
           ? getAdminBellWorkDayNoShowNotifications(20)
           : Promise.resolve([] as AdminBellWorkDayNoShowNotification[]);
 
@@ -802,7 +808,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
     } finally {
       setNotificationsLoading(false);
     }
-  }, [notificationSettings, hasAccess]);
+  }, [notificationSettings, hasAccess, user?.role]);
 
   useEffect(() => {
     if (!canLoadAdminNotifications) {

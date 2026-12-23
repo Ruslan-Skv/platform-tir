@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
-import { ADMIN_BELL_ROLES } from './admin-bell-roles';
+import { ADMIN_BELL_ROLES, canReceiveWorkDayNoShow } from './admin-bell-roles';
 
 /** Флаги событий уведомлений — те же ключи, что в NOTIFY_EVENT_KEYS модуля notifications. */
 export const READER_NOTIFY_EVENT_KEYS = [
@@ -137,9 +137,14 @@ export class AdminNotificationSettingsReaderService {
       return Object.fromEntries(READER_NOTIFY_EVENT_KEYS.map((key) => [key, true]));
     }
     const base = await this.resolveRoleBase(userRole);
-    return Object.fromEntries(
+    const allowed = Object.fromEntries(
       READER_NOTIFY_EVENT_KEYS.map((key) => [key, (base as Record<string, unknown>)[key] ?? true]),
     );
+    // Невыходы сотрудников — только суперадмину и админу, независимо от профиля роли.
+    if (!canReceiveWorkDayNoShow(userRole)) {
+      return { ...allowed, notifyOnWorkDayNoShow: false };
+    }
+    return allowed;
   }
 
   async getSettingsForUser(userId: string | undefined, userRole: string | null) {

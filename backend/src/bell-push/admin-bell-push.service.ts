@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
-import { ADMIN_BELL_ROLES } from './admin-bell-roles';
+import { ADMIN_BELL_ROLES, canReceiveWorkDayNoShow } from './admin-bell-roles';
 import { AdminNotificationSettingsReaderService } from './admin-notification-settings-reader.service';
 import {
   AdminPushPayload,
@@ -168,7 +168,8 @@ export class AdminBellPushService {
         // Адресное уведомление сотруднику об ответе на его же запрос.
         return settings.notifyOnWorkDayRequestReviews !== false;
       case 'work_day_no_show':
-        return settings.notifyOnWorkDayNoShow !== false;
+        // Невыходы сотрудников — только руководству: суперадмину и админу.
+        return canReceiveWorkDayNoShow(role) && settings.notifyOnWorkDayNoShow !== false;
       case 'waybill':
         return settings.notifyOnWaybills !== false;
       case 'installation_schedule':
