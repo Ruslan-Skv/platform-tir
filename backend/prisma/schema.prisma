@@ -4309,6 +4309,10 @@ model ContractDocumentPackage {
   createdById          String?
   /// Явно назначенный ответственный менеджер пакета (для очереди «Мои» и передачи договоров).
   responsibleManagerId String?
+  /// Открытые супер-админом разрешения на замену актов (по просьбе менеджера):
+  /// `{ workStart?: { grantedById, grantedAt }, contractClose?: { grantedById, grantedAt } }`.
+  /// Разрешение одноразовое — расходуется после замены акта.
+  actReplacementGrants Json?
   deletedAt            DateTime?                     @map("deleted_at")
   deletedById          String?                       @map("deleted_by_id")
   createdAt            DateTime                      @default(now())

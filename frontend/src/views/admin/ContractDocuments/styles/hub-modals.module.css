@@ -232,6 +232,28 @@
   outline-offset: 2px;
 }
 
+/* Замена ошибочно прикреплённого акта: под превью — кнопки («Открыть замену» у супер-админа,
+   «Заменить акт», когда замена открыта) и пояснение. */
+.packageAttachedActPhotoActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-sm);
+  margin-top: var(--admin-space-sm);
+}
+
+.packageAttachedActPhotoUnlocked,
+.packageAttachedActPhotoHint {
+  margin: 0;
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-text-muted);
+  flex: 1 1 12rem;
+}
+
+.packageAttachedActPhotoUnlocked {
+  color: var(--admin-text-secondary);
+}
+
 .packageAttachedActPhotoLinkLine {
   margin: var(--admin-space-sm) 0 0;
   font-size: var(--admin-font-size-sm);

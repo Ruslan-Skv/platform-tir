@@ -1,3 +1,5 @@
+import { Prisma } from '@prisma/client';
+
 import { ContractDocumentPackageCrudService } from './contract-document-package-crud.service';
 
 const PACKAGE_ID = 'cmwxk0hqp00igh8dgv891jm3c';
@@ -67,6 +69,31 @@ describe('ContractDocumentPackageCrudService.update — снимок рекви�
     await service.update(PACKAGE_ID, { title: 'Ванна и туалет' });
 
     expect(moneyMovements.refreshFromPackage).not.toHaveBeenCalled();
+  });
+
+  it('extraData (разрешение на замену акта) уходит тем же UPDATE, что и formData', async () => {
+    const { service, prisma } = makeService();
+
+    await service.update(PACKAGE_ID, { formData: pkg.formData }, 'manager-1', 'MANAGER', {
+      actReplacementGrants: Prisma.DbNull,
+    });
+
+    const updateCalls = prisma.contractDocumentPackage.update.mock.calls;
+    expect(updateCalls).toHaveLength(1);
+    expect(updateCalls[0][0].data).toMatchObject({
+      formData: pkg.formData,
+      actReplacementGrants: Prisma.DbNull,
+    });
+  });
+
+  it('без extraData колонка разрешений в UPDATE не упоминается', async () => {
+    const { service, prisma } = makeService();
+
+    await service.update(PACKAGE_ID, { title: 'Ванна и туалет' });
+
+    const updateCalls = prisma.contractDocumentPackage.update.mock.calls;
+    expect(updateCalls).toHaveLength(1);
+    expect(updateCalls[0][0].data).not.toHaveProperty('actReplacementGrants');
   });
 });
 

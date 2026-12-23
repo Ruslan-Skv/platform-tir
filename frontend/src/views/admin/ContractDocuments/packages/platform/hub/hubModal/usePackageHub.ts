@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAuth } from '@/features/auth';
 import {
+  type ContractActKind,
+  type ContractActReplacementGrants,
   type ContractDocumentPackageKind,
   type ContractDocumentPackagePayment,
   type ContractDocumentPackageStatus,
@@ -62,14 +64,16 @@ import {
   inferWindowsPrepayment70StartDate,
   packageHasAttachedEstimate,
 } from '../pipeline/packagePipeline';
+import {
+  packageActDateInputValue,
+  packageActReplacementGrants,
+  packageAttachedActPhotos,
+} from './actReplacement';
 import { revertContractConclusionForm } from './contractConclusionRevert';
 import { collectContractSignRequirements } from './contractSignRequirements';
 import { CONTRACT_SIGNED_REVERT_WINDOW_MS } from './packageHubConstants';
-import {
-  formatContractConcludedDateForHeader,
-  formatPackagePipelineActDate,
-  isWithinMsSinceIso,
-} from './packageHubUtils';
+import { formatContractConcludedDateForHeader, isWithinMsSinceIso } from './packageHubUtils';
+import { usePackageHubActReplacement } from './usePackageHubActReplacement';
 
 export type UsePackageHubOptions = {
   packageId: string;
@@ -171,6 +175,10 @@ export function usePackageHub({
   const [contractCloseModalError, setContractCloseModalError] = useState<string | null>(null);
 
   const [actPhotosModalOpen, setActPhotosModalOpen] = useState(false);
+  /** Открытые супер-админом разрешения на замену актов — с сервера, при каждой загрузке хаба. */
+  const [actReplacementGrants, setActReplacementGrants] = useState<ContractActReplacementGrants>(
+    {}
+  );
   const [paymentProofsModalOpen, setPaymentProofsModalOpen] = useState(false);
   const [refusalModalOpen, setRefusalModalOpen] = useState(false);
   const [refusalReasonDraft, setRefusalReasonDraft] = useState('');
@@ -230,12 +238,19 @@ export function usePackageHub({
     };
   }, [isOpen, packageId, buildHubPersistedFormData]);
 
+  /**
+   * Следующая загрузка хаба возьмёт форму с сервера, а не живую форму редактора:
+   * после серверной замены акта редактор ещё перечитывает пакет и живая форма устарела.
+   */
+  const preferServerFormOnceRef = useRef(false);
+
   const loadHub = useCallback(async () => {
     const background = hubContentReadyRef.current;
     if (!background) setLoading(true);
     setError(null);
     try {
       const row = await getContractDocumentPackage(packageId);
+      setActReplacementGrants(packageActReplacementGrants(row.actReplacementGrants));
       const presetsKind = packageTemplatePresetsKind(row.kind);
       const [paymentsRes, presetsRes, executorProfilesRes, effectiveSettingsRes] =
         await Promise.all([
@@ -286,7 +301,9 @@ export function usePackageHub({
       templateOverridesRef.current = templateOverrides;
       selectedTemplateIdsRef.current = templatePresetIds;
       linkedCrmCustomerIdRef.current = parseLinkedCrmCustomerIdFromFormData(row.formData);
-      const live = getLiveFormRef.current?.();
+      const preferServerForm = preferServerFormOnceRef.current;
+      preferServerFormOnceRef.current = false;
+      const live = preferServerForm ? undefined : getLiveFormRef.current?.();
       const formToShow = formWithExecutorProfileSync(
         live ?? mergedForm,
         executorProfilesRes.items ?? [],
@@ -304,7 +321,9 @@ export function usePackageHub({
       if (isProductDirectionPackageKind(row.kind) && flowStatus === 'CONTRACT_CONCLUDED') {
         const { grandTotalRub } = computePackagePayableBreakdown(mergedForm, row.kind);
         const inferred = inferWindowsPrepayment70StartDate(paymentsRes ?? [], grandTotalRub);
-        const baseForPipeline = getLiveFormRef.current?.() ?? mergedForm;
+        const baseForPipeline = preferServerForm
+          ? mergedForm
+          : (getLiveFormRef.current?.() ?? mergedForm);
         if (inferred && baseForPipeline.repairWorkStartActSignedAt?.trim() !== inferred) {
           const nextForm: PackageFormData = {
             ...baseForPipeline,
@@ -329,6 +348,33 @@ export function usePackageHub({
     if (!isOpen || !packageId) return;
     void loadHub();
   }, [isOpen, packageId, loadHub]);
+
+  /** Перезагрузка после серверной замены акта: хаб показывает то, что записано на сервере. */
+  const reloadHubFromServer = useCallback(async () => {
+    preferServerFormOnceRef.current = true;
+    await loadHub();
+  }, [loadHub]);
+
+  const actDateInput = useCallback(
+    (act: ContractActKind): string =>
+      packageActDateInputValue(
+        act === 'workStart'
+          ? formRef.current.repairWorkStartActSignedAt
+          : formRef.current.repairContractCloseActSignedAt
+      ),
+    []
+  );
+
+  const actReplacement = usePackageHubActReplacement({
+    packageId,
+    packageKind,
+    isOpen,
+    setGrants: setActReplacementGrants,
+    actDateInput,
+    reloadFromServer: reloadHubFromServer,
+    onUpdated,
+    onError: setError,
+  });
 
   const notifyUpdated = useCallback(() => {
     onUpdated?.();
@@ -520,36 +566,26 @@ export function usePackageHub({
     [packageKind, packageFlowStatus, form, paymentRows, workStartMinPayPct, undoUiTick]
   );
 
-  const attachedActPhotos = useMemo(() => {
-    const items: Array<{ key: string; title: string; dateLabel: string; src: string }> = [];
-    const workPhoto = form.repairWorkStartActPhotoUrl?.trim();
-    if (workPhoto) {
-      items.push({
-        key: 'work-start',
-        title: 'Акт начала работ',
-        dateLabel: formatPackagePipelineActDate(form.repairWorkStartActSignedAt ?? ''),
-        src: publicUploadUrl(workPhoto),
-      });
-    }
-    const closePhoto = form.repairContractCloseActPhotoUrl?.trim();
-    if (closePhoto) {
-      items.push({
-        key: 'contract-close',
-        title: isProductDirectionPackageKind(packageKind)
-          ? 'Акт приёмки-передачи'
-          : 'Акт сдачи-приёмки (закрытие договора)',
-        dateLabel: formatPackagePipelineActDate(form.repairContractCloseActSignedAt ?? ''),
-        src: publicUploadUrl(closePhoto),
-      });
-    }
-    return items;
-  }, [
-    form.repairWorkStartActPhotoUrl,
-    form.repairWorkStartActSignedAt,
-    form.repairContractCloseActPhotoUrl,
-    form.repairContractCloseActSignedAt,
-    packageKind,
-  ]);
+  const attachedActPhotos = useMemo(
+    () =>
+      packageAttachedActPhotos(
+        {
+          packageKind,
+          repairWorkStartActSignedAt: form.repairWorkStartActSignedAt,
+          repairWorkStartActPhotoUrl: form.repairWorkStartActPhotoUrl,
+          repairContractCloseActSignedAt: form.repairContractCloseActSignedAt,
+          repairContractCloseActPhotoUrl: form.repairContractCloseActPhotoUrl,
+        },
+        publicUploadUrl
+      ),
+    [
+      packageKind,
+      form.repairWorkStartActSignedAt,
+      form.repairWorkStartActPhotoUrl,
+      form.repairContractCloseActSignedAt,
+      form.repairContractCloseActPhotoUrl,
+    ]
+  );
 
   useEffect(() => {
     const now = Date.now();
@@ -956,6 +992,9 @@ export function usePackageHub({
     savingPackageStatus,
     attachedActPhotos,
     isSuperAdmin,
+    /** Открытые супер-админом разрешения на замену актов и действия по ним. */
+    actReplacementGrants,
+    actReplacement,
     revertAddendumPendingOrdinal,
     setRevertAddendumPendingOrdinal,
     revertAddendumBusy,

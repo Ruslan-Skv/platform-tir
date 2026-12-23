@@ -152,6 +152,8 @@ export class ContractDocumentPackageCrudService {
     dto: UpdateContractDocumentPackageDto,
     savedById?: string | null,
     actorRole?: string | null,
+    /** Записать тем же UPDATE, атомарно с formData (снять разрешение на замену акта). */
+    extraData?: Pick<Prisma.ContractDocumentPackageUpdateInput, 'actReplacementGrants'>,
   ) {
     const row = await this.findOne(id);
     if (dto.formData !== undefined) {
@@ -250,6 +252,7 @@ export class ContractDocumentPackageCrudService {
         ...(formDataToSave !== undefined ? { formData: formDataToSave } : {}),
         ...(responsibleManagerId !== undefined ? { responsibleManagerId } : {}),
         ...(statusToUpdate !== undefined ? { status: statusToUpdate } : {}),
+        ...(extraData?.actReplacementGrants === undefined ? {} : extraData),
       },
       include: contractDocumentPackageInclude,
     });

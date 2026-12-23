@@ -39,6 +39,9 @@ import { ReleaseContractNumbersDto } from './dto/release-contract-numbers.dto';
 import { ReserveContractNumbersDto } from './dto/reserve-contract-numbers.dto';
 import { CreateContractDocumentPackageDto } from './dto/create-contract-document-package.dto';
 import { RevertAddendumSigningDto } from './dto/revert-addendum-signing.dto';
+import { ActReplacementActsDto } from './dto/act-replacement/act-replacement-acts.dto';
+import { ReplaceContractActDto } from './dto/act-replacement/replace-contract-act.dto';
+import type { ContractActKind } from './form/act-replacement';
 import { SetGlobalExecutorProfilesDto } from './dto/settings/set-global-executor-profiles.dto';
 import { SetGlobalContractTemplatesDto } from './dto/settings/set-global-contract-templates.dto';
 import { SetGlobalSignatoryProfilesDto } from './dto/settings/set-global-signatory-profiles.dto';
@@ -92,6 +95,54 @@ const repairContractCloseActsDir = path.join(
   'contract-document-packages',
   'contract-close-acts',
 );
+
+/** Фото актов договора: каталог вида акта, префикс имени файла и сегмент публичного URL. */
+const ACT_PHOTO_UPLOADS = {
+  workStart: {
+    dir: repairWorkStartActsDir,
+    urlDir: 'work-start-acts',
+    prefix: 'work-start-act',
+  },
+  contractClose: {
+    dir: repairContractCloseActsDir,
+    urlDir: 'contract-close-acts',
+    prefix: 'contract-close-act',
+  },
+} as const;
+
+type ActPhotoUploadKind = keyof typeof ACT_PHOTO_UPLOADS;
+
+/** Фото акта: изображение до 8 МБ, имя файла `<вид>-<timestamp><расширение оригинала>`. */
+function actPhotoUploadInterceptor(kind: ActPhotoUploadKind) {
+  const { dir, prefix } = ACT_PHOTO_UPLOADS[kind];
+  return FileInterceptor('file', {
+    storage: diskStorage({
+      destination: (_req, _file, cb) => {
+        if (!fs.existsSync(dir)) {
+          fs.mkdirSync(dir, { recursive: true });
+        }
+        cb(null, dir);
+      },
+      filename: (_req, file, cb) => {
+        cb(null, `${prefix}-${Date.now()}${path.extname(file.originalname) || '.jpg'}`);
+      },
+    }),
+    limits: { fileSize: 8 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const allowed = /\.(jpe?g|png|webp|gif)$/i.test(file.originalname);
+      if (!allowed) {
+        cb(new BadRequestException('Допустимы только изображения: jpg, png, webp, gif'), false);
+        return;
+      }
+      cb(null, true);
+    },
+  });
+}
+
+/** Публичный URL загруженного фото акта — путь относительно хоста API, как у остальных загрузок пакета. */
+function uploadedActPhotoUrl(kind: ActPhotoUploadKind, filePath: string): string {
+  return `/uploads/contract-document-packages/${ACT_PHOTO_UPLOADS[kind].urlDir}/${path.basename(filePath)}`;
+}
 
 const windowsSpecificationsDir = path.join(
   process.cwd(),
@@ -1029,30 +1080,7 @@ export class ContractDocumentPackagesController {
   }
 
   @Post(':id/upload-work-start-act-photo')
-  @UseInterceptors(
-    FileInterceptor('file', {
-      storage: diskStorage({
-        destination: (_req, _file, cb) => {
-          if (!fs.existsSync(repairWorkStartActsDir)) {
-            fs.mkdirSync(repairWorkStartActsDir, { recursive: true });
-          }
-          cb(null, repairWorkStartActsDir);
-        },
-        filename: (_req, file, cb) => {
-          cb(null, `work-start-act-${Date.now()}${path.extname(file.originalname) || '.jpg'}`);
-        },
-      }),
-      limits: { fileSize: 8 * 1024 * 1024 },
-      fileFilter: (_req, file, cb) => {
-        const allowed = /\.(jpe?g|png|webp|gif)$/i.test(file.originalname);
-        if (!allowed) {
-          cb(new BadRequestException('Допустимы только изображения: jpg, png, webp, gif'), false);
-          return;
-        }
-        cb(null, true);
-      },
-    }),
-  )
+  @UseInterceptors(actPhotoUploadInterceptor('workStart'))
   async uploadWorkStartActPhoto(
     @Param('id') id: string,
     @UploadedFile() file: Express.Multer.File,
@@ -1064,35 +1092,11 @@ export class ContractDocumentPackagesController {
     if (pkg.kind !== ContractDocumentPackageKind.REPAIR) {
       throw new BadRequestException('Доступно только для пакета «Ремонт»');
     }
-    const filename = path.basename(file.path);
-    return { imageUrl: `/uploads/contract-document-packages/work-start-acts/${filename}` };
+    return { imageUrl: uploadedActPhotoUrl('workStart', file.path) };
   }
 
   @Post(':id/upload-contract-close-act-photo')
-  @UseInterceptors(
-    FileInterceptor('file', {
-      storage: diskStorage({
-        destination: (_req, _file, cb) => {
-          if (!fs.existsSync(repairContractCloseActsDir)) {
-            fs.mkdirSync(repairContractCloseActsDir, { recursive: true });
-          }
-          cb(null, repairContractCloseActsDir);
-        },
-        filename: (_req, file, cb) => {
-          cb(null, `contract-close-act-${Date.now()}${path.extname(file.originalname) || '.jpg'}`);
-        },
-      }),
-      limits: { fileSize: 8 * 1024 * 1024 },
-      fileFilter: (_req, file, cb) => {
-        const allowed = /\.(jpe?g|png|webp|gif)$/i.test(file.originalname);
-        if (!allowed) {
-          cb(new BadRequestException('Допустимы только изображения: jpg, png, webp, gif'), false);
-          return;
-        }
-        cb(null, true);
-      },
-    }),
-  )
+  @UseInterceptors(actPhotoUploadInterceptor('contractClose'))
   async uploadContractCloseActPhoto(
     @Param('id') id: string,
     @UploadedFile() file: Express.Multer.File,
@@ -1102,8 +1106,7 @@ export class ContractDocumentPackagesController {
     }
     // Фото акта при закрытии договора требуется для всех направлений (ремонт, окна и т.д.).
     await this.service.findOne(id);
-    const filename = path.basename(file.path);
-    return { imageUrl: `/uploads/contract-document-packages/contract-close-acts/${filename}` };
+    return { imageUrl: uploadedActPhotoUrl('contractClose', file.path) };
   }
 
   /** Фото результатов замера для вкладки «Замер» (любое направление пакета), до 5 фото. */
@@ -1500,6 +1503,48 @@ export class ContractDocumentPackagesController {
     return this.service.revertAddendumSigning(id, dto.ordinal, req.user?.id);
   }
 
+  /** Супер-админ: открыть замену актов договора — по просьбе менеджера (одно разрешение на каждый акт). */
+  @Post(':id/act-replacement/unlock')
+  @Roles('SUPER_ADMIN')
+  unlockActReplacement(
+    @Param('id') id: string,
+    @Body() dto: ActReplacementActsDto,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.service.unlockActReplacement(id, dto.acts, req.user?.id);
+  }
+
+  /** Супер-админ: закрыть неиспользованное разрешение на замену актов. */
+  @Post(':id/act-replacement/lock')
+  @Roles('SUPER_ADMIN')
+  lockActReplacement(@Param('id') id: string, @Body() dto: ActReplacementActsDto) {
+    return this.service.lockActReplacement(id, dto.acts);
+  }
+
+  /** Замена акта начала работ («Ремонт») — только при открытом супер-админом разрешении. */
+  @Post(':id/act-replacement/work-start')
+  @UseInterceptors(actPhotoUploadInterceptor('workStart'))
+  replaceWorkStartAct(
+    @Param('id') id: string,
+    @Body() dto: ReplaceContractActDto,
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.replaceAct(id, 'workStart', dto, file, req);
+  }
+
+  /** Замена акта сдачи-приёмки (любое направление) — только при открытом супер-админом разрешении. */
+  @Post(':id/act-replacement/contract-close')
+  @UseInterceptors(actPhotoUploadInterceptor('contractClose'))
+  replaceContractCloseAct(
+    @Param('id') id: string,
+    @Body() dto: ReplaceContractActDto,
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.replaceAct(id, 'contractClose', dto, file, req);
+  }
+
   @Post(':id/restore')
   restoreFromTrash(@Param('id') id: string) {
     return this.service.restoreFromTrash(id);
@@ -1508,5 +1553,31 @@ export class ContractDocumentPackagesController {
   @Delete(':id')
   remove(@Param('id') id: string, @Req() req: RequestWithUser) {
     return this.service.moveToTrash(id, req.user?.id);
+  }
+
+  /**
+   * К моменту проверки разрешения файл уже сохранён перехватчиком: если акт не
+   * заменён (замена не открыта, неверная дата), загруженный файл удаляем.
+   */
+  private async replaceAct(
+    id: string,
+    act: ContractActKind,
+    dto: ReplaceContractActDto,
+    file: Express.Multer.File | undefined,
+    req: RequestWithUser,
+  ) {
+    if (!file?.path) {
+      throw new BadRequestException('Файл не загружен');
+    }
+    try {
+      return await this.service.replaceAct(
+        id,
+        { act, signedAt: dto.signedAt, photoUrl: uploadedActPhotoUrl(act, file.path) },
+        { id: req.user?.id, role: req.user?.role },
+      );
+    } catch (err) {
+      fs.unlink(file.path, () => undefined);
+      throw err;
+    }
   }
 }

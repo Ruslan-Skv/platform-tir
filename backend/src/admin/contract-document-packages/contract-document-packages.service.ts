@@ -25,6 +25,8 @@ import {
 import { ContractDocumentPackageKindSettingsService } from './contract-document-package-kind-settings.service';
 import { ContractDocumentPackageCrudService } from './contract-document-package-crud.service';
 import { ContractDocumentPackageSigningRevertService } from './signing/contract-document-package-signing-revert.service';
+import { ContractDocumentPackageActReplacementService } from './acts/contract-document-package-act-replacement.service';
+import type { ContractActKind } from './form/act-replacement';
 import {
   ContractDocumentPackageListService,
   type ContractDocumentPackageFindAllFilters,
@@ -37,6 +39,7 @@ export class ContractDocumentPackagesService {
   constructor(
     private readonly crud: ContractDocumentPackageCrudService,
     private readonly signingRevert: ContractDocumentPackageSigningRevertService,
+    private readonly actReplacement: ContractDocumentPackageActReplacementService,
     private readonly list: ContractDocumentPackageListService,
     private readonly globalLibrary: ContractDocumentPackageGlobalLibraryService,
     private readonly estimatePresets: ContractDocumentPackageEstimatePresetsService,
@@ -81,6 +84,25 @@ export class ContractDocumentPackagesService {
   /** Супер-админ: отмена подписания доп. соглашения (без окна хаба). */
   revertAddendumSigning(id: string, ordinal: number, actorUserId?: string | null) {
     return this.signingRevert.revertAddendumSigning(id, ordinal, actorUserId);
+  }
+
+  /** Супер-админ: открыть замену актов конкретного договора (по просьбе менеджера). */
+  unlockActReplacement(id: string, acts: ContractActKind[], actorUserId?: string | null) {
+    return this.actReplacement.unlockActReplacement(id, acts, actorUserId);
+  }
+
+  /** Супер-админ: закрыть неиспользованное разрешение на замену актов. */
+  lockActReplacement(id: string, acts: ContractActKind[]) {
+    return this.actReplacement.lockActReplacement(id, acts);
+  }
+
+  /** Замена прикреплённого акта — только при открытом супер-админом разрешении. */
+  replaceAct(
+    id: string,
+    input: { act: ContractActKind; signedAt: string; photoUrl: string },
+    actor?: { id?: string | null; role?: string | null },
+  ) {
+    return this.actReplacement.replaceAct(id, input, actor);
   }
 
   listVersions(packageId: string) {

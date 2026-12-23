@@ -117,7 +117,8 @@ export function usePackageHubModal({
       hub.workStartModalBusy ||
       hub.contractCloseModalBusy ||
       hub.refusalModalBusy ||
-      hub.savingPackageStatus
+      hub.savingPackageStatus ||
+      hub.actReplacement.busy
     ) {
       return;
     }

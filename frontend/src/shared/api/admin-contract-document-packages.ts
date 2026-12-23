@@ -56,6 +56,19 @@ export type ContractDocumentPackageKind =
 /** Стадия пакета: «в работе», договор подписан или отказ (фиксирует менеджер). */
 export type ContractDocumentPackageStatus = 'IN_PROGRESS' | 'CONTRACT_CONCLUDED' | 'REFUSED';
 
+/** Акт договора, прикрепляемый вручную: начала работ (только «Ремонт») и сдачи-приёмки. */
+export type ContractActKind = 'workStart' | 'contractClose';
+
+/** Открытое супер-админом разрешение на замену акта — израсходуется после замены. */
+export interface ContractActReplacementGrant {
+  grantedById: string | null;
+  grantedAt: string;
+}
+
+export type ContractActReplacementGrants = Partial<
+  Record<ContractActKind, ContractActReplacementGrant>
+>;
+
 export interface ContractDocumentPackageUserRef {
   id: string;
   email: string;
@@ -105,6 +118,8 @@ export interface ContractDocumentPackage {
    * (у черновика — действующий сейчас). Статус в интерфейсе считается по нему же.
    */
   workStartMinPayPct?: number;
+  /** Открытые супер-админом разрешения на замену актов — по одному на каждый акт. */
+  actReplacementGrants?: ContractActReplacementGrants | null;
 }
 
 export type ContractDocumentPackagePaymentForm =
@@ -841,6 +856,73 @@ export async function uploadRepairPackageContractCloseActPhoto(
     throw new Error(await readAdminContractPackagesError(res));
   }
   return res.json() as Promise<{ imageUrl: string }>;
+}
+
+/**
+ * Супер-админ: открыть замену актов договора — по просьбе менеджера. После этого
+ * каждый из указанных актов можно один раз заменить (новая дата и файл).
+ */
+export async function unlockContractDocumentPackageActReplacement(
+  packageId: string,
+  acts: ContractActKind[]
+): Promise<ContractDocumentPackage> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/admin/contract-document-packages/${packageId}/act-replacement/unlock`,
+    {
+      method: 'POST',
+      headers: getAdminAuthHeaders(),
+      body: JSON.stringify({ acts }),
+    }
+  );
+  if (!res.ok) throw new Error(await readAdminContractPackagesError(res));
+  return res.json();
+}
+
+/** Супер-админ: закрыть ещё не использованное разрешение на замену актов. */
+export async function lockContractDocumentPackageActReplacement(
+  packageId: string,
+  acts: ContractActKind[]
+): Promise<ContractDocumentPackage> {
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/admin/contract-document-packages/${packageId}/act-replacement/lock`,
+    {
+      method: 'POST',
+      headers: getAdminAuthHeaders(),
+      body: JSON.stringify({ acts }),
+    }
+  );
+  if (!res.ok) throw new Error(await readAdminContractPackagesError(res));
+  return res.json();
+}
+
+/**
+ * Замена прикреплённого акта — только при открытом супер-админом разрешении.
+ * Дата акта и файл уходят одним запросом; сервер сам записывает их в хранимую форму.
+ */
+export async function replaceContractDocumentPackageAct(
+  packageId: string,
+  act: ContractActKind,
+  input: { signedAt: string; file: File }
+): Promise<ContractDocumentPackage> {
+  const body = new FormData();
+  body.append('signedAt', input.signedAt);
+  body.append('file', input.file);
+  const headers = getAdminAuthHeaders() as Record<string, string>;
+  delete headers['Content-Type'];
+  const segment = act === 'workStart' ? 'work-start' : 'contract-close';
+  const res = await apiFetch(
+    `${getApiBaseUrl()}/admin/contract-document-packages/${packageId}/act-replacement/${segment}`,
+    {
+      method: 'POST',
+      headers: { ...headers, Accept: 'application/json' },
+      body,
+    },
+    FILE_UPLOAD_TIMEOUT_MS
+  );
+  if (!res.ok) {
+    throw new Error(await readAdminContractPackagesError(res));
+  }
+  return res.json();
 }
 
 /** Фото результатов замера (вкладка «Замер», любое направление пакета); в ответе — относительный `imageUrl`. */

@@ -14,6 +14,7 @@ import { PackageContractPaymentsJournalModal } from '../payments/PackageContract
 import { PackageContractPaymentsTab } from '../payments/PackageContractPaymentsTab';
 import { PackagePipelineSection } from '../pipeline/PackagePipelineSection';
 import { PackageHubActPhotosModal } from './PackageHubActPhotosModal';
+import { PackageHubActReplaceModal } from './PackageHubActReplaceModal';
 import { PackageHubContractCloseModal } from './PackageHubContractCloseModal';
 import hubStyles from './PackageHubModal.module.css';
 import { PackageHubPaymentProofsModal } from './PackageHubPaymentProofsModal';
@@ -306,7 +307,37 @@ export function PackageHubModalView({
 
       <PackageHubRefusalModal hub={hub} />
 
-      <PackageHubActPhotosModal hub={hub} />
+      <PackageHubActPhotosModal
+        hub={hub}
+        actionsDisabled={blockPipelineActions}
+        actionsTitle={blockPipelineReason}
+      />
+
+      <PackageHubActReplaceModal
+        hub={hub}
+        actionsDisabled={blockPipelineActions}
+        actionsTitle={blockPipelineReason}
+      />
+
+      <ConfirmModal
+        isOpen={hub.actReplacement.unlockPendingAct !== null}
+        onClose={hub.actReplacement.cancelUnlock}
+        onConfirm={() => void hub.actReplacement.confirmUnlock()}
+        title="Открыть замену акта?"
+        message={hub.actReplacement.unlockConfirmMessage}
+        confirmText="Открыть замену"
+        cancelText="Не открывать"
+      />
+
+      <ConfirmModal
+        isOpen={hub.actReplacement.lockPendingAct !== null}
+        onClose={hub.actReplacement.cancelLock}
+        onConfirm={() => void hub.actReplacement.confirmLock()}
+        title="Закрыть замену акта?"
+        message={hub.actReplacement.lockConfirmMessage}
+        confirmText="Закрыть замену"
+        cancelText="Оставить открытой"
+      />
     </>
   );
 }
