@@ -31,3 +31,8 @@ export {
 } from './contractDocumentsContractsRoutes';
 
 export { CONTRACT_DOCUMENT_PACKAGE_KIND_LABELS } from './contractDocumentsListKinds';
+
+export {
+  filterCrmDirectionsForContractCreate,
+  filterCrmDirectionsForNumbering,
+} from './crmDirectionsForContractCreate';

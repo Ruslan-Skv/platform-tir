@@ -37,7 +37,3 @@ export {
   normalizeAdminDashboardSectionOrder,
   type AdminDashboardSectionId,
 } from './admin-dashboard-sections';
-export {
-  filterCrmDirectionsForContractCreate,
-  filterCrmDirectionsForNumbering,
-} from './crm-directions-for-contract-create';

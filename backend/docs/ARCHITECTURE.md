@@ -162,6 +162,8 @@ contract-document-packages/
 
 `scripts/check-architecture.mjs` + `scripts/architecture.config.mjs`.
 
+Импорты собираются парсером TypeScript, а не поиском по строкам: замечаются многострочные `import` и `export … from`, динамические `import('…')`, `require('…')` и типы `import('…').T`; текст вроде импорта в комментарии или строке импортом не считается. Тесты самого проверщика — `scripts/check-architecture.test.mjs` (`npm run test:architecture`, входит в `validate`).
+
 | Проверка                                         | Уровень                      |
 | ------------------------------------------------ | ---------------------------- |
 | Импорты между зонами                             | error                        |
@@ -207,7 +209,8 @@ contract-document-packages/
 
 ```bash
 npm run check-architecture
-npm run validate          # + type-check, lint, format, prisma generate
+npm run test:architecture  # тесты самого проверщика (входит в validate)
+npm run validate          # + type-check, lint, format, prisma generate, test:architecture
 npm run secretlint        # полный скан секретов (src/, prisma/, корневые *.{js,json})
 npm run commit            # git add + cz; проверки — backend/.husky/pre-commit
 npm run validate:monorepo # ручная проверка backend + frontend (включая полный secretlint обоих пакетов)

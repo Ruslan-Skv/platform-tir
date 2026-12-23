@@ -12,8 +12,8 @@ import {
   getOffices,
   updateCrmDirection,
 } from '@/shared/api/admin-crm';
-import { filterCrmDirectionsForNumbering } from '@/shared/lib/admin/crm-directions-for-contract-create';
 import { apiFetch } from '@/shared/lib/api-fetch';
+import { filterCrmDirectionsForNumbering } from '@/views/admin/ContractDocuments/packages/config';
 
 import {
   NUMBERING_USERS_API_URL,

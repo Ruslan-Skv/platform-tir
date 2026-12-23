@@ -7,16 +7,30 @@
  * Флаги:
  *   --verbose  глубокие относительные импорты
  *   --audit    полный отчёт по всем категориям (без обрезки предупреждений)
+ *   --src      проверить другое дерево исходников вместо src/ (так проверщик тестируется)
  */
 import fs from 'fs';
 import path from 'path';
+import ts from 'typescript';
 import { fileURLToPath } from 'url';
 
 import config from './architecture.config.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_ROOT = path.join(__dirname, '..');
-const SRC_DIR = path.join(FRONTEND_ROOT, 'src');
+const SRC_DIR = resolveSrcDir(process.argv.slice(2));
+
+/** Каталог исходников: по умолчанию src/ проекта, другой передаётся как `--src <dir>`. */
+function resolveSrcDir(argv) {
+  const index = argv.indexOf('--src');
+  if (index === -1) return path.join(FRONTEND_ROOT, 'src');
+  const dir = argv[index + 1];
+  if (!dir) {
+    console.error('После --src укажите каталог с исходниками');
+    process.exit(2);
+  }
+  return path.resolve(dir);
+}
 
 /**
  * @typedef {Object} ArchitectureConfig
@@ -32,8 +46,6 @@ const SRC_DIR = path.join(FRONTEND_ROOT, 'src');
  * @property {number} maxRelativeDepth
  * @property {import('./architecture.config.mjs').default['cssRules']} [cssRules]
  */
-
-const IMPORT_RE = /^\s*import\s+(?:type\s+)?(?:[\w*{}\s,]+\s+from\s+)?['"]([^'"]+)['"]/;
 
 const VERBOSE = process.argv.includes('--verbose');
 const AUDIT = process.argv.includes('--audit');
@@ -227,12 +239,78 @@ function tryResolveFile(base) {
   return base;
 }
 
-function collectImports(filePath) {
-  const content = fs.readFileSync(filePath, 'utf8');
+/**
+ * Спецификатор модуля в узле — строковый литерал, если узел подключает другой модуль:
+ * `import … from '…'`, `export … from '…'`, `import('…')`, `require('…')`, `import('…').T`.
+ */
+function moduleSpecifier(node) {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+    const { moduleSpecifier } = node;
+    return moduleSpecifier && ts.isStringLiteral(moduleSpecifier) ? moduleSpecifier : null;
+  }
+  if (ts.isImportTypeNode(node)) {
+    return ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)
+      ? node.argument.literal
+      : null;
+  }
+  if (ts.isCallExpression(node) && node.arguments.length > 0) {
+    const [argument] = node.arguments;
+    const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+    const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
+    return (isDynamicImport || isRequire) && ts.isStringLiteral(argument) ? argument : null;
+  }
+  return null;
+}
+
+/**
+ * Все модули, которые подключает код: `import … from '…'`, `export … from '…'` (в том числе
+ * многострочные и только типы), динамические `import('…')`, `require('…')` и типы `import('…').T`.
+ *
+ * Код разбирается парсером TypeScript, а не ищется по строкам: многострочный импорт
+ * (prettier так переносит длинный список) — тоже импорт, а `import … from` внутри комментария
+ * или текстового литерала — нет.
+ *
+ * @param {string} fileName — по расширению определяется диалект (`.tsx` разбирается как TSX)
+ * @param {string} content
+ * @returns {Array<{ spec: string, line: string }>} `line` — оператор одной строкой, для сообщения
+ */
+function findImports(fileName, content) {
+  const scriptKind = fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const source = ts.createSourceFile(fileName, content, ts.ScriptTarget.Latest, false, scriptKind);
   const imports = [];
-  for (const line of content.split('\n')) {
-    const m = line.match(IMPORT_RE);
-    if (m) imports.push({ spec: m[1], line: line.trim() });
+
+  /** Строка исходника, в которой начинается узел. */
+  const lineAt = (node) => {
+    const start = content.lastIndexOf('\n', node.getStart(source) - 1) + 1;
+    const end = content.indexOf('\n', start);
+    return content.slice(start, end === -1 ? undefined : end).trim();
+  };
+
+  const visit = (node) => {
+    const specifier = moduleSpecifier(node);
+    if (specifier) {
+      // Оператор import/export — целиком, многострочный сворачивается в одну строку;
+      // вызов import()/require() и тип import('…').T — строкой, где он стоит
+      const inline = ts.isCallExpression(node) || ts.isImportTypeNode(node);
+      const line = inline
+        ? lineAt(node)
+        : content.slice(node.getStart(source), node.getEnd()).replace(/\s+/g, ' ');
+      imports.push({ spec: specifier.text, line });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return imports;
+}
+
+/** Импорты файла — разбираются один раз за запуск: одно и то же дерево читают несколько правил. */
+const importsCache = new Map();
+
+function collectImports(filePath) {
+  let imports = importsCache.get(filePath);
+  if (!imports) {
+    imports = findImports(filePath, fs.readFileSync(filePath, 'utf8'));
+    importsCache.set(filePath, imports);
   }
   return imports;
 }

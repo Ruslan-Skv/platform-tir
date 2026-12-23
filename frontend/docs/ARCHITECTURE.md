@@ -303,6 +303,8 @@ export default function LoginPage() {
 
 Скрипт `scripts/check-architecture.mjs` + конфиг `scripts/architecture.config.mjs`.
 
+Импорты собираются парсером TypeScript, а не поиском по строкам: замечаются многострочные `import` и `export … from`, динамические `import('…')`, `require('…')` и типы `import('…').T`; текст вроде импорта в комментарии или строке импортом не считается. Тесты самого проверщика — `scripts/check-architecture.test.mjs` (`npm run test:architecture`, входит в `validate`).
+
 | Проверка                                               | Уровень                                               |
 | ------------------------------------------------------ | ----------------------------------------------------- |
 | Границы слоёв (импорты)                                | error                                                 |
@@ -340,7 +342,8 @@ export default function LoginPage() {
 
 ```bash
 npm run check-architecture   # проверка архитектуры
+npm run test:architecture    # тесты самого проверщика (входит в validate)
 npm run secretlint           # полный скан секретов (preset-recommend); в pre-commit — только staged через lint-staged
-npm run validate             # type-check + lint + format + architecture
+npm run validate             # type-check + lint + format + architecture + test:architecture
 npm run commit               # git add + cz → backend/.husky/pre-commit
 ```

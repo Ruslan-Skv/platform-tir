@@ -1,12 +1,14 @@
 import type { CrmDirection } from '@/shared/api/admin-crm';
+
 import {
   PACKAGE_KIND_DIRECTION_SLUG,
   packageKindsWithCreateEnabled,
-} from '@/views/admin/ContractDocuments/packages/config';
+} from './packageDirectionRegistry';
 
 /**
  * Направления = те же, что в модалке «Новое оформление договора»
- * (реестр пакетов с createEnabled).
+ * (реестр пакетов с createEnabled). Нужны и другим экранам админки —
+ * например, форме замера и настройкам нумерации.
  */
 export function filterCrmDirectionsForContractCreate(directions: CrmDirection[]): CrmDirection[] {
   const enabledSlugs = packageKindsWithCreateEnabled().map(
