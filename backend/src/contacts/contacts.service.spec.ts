@@ -631,12 +631,19 @@ describe('ContactsService — режим по офису и менеджерам
     sortOrder,
     user,
   });
-  const employeeUser = (id: string, firstName: string | null, lastName: string | null) => ({
+  /** Аккаунт сотрудника; по умолчанию с включённым учётом времени — салон считается по нему. */
+  const employeeUser = (
+    id: string,
+    firstName: string | null,
+    lastName: string | null,
+    tracked = true,
+  ) => ({
     id,
     firstName,
     lastName,
     workDaySchedulePeriods: [],
     office,
+    workDayTrackingEnabled: tracked,
   });
   const approved = (userId: string, type: string, proposedEndTime: string | null = null) => ({
     userId,
@@ -713,7 +720,7 @@ describe('ContactsService — режим по офису и менеджерам
     expect(result.managers[0]).not.toHaveProperty('employee');
   });
 
-  it('согласованные заявки менеджеров — в дне салона; сегодняшние — не в примечаниях к графику', async () => {
+  it('согласованные заявки менеджеров — в дне салона; менеджер без привязки на график не влияет', async () => {
     const salon = {
       ...dbRecord,
       workingHoursMode: 'OFFICE',
@@ -735,14 +742,14 @@ describe('ContactsService — режим по офису и менеджерам
 
     const [result] = (await service.getPublic()).salons;
 
-    // Анна без привязки — работает по графику офиса, поэтому салон открывается как обычно
-    expect(result.today).toMatchObject({ isOpen: true, opensAt: '2027-06-07T06:00:00.000Z' });
+    // Салон считается по менеджерам с учётом времени: Мария придёт к 13:00 — салон открывается
+    // в 13:00, хотя Анна без привязки числилась бы работающей по графику офиса с 9:00
+    expect(result.today).toMatchObject({ isOpen: true, opensAt: '2027-06-07T10:00:00.000Z' });
     expect(
       result.today?.managers.map((m) => [m.managerId, m.isWorking, m.startTime, m.offKind, m.late]),
     ).toEqual([
       ['m1', true, '13:00', null, true],
       ['m2', false, null, 'approved_day_off', false],
-      ['m3', false, null, null, false],
     ]);
     // Сегодняшний день виден в статусе салона, выходные 12–13 июня — в его недельном графике
     expect(result.schedule?.deviations).toEqual([]);
@@ -837,6 +844,130 @@ describe('ContactsService — режим по офису и менеджерам
     expect(result.nextOpenAt).toBe('2027-06-08T07:15:00.000Z');
   });
 
+  describe('менеджеры с учётом времени', () => {
+    const day = (enabled: boolean, startTime: string, endTime: string) => ({
+      enabled,
+      startTime,
+      endTime,
+      gracePeriodMinutes: 10,
+    });
+    /** Офис «Книповича»: пн-пт 11-19, сб 12-16, вс 9-18 — шире, чем салон работает на деле */
+    const knipovich = {
+      ...office,
+      workDayWeeklySchedule: {
+        '1': day(true, '11:00', '19:00'),
+        '2': day(true, '11:00', '19:00'),
+        '3': day(true, '11:00', '19:00'),
+        '4': day(true, '11:00', '19:00'),
+        '5': day(true, '11:00', '19:00'),
+        '6': day(true, '12:00', '16:00'),
+        '7': day(true, '09:00', '18:00'),
+      },
+    };
+    /** График пн-пт с указанными часами; saturday — ещё и сб 12-16 */
+    const weekdays = (startTime: string, endTime: string, saturday = false) => ({
+      '1': day(true, startTime, endTime),
+      '2': day(true, startTime, endTime),
+      '3': day(true, startTime, endTime),
+      '4': day(true, startTime, endTime),
+      '5': day(true, startTime, endTime),
+      '6': saturday ? day(true, '12:00', '16:00') : day(false, '12:00', '16:00'),
+      '7': day(false, '12:00', '16:00'),
+    });
+    /** Сотрудник офиса «Книповича» с бессрочным индивидуальным графиком */
+    const withSchedule = (
+      id: string,
+      firstName: string,
+      lastName: string,
+      weeklySchedule: object,
+      tracked = true,
+    ) => ({
+      ...employeeUser(id, firstName, lastName, tracked),
+      office: knipovich,
+      workDaySchedulePeriods: [{ dateFrom: null, dateTo: null, weeklySchedule }],
+    });
+    const knipovichService = (salon: object, rest: Record<string, unknown> = {}) =>
+      createOfficeService(salon, {
+        office: {
+          findMany: jest.fn().mockResolvedValue([knipovich]),
+          findUnique: jest.fn().mockResolvedValue({ id: 'o1' }),
+        },
+        ...rest,
+      });
+    const officeSalon = (managers: object[]) => ({
+      ...dbRecord,
+      workingHoursMode: 'OFFICE',
+      officeId: 'o1',
+      office: { id: 'o1', name: 'Книповича' },
+      managers,
+    });
+
+    it('салон работает по менеджерам с учётом времени: менеджер без учёта на график не влияет', async () => {
+      const salon = officeSalon([
+        // Ольга: учёт включён, свой график — пн-пт 12-19, сб 12-16
+        manager(
+          'm1',
+          'Ольга',
+          withSchedule('u1', 'Ольга', 'Кулик', weekdays('12:00', '19:00', true)),
+        ),
+        // Татьяна: учёт выключен, график в карточке — пн-пт 10:20-17:20
+        manager(
+          'm2',
+          'Татьяна',
+          withSchedule('u2', 'Татьяна', 'Дорошенко', weekdays('10:20', '17:20'), false),
+          1,
+        ),
+      ]);
+      const service = knipovichService(salon, {
+        workDayRequest: {
+          // Завтра у Татьяны согласованный выходной — на салон не влияет
+          findMany: jest
+            .fn()
+            .mockResolvedValue([
+              { ...approved('u2', 'DAY_OFF'), requestDate: new Date('2027-06-08T00:00:00.000Z') },
+            ]),
+        },
+      });
+
+      const [result] = (await service.getPublic()).salons;
+
+      // Не по всем («пн-пт: 10:20-19 · сб: 12-16») и не по офису («пн-пт: 11-19 · сб: 12-16 · вс: 9-18»)
+      expect(result.schedule).toEqual({
+        weeklyLines: ['пн-пт: 12-19', 'сб: 12-16', 'вс: выходной'],
+        deviations: [],
+      });
+      // Понедельник: Ольга работает 12:00–19:00 по Москве
+      expect(result.today).toMatchObject({
+        isOpen: true,
+        opensAt: '2027-06-07T09:00:00.000Z',
+        closesAt: '2027-06-07T16:00:00.000Z',
+      });
+      expect(result.nextOpenAt).toBe('2027-06-08T09:00:00.000Z');
+      // Оба менеджера остаются на сайте
+      expect(result.managers.map((m) => m.displayName)).toEqual(['Ольга', 'Татьяна']);
+    });
+
+    it('учёта нет ни у одного привязанного менеджера — салон считается по всем, как прежде', async () => {
+      const salon = officeSalon([
+        manager(
+          'm1',
+          'Татьяна',
+          withSchedule('u1', 'Татьяна', 'Дорошенко', weekdays('10:20', '17:20'), false),
+        ),
+        manager('m2', 'Анна', null, 1),
+      ]);
+
+      const [result] = (await knipovichService(salon).getPublic()).salons;
+
+      // Татьяна — по своему графику, Анна без привязки — по графику офиса
+      expect(result.schedule).toEqual({
+        weeklyLines: ['пн-пт: 10:20-19', 'сб: 12-16', 'вс: 9-18'],
+        deviations: [],
+      });
+      expect(result.today).toMatchObject({ opensAt: '2027-06-07T07:20:00.000Z' });
+    });
+  });
+
   it('все менеджеры с привязкой сегодня не работают — салон закрыт, следующее открытие — завтра', async () => {
     const salon = {
       ...dbRecord,
@@ -911,6 +1042,7 @@ describe('ContactsService — режим по офису и менеджерам
       firstName: 'Мария',
       lastName: 'Иванова',
       officeName: 'Книповича',
+      workDayTrackingEnabled: true,
     });
     expect(result.managers[1]?.employee).toBeNull();
   });
@@ -1222,8 +1354,20 @@ describe('ContactsService — режим по офису и менеджерам
       },
       user: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'u1', firstName: 'Мария', lastName: 'Иванова', office: { name: 'Книповича' } },
-          { id: 'u2', firstName: null, lastName: null, office: null },
+          {
+            id: 'u1',
+            firstName: 'Мария',
+            lastName: 'Иванова',
+            workDayTrackingEnabled: true,
+            office: { name: 'Книповича' },
+          },
+          {
+            id: 'u2',
+            firstName: null,
+            lastName: null,
+            workDayTrackingEnabled: false,
+            office: null,
+          },
         ]),
       },
       workDaySettings: { findUnique: jest.fn().mockResolvedValue(null) },
@@ -1245,8 +1389,16 @@ describe('ContactsService — режим по офису и менеджерам
         lastName: 'Иванова',
         name: 'Мария Иванова',
         officeName: 'Книповича',
+        workDayTrackingEnabled: true,
       },
-      { id: 'u2', firstName: null, lastName: null, name: '', officeName: null },
+      {
+        id: 'u2',
+        firstName: null,
+        lastName: null,
+        name: '',
+        officeName: null,
+        workDayTrackingEnabled: false,
+      },
     ]);
   });
 });

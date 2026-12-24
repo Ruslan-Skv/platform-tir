@@ -24,6 +24,11 @@ export interface ContactSalonEmployee {
   lastName: string | null;
   /** null — сотрудник не привязан к офису в «Рабочих днях» */
   officeName: string | null;
+  /**
+   * Включён учёт времени в «Рабочих днях»: график такого сотрудника задаёт график салона
+   * на сайте; сотрудник без учёта на него не влияет, если есть хоть один с учётом
+   */
+  workDayTrackingEnabled: boolean;
 }
 
 export interface ContactSalonManagerInfo {
@@ -131,6 +136,8 @@ export interface ContactEmployeeOption {
   /** Имя и фамилия — как в админке */
   name: string;
   officeName: string | null;
+  /** Включён учёт времени в «Рабочих днях» — для подсказки, влияет ли сотрудник на график салона */
+  workDayTrackingEnabled: boolean;
 }
 
 /** Праздничный день (период) — в эти дни салоны закрыты. */

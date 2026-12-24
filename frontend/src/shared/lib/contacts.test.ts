@@ -47,7 +47,13 @@ describe('formatSalonManagers — сотрудники и имена на сай
         managers: [
           manager({
             displayName: 'Анна',
-            employee: { id: 'u1', firstName: 'Анна', lastName: 'Иванова', officeName: null },
+            employee: {
+              id: 'u1',
+              firstName: 'Анна',
+              lastName: 'Иванова',
+              officeName: null,
+              workDayTrackingEnabled: true,
+            },
           }),
           manager({ id: 'm2', name: 'Пётр', displayName: 'Пётр', employee: null }),
         ],
@@ -62,7 +68,13 @@ describe('formatSalonManagers — сотрудники и имена на сай
           manager({
             name: '',
             displayName: '',
-            employee: { id: 'u1', firstName: null, lastName: null, officeName: null },
+            employee: {
+              id: 'u1',
+              firstName: null,
+              lastName: null,
+              officeName: null,
+              workDayTrackingEnabled: false,
+            },
           }),
           manager({ id: 'm2', name: '', displayName: '', employee: null }),
         ],

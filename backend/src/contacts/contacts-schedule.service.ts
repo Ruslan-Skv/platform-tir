@@ -65,7 +65,13 @@ export class ContactsScheduleService {
         role: { in: ADMIN_ROLES.filter((role) => role !== UserRole.SUPER_ADMIN) },
       },
       orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
-      select: { id: true, firstName: true, lastName: true, office: { select: { name: true } } },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        workDayTrackingEnabled: true,
+        office: { select: { name: true } },
+      },
     });
     return users.map((user) => ({
       id: user.id,
@@ -73,6 +79,7 @@ export class ContactsScheduleService {
       lastName: user.lastName?.trim() || null,
       name: [user.firstName?.trim(), user.lastName?.trim()].filter(Boolean).join(' '),
       officeName: user.office?.name ?? null,
+      workDayTrackingEnabled: user.workDayTrackingEnabled,
     }));
   }
 

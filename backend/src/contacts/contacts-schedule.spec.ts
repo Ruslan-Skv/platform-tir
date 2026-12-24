@@ -11,6 +11,7 @@ import {
   resolveLinesDay,
   resolveSalonDay,
   salonWeeklySchedule,
+  scheduleManagers,
   upcomingHolidays,
   weeklyScheduleLines,
   type ScheduleData,
@@ -39,8 +40,15 @@ const emptyData = (): ScheduleData => ({
   requests: [],
 });
 
-/** Сотрудник офиса; с weeklySchedule — бессрочный период индивидуального графика. */
-function employee(id: string, weeklySchedule?: Record<string, unknown>): ScheduleEmployee {
+/**
+ * Сотрудник офиса; с weeklySchedule — бессрочный период индивидуального графика. По умолчанию
+ * с включённым учётом времени — так график салона считается по нему.
+ */
+function employee(
+  id: string,
+  weeklySchedule?: Record<string, unknown>,
+  tracked = true,
+): ScheduleEmployee {
   return {
     id,
     user: {
@@ -49,6 +57,7 @@ function employee(id: string, weeklySchedule?: Record<string, unknown>): Schedul
         : [],
     },
     office,
+    tracked,
   };
 }
 
@@ -367,6 +376,7 @@ describe('день салона', () => {
   });
 
   it('менеджер без привязки считается работающим по графику офиса', () => {
+    // Учёта времени нет ни у одного менеджера — считаются все
     const result = resolveSalonDay({
       date: MONDAY,
       office,
@@ -392,7 +402,7 @@ describe('день салона', () => {
       managers: [
         { id: 'm1', employee: employee('u1') },
         { id: 'm2', employee: employee('u2') },
-        { id: 'm3', employee: null },
+        { id: 'm3', employee: employee('u3') },
       ],
       data,
     });
@@ -407,7 +417,7 @@ describe('день салона', () => {
     expect(result.managers.map((m) => [m.managerId, m.isWorking, m.startTime, m.offKind])).toEqual([
       ['m1', true, '13:00', null],
       ['m2', false, null, 'approved_day_off'],
-      ['m3', false, null, null],
+      ['m3', true, '09:00', null],
     ]);
   });
 
@@ -447,9 +457,10 @@ describe('день салона', () => {
     const result = resolveSalonDay({
       date: MONDAY,
       office,
+      // Второй менеджер работает по графику офиса (9-18)
       managers: [
         { id: 'm1', employee: own },
-        { id: 'm2', employee: null },
+        { id: 'm2', employee: employee('u2') },
       ],
       data: emptyData(),
     });
@@ -534,11 +545,11 @@ describe('недельный график салона', () => {
   });
 
   it('несколько менеджеров — объединение часов: с самого раннего прихода до самого позднего ухода', () => {
-    // Второй менеджер без привязки работает по графику офиса (пн-пт 9-18)
+    // Второй менеджер работает по графику офиса (пн-пт 9-18)
     expect(
       salonLines([
         { id: 'm1', employee: employee('u1', ownWeekly) },
-        { id: 'm2', employee: null },
+        { id: 'm2', employee: employee('u2') },
       ]),
     ).toEqual(['пн-пт: 9-18', 'сб: 12-16', 'вс: выходной']);
   });
@@ -580,6 +591,132 @@ describe('недельный график салона', () => {
         },
       ]),
     ).toEqual(['пн-пт: 10:15-17:30', 'сб-вс: выходной']);
+  });
+});
+
+describe('менеджеры, по которым считается график салона', () => {
+  /** Офис «Книповича»: пн-пт 11-19, сб 12-16, вс 9-18 — шире, чем салон работает на деле */
+  const knipovich = {
+    ...office,
+    workDayWeeklySchedule: {
+      '1': working('11:00', '19:00'),
+      '2': working('11:00', '19:00'),
+      '3': working('11:00', '19:00'),
+      '4': working('11:00', '19:00'),
+      '5': working('11:00', '19:00'),
+      '6': working('12:00', '16:00'),
+      '7': working('09:00', '18:00'),
+    },
+  };
+  /** График пн-пт с указанными часами; saturday — ещё и сб 12-16 */
+  const weekdays = (startTime: string, endTime: string, saturday = false) => ({
+    '1': working(startTime, endTime),
+    '2': working(startTime, endTime),
+    '3': working(startTime, endTime),
+    '4': working(startTime, endTime),
+    '5': working(startTime, endTime),
+    '6': saturday ? working('12:00', '16:00') : dayOff(),
+    '7': dayOff(),
+  });
+  /** Ольга: учёт времени включён, свой график — пн-пт 12-19, сб 12-16 */
+  const olga: SalonManagerSource = {
+    id: 'm1',
+    employee: employee('u1', weekdays('12:00', '19:00', true)),
+  };
+  /** Татьяна: учёт времени выключен, свой график — пн-пт 10:20-17:20 */
+  const tatiana: SalonManagerSource = {
+    id: 'm2',
+    employee: employee('u2', weekdays('10:20', '17:20'), false),
+  };
+  /** Менеджер без привязки к аккаунту */
+  const unbound: SalonManagerSource = { id: 'm3', employee: null };
+  const lines = (managers: SalonManagerSource[]) =>
+    weeklyScheduleLines(
+      salonWeeklySchedule({ office: knipovich, managers, data: emptyData(), date: MONDAY }),
+      { adjacentOnly: true },
+    );
+
+  it('недельный график — по менеджерам с учётом времени; без учёта и без привязки не влияют', () => {
+    // По всем было бы «пн-пт: 10:20-19 · сб: 12-16»; по графику офиса — «… · вс: 9-18»
+    expect(lines([olga, tatiana])).toEqual(['пн-пт: 12-19', 'сб: 12-16', 'вс: выходной']);
+    expect(lines([olga, unbound])).toEqual(['пн-пт: 12-19', 'сб: 12-16', 'вс: выходной']);
+    expect(scheduleManagers([tatiana, unbound, olga])).toEqual([olga]);
+  });
+
+  it('день салона — по менеджеру с учётом: часы салона — его часы', () => {
+    const result = resolveSalonDay({
+      date: MONDAY,
+      office: knipovich,
+      managers: [unbound, tatiana, olga],
+      data: emptyData(),
+    });
+
+    // Понедельник, 12:00–19:00 по Москве
+    expect(result).toEqual(
+      expect.objectContaining({
+        isOpen: true,
+        opensAt: '2027-06-07T09:00:00.000Z',
+        closesAt: '2027-06-07T16:00:00.000Z',
+      }),
+    );
+    expect(result.managers.map((m) => m.managerId)).toEqual(['m1']);
+  });
+
+  it('заявки и отпуск менеджера без учёта на салон не влияют', () => {
+    const args = { date: day('2027-06-08'), office: knipovich, managers: [olga, tatiana] };
+    // Вторник: у Татьяны выходной — салон работает; у Ольги отпуск — закрыт
+    const tatianaOff = emptyData();
+    tatianaOff.requests = [request('u2', WorkDayRequestType.DAY_OFF, '2027-06-08')];
+    expect(resolveSalonDay({ ...args, data: tatianaOff })).toEqual(
+      expect.objectContaining({ isOpen: true, opensAt: '2027-06-08T09:00:00.000Z' }),
+    );
+
+    const olgaOnVacation = emptyData();
+    olgaOnVacation.leaves = [
+      {
+        userId: 'u1',
+        type: WorkDayLeaveType.VACATION,
+        dateFrom: day('2027-06-08'),
+        dateTo: day('2027-06-10'),
+      },
+    ];
+    expect(resolveSalonDay({ ...args, data: olgaOnVacation })).toEqual(
+      expect.objectContaining({ isOpen: false, closedKind: 'vacation' }),
+    );
+  });
+
+  it('примечания к графику — тоже по менеджерам с учётом', () => {
+    const data = emptyData();
+    // Во вторник выходной у Ольги, в среду — у Татьяны
+    data.requests = [
+      request('u1', WorkDayRequestType.DAY_OFF, '2027-06-08'),
+      request('u2', WorkDayRequestType.DAY_OFF, '2027-06-09'),
+    ];
+
+    expect(
+      collectScheduleDeviations({
+        from: MONDAY,
+        office: knipovich,
+        managers: [olga, tatiana],
+        data,
+        isShownSeparately: () => false,
+      }),
+    ).toEqual([
+      {
+        kind: 'closed',
+        closedKind: 'approved_day_off',
+        dateFrom: '2027-06-08',
+        dateTo: '2027-06-08',
+      },
+    ]);
+  });
+
+  it('учёта нет ни у одного привязанного менеджера — считаются все, как прежде', () => {
+    expect(scheduleManagers([tatiana, unbound])).toEqual([tatiana, unbound]);
+    expect(scheduleManagers([unbound])).toEqual([unbound]);
+    expect(scheduleManagers([])).toEqual([]);
+    // Татьяна — по своему графику, без привязки — по графику офиса
+    expect(lines([tatiana, unbound])).toEqual(['пн-пт: 10:20-19', 'сб: 12-16', 'вс: 9-18']);
   });
 });
 
@@ -641,8 +778,10 @@ describe('отступления салона от недельного граф
     const data = emptyData();
     data.requests = dayOffOn('2027-06-10');
 
-    // Второй менеджер без привязки работает по графику офиса (9-18) — как и салон вместе с ним
-    expect(deviations(data, { managers: [julia, { id: 'm2', employee: null }] })).toEqual([]);
+    // Второй менеджер работает по графику офиса (9-18) — как и салон вместе с ним
+    expect(deviations(data, { managers: [julia, { id: 'm2', employee: employee('u2') }] })).toEqual(
+      [],
+    );
   });
 
   it('отпуск — одним диапазоном через обычные выходные; рабочий день между выходными разрывает диапазон', () => {

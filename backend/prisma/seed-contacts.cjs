@@ -3,10 +3,18 @@
  * график по офисам «Рабочих дней» и примечания к нему (праздник, отпуск, ранний уход). Образец —
  * боевой сайт: «Салон Гермес» с менеджером Юлией, работающей по своему графику.
  *
- * Идемпотентный: всё, что уже есть (по имени, почте, дате), не трогает — правки, сделанные
- * в админке, не перезаписывает. Существующие офисы и аккаунты не меняет: тестовым менеджерам
- * создаются свои аккаунты (пометка «Тест (контакты)»), учёт рабочего дня у них выключен —
- * в уведомления о невыходе они не попадают.
+ * График салона на сайте считается по менеджерам с включённым учётом времени («Учёт времени»
+ * в «Рабочих днях»), а если таких в салоне нет — по всем. Тестовые салоны показывают все случаи:
+ *   • «Салон Гермес» — Юлия без учёта времени, но в салоне одна: на сайте её график;
+ *   • «Салон Весна» — Ольга без учёта времени, одна в салоне: график офиса и отпуск в примечании;
+ *   • «Салон на Кипиловича» — Марина с учётом времени и Татьяна без учёта, у обеих свой график:
+ *     на сайте график только Мариной.
+ *
+ * Идемпотентный: доводит тестовые данные до описанных здесь, ничего не удаляя и не перезаписывая
+ * правок, сделанных в админке. Существующие офисы не меняет; тестовым менеджерам создаются свои
+ * аккаунты (фамилия «Тест (контакты)»), недостающие менеджеры, графики и заявки добавляются.
+ * Учёт времени включён только у Марины — без открытого рабочего дня она попадёт в уведомления
+ * о невыходе, как настоящий сотрудник.
  *
  * Usage (локально):
  *   cd backend && node prisma/seed-contacts.cjs
@@ -29,6 +37,8 @@ const prisma = new PrismaClient();
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MARK = 'Тестовые данные блока «Контакты»';
+/** Фамилия тестовых аккаунтов — по ней отличаем свои от настоящих сотрудников. */
+const TEST_LAST_NAME = 'Тест (контакты)';
 
 /** «ГГГГ-ММ-ДД» в часовом поясе компании через offset дней от сегодня. */
 function isoDate(offset = 0) {
@@ -72,14 +82,41 @@ const JULIA_WEEKLY = {
   7: day(false, '12:00', '16:00'),
 };
 
+/** График Марины: пн-пт 12-19, сб 12-16. */
+const MARINA_WEEKLY = {
+  1: day(true, '12:00', '19:00'),
+  2: day(true, '12:00', '19:00'),
+  3: day(true, '12:00', '19:00'),
+  4: day(true, '12:00', '19:00'),
+  5: day(true, '12:00', '19:00'),
+  6: day(true, '12:00', '16:00'),
+  7: day(false, '12:00', '16:00'),
+};
+
+/** График Татьяны: пн-пт 10:20-17:20 — учёт времени выключен, график салона он не задаёт. */
+const TATIANA_WEEKLY = {
+  1: day(true, '10:20', '17:20'),
+  2: day(true, '10:20', '17:20'),
+  3: day(true, '10:20', '17:20'),
+  4: day(true, '10:20', '17:20'),
+  5: day(true, '10:20', '17:20'),
+  6: day(false, '12:00', '16:00'),
+  7: day(false, '12:00', '16:00'),
+};
+
 const RESPONSIBILITIES = 'Ремонт квартир, окна, натяжные потолки, двери, жалюзи';
 
-/** Тестовый менеджер: свой аккаунт сотрудника, чтобы салон считал график по нему. */
-const employee = (firstName, login, officeName, weeklySchedule = null) => ({
+/**
+ * Тестовый менеджер: свой аккаунт сотрудника, чтобы салон считал график по нему.
+ * tracked — включён ли у аккаунта учёт времени: график салона на сайте считается
+ * только по менеджерам с учётом.
+ */
+const employee = (firstName, login, officeName, weeklySchedule = null, tracked = true) => ({
   email: `contacts-test.${login}@example.local`,
   firstName,
   officeName,
   weeklySchedule,
+  tracked,
 });
 
 /** Смещение до ближайшего рабочего дня офиса (пн-пт), начиная с `from` (0 — сегодня). */
@@ -109,7 +146,8 @@ const SALONS = [
     office: 'Гермес',
     managers: [
       {
-        employee: employee('Юлия', 'julia', 'Гермес', JULIA_WEEKLY),
+        // Учёт времени выключен, но она в салоне одна — салон всё равно считается по её графику
+        employee: employee('Юлия', 'julia', 'Гермес', JULIA_WEEKLY, false),
         responsibilities: RESPONSIBILITIES,
         phone: null,
         email: null,
@@ -125,7 +163,8 @@ const SALONS = [
     office: 'Весна',
     managers: [
       {
-        employee: employee('Ольга', 'olga', 'Весна'),
+        // Учёт времени выключен, но она в салоне одна — салон всё равно считается по ней
+        employee: employee('Ольга', 'olga', 'Весна', null, false),
         responsibilities: RESPONSIBILITIES,
         phone: '+7 (911) 300-10-20',
         email: 'olga@example.ru',
@@ -142,11 +181,19 @@ const SALONS = [
     office: 'Книповича',
     managers: [
       {
-        employee: employee('Татьяна', 'tatiana', 'Книповича'),
+        // Учёт времени выключен, а график в карточке есть — как у сотрудника, который по нему
+        // не работает: на сайте график салона считается только по Марине
+        employee: employee('Татьяна', 'tatiana', 'Книповича', TATIANA_WEEKLY, false),
         responsibilities: RESPONSIBILITIES,
         phone: '+7 (911) 300-10-30',
         email: null,
-        // Ближайший рабочий день уходит в 15:00 — примечание «… салон работает с … до 15:00»
+      },
+      {
+        employee: employee('Марина', 'marina', 'Книповича', MARINA_WEEKLY),
+        responsibilities: RESPONSIBILITIES,
+        phone: '+7 (911) 300-10-40',
+        email: null,
+        // Ближайший рабочий день уходит в 15:00 — примечание «… салон работает до 15:00»
         earlyLeave: { offset: nextWorkdayOffset(), endTime: '15:00' },
       },
     ],
@@ -178,10 +225,10 @@ async function findOrCreateEmployee(source, office) {
       // Пароль случайный и нигде не сохраняется: войти тестовому аккаунту некуда
       password: await bcrypt.hash(randomBytes(24).toString('base64url'), 10),
       firstName: source.firstName,
-      lastName: 'Тест (контакты)',
+      lastName: TEST_LAST_NAME,
       role: 'MANAGER',
       isActive: true,
-      workDayTrackingEnabled: false,
+      workDayTrackingEnabled: source.tracked,
       officeId: office.id,
     },
   });
@@ -223,38 +270,61 @@ async function ensureLeave(userId, type, dateFrom, dateTo) {
   await prisma.workDayLeave.create({ data: { userId, type, dateFrom, dateTo, comment: MARK } });
 }
 
-async function seedSalon(salon) {
-  const existing = await prisma.contactSalon.findFirst({ where: { name: salon.name } });
-  if (existing) return { salon: existing, created: false };
+/** Менеджер салона — строка в блоке «Контакты». */
+function managerData(manager, index, userId) {
+  return {
+    name: manager.employee.firstName,
+    userId,
+    phone: manager.phone,
+    email: manager.email,
+    responsibilities: manager.responsibilities,
+    sortOrder: index,
+  };
+}
 
+async function seedSalon(salon) {
   const office = await findOrCreateOffice(salon.office);
-  const created = await prisma.contactSalon.create({
-    data: {
-      name: salon.name,
-      address: salon.address,
-      phone: salon.phone,
-      workingHoursMode: 'OFFICE',
-      officeId: office.id,
-      sortOrder: SALONS.indexOf(salon),
-      isPublished: true,
-      managers: {
-        create: await Promise.all(
-          salon.managers.map(async (manager, index) => ({
-            name: manager.employee.firstName,
-            userId: (await findOrCreateEmployee(manager.employee, office)).id,
-            phone: manager.phone,
-            email: manager.email,
-            responsibilities: manager.responsibilities,
-            sortOrder: index,
-          })),
-        ),
+  const select = { select: { id: true, managers: { select: { userId: true } } } };
+  let record = await prisma.contactSalon.findFirst({ where: { name: salon.name }, ...select });
+  const created = !record;
+  if (!record) {
+    record = await prisma.contactSalon.create({
+      data: {
+        name: salon.name,
+        address: salon.address,
+        phone: salon.phone,
+        workingHoursMode: 'OFFICE',
+        officeId: office.id,
+        sortOrder: SALONS.indexOf(salon),
+        isPublished: true,
+        managers: {
+          create: await Promise.all(
+            salon.managers.map(async (manager, index) =>
+              managerData(
+                manager,
+                index,
+                (await findOrCreateEmployee(manager.employee, office)).id,
+              ),
+            ),
+          ),
+        },
       },
-    },
-    include: { managers: true, office: { select: { name: true } } },
-  });
+      ...select,
+    });
+  } else {
+    // Салон уже есть: добавляем только менеджеров, появившихся в сиде позже
+    const bound = new Set(record.managers.map((row) => row.userId));
+    for (const [index, manager] of salon.managers.entries()) {
+      const user = await findOrCreateEmployee(manager.employee, office);
+      if (bound.has(user.id)) continue;
+      await prisma.contactSalonManager.create({
+        data: { salonId: record.id, ...managerData(manager, index, user.id) },
+      });
+    }
+  }
 
   for (const manager of salon.managers) {
-    const user = await prisma.user.findUnique({ where: { email: manager.employee.email } });
+    const user = await findOrCreateEmployee(manager.employee, office);
     await ensureSchedulePeriod(user.id, manager.employee.weeklySchedule);
     for (const offset of manager.dayOffs ?? []) {
       await ensureRequest(user.id, 'DAY_OFF', dbDate(isoDate(offset)));
@@ -273,7 +343,7 @@ async function seedSalon(salon) {
       });
     }
   }
-  return { salon: created, created: true };
+  return created;
 }
 
 async function main() {
@@ -292,7 +362,7 @@ async function main() {
   }
 
   for (const salon of SALONS) {
-    const { created } = await seedSalon(salon);
+    const created = await seedSalon(salon);
     console.log(`${created ? '✅ создан' : '↔️ уже есть'}: ${salon.name}`);
   }
 

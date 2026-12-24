@@ -534,11 +534,17 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
         lastName: employee.lastName,
         name: [employee.firstName, employee.lastName].filter(Boolean).join(' ') || 'Без имени',
         officeName: employee.officeName,
+        workDayTrackingEnabled: employee.workDayTrackingEnabled,
       });
     }
   }
   const employeeOptions = [...employees, ...missingEmployees];
   const selectedOffice = officeOptions.find((office) => office.id === form.officeId) ?? null;
+  // Есть ли в салоне менеджер с включённым учётом времени: тогда салон на сайте считается
+  // только по таким менеджерам, остальные на график не влияют
+  const hasTrackedManager = form.managers.some((manager) =>
+    employeeOptions.some((item) => item.id === manager.userId && item.workDayTrackingEnabled)
+  );
 
   // Предпросмотр сайта — по сохранённым данным: особые периоды — как в публичной выдаче,
   // действующие сегодня и начинающиеся в ближайшие дни. Ручные строки — с подстановкой общего
@@ -738,10 +744,12 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
           {isOfficeMode ? (
             <>
               <p className={styles.hint}>
-                Режим берётся из «Рабочих дней»: недельный график офиса, индивидуальные графики
-                привязанных менеджеров, их согласованные выходные, отпуска и поздние выходы. Салон
-                открыт, пока работает хотя бы один менеджер. На сайте показывается график, по
-                которому салон реально работает, — по менеджерам, а не график офиса.
+                Режим берётся из «Рабочих дней»: индивидуальные графики привязанных менеджеров, их
+                согласованные выходные, отпуска и поздние выходы; без своего графика — график офиса.
+                Салон считается по менеджерам с включённым учётом времени и открыт, пока работает
+                хотя бы один из них; менеджеры без учёта и без привязки на график не влияют. Если
+                учёта нет ни у одного — по всем. На сайте показывается график, по которому салон
+                реально работает, — по менеджерам, а не график офиса.
               </p>
               <label className={styles.field}>
                 <span>Офис</span>
@@ -920,12 +928,17 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
           ) : (
             form.managers.map((manager, index) => {
               const employee = employeeOptions.find((item) => item.id === manager.userId) ?? null;
-              // Что даёт привязка: имя на сайте — из аккаунта, график — по офису сотрудника
-              // (без офиса в «Рабочих днях» — по офису салона)
-              let note = isOfficeMode
-                ? 'Без привязки: на сайте — только имя и контакты, считается работающим по графику офиса.'
-                : 'Без привязки: на сайте — имя, как введено вручную.';
-              if (employee) {
+              // Что даёт привязка: имя на сайте — из аккаунта, график — по сотруднику (без
+              // офиса в «Рабочих днях» — по офису салона). На график салона влияет не каждый
+              // менеджер — см. hasTrackedManager
+              let note: string;
+              if (!employee) {
+                note = isOfficeMode
+                  ? hasTrackedManager
+                    ? 'Без привязки: на сайте — только имя и контакты. На график салона не влияет — он считается по менеджерам с включённым учётом времени.'
+                    : 'Без привязки: на сайте — только имя и контакты, считается работающим по графику офиса.'
+                  : 'Без привязки: на сайте — имя, как введено вручную.';
+              } else {
                 const parts = [
                   employee.firstName
                     ? `На сайте: ${employee.firstName}.`
@@ -937,6 +950,17 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
                   } else if (selectedOffice?.name !== employee.officeName) {
                     parts.push(
                       `Числится в офисе «${employee.officeName}» — график считается по нему.`
+                    );
+                  }
+                  if (employee.workDayTrackingEnabled) {
+                    parts.push(
+                      'Учёт времени включён — график салона на сайте считается по расписанию этого сотрудника.'
+                    );
+                  } else if (hasTrackedManager) {
+                    parts.push('Учёт времени выключен — на график салона на сайте не влияет.');
+                  } else {
+                    parts.push(
+                      'Учёт времени выключен. Пока он выключен у всех менеджеров, график салона на сайте считается по всем менеджерам.'
                     );
                   }
                 }

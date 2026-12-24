@@ -37,11 +37,15 @@ import { TemporaryWorkingHoursDto, WorkingHoursDto } from './dto/contacts.dto';
  * Чистые функции — без обращений к базе (её загружает ContactsScheduleService).
  */
 
-/** Аккаунт сотрудника с графиком: периоды индивидуального графика и график его офиса */
+/**
+ * Аккаунт сотрудника с графиком: периоды индивидуального графика, график его офиса и признак
+ * учёта времени — по нему решается, влияет ли сотрудник на график салона (scheduleManagers)
+ */
 export const EMPLOYEE_SCHEDULE_SELECT = {
   id: true,
   firstName: true,
   lastName: true,
+  workDayTrackingEnabled: true,
   workDaySchedulePeriods: true,
   office: { select: OFFICE_WORK_SCHEDULE_SELECT },
 } as const;
@@ -192,6 +196,7 @@ function mapManager(m: SalonManagerRecord, withEmployee: boolean): ContactSalonM
           firstName: m.user.firstName?.trim() || null,
           lastName: m.user.lastName?.trim() || null,
           officeName: m.user.office?.name ?? null,
+          workDayTrackingEnabled: m.user.workDayTrackingEnabled,
         }
       : null,
   };
@@ -203,6 +208,7 @@ function employeeSource(user: EmployeeRecord, salonOffice: OfficeRecord | null):
     id: user.id,
     user: { workDaySchedulePeriods: user.workDaySchedulePeriods },
     office: user.office ?? salonOffice,
+    tracked: user.workDayTrackingEnabled,
   };
 }
 
@@ -242,6 +248,7 @@ export type ScheduleContext = {
  *
  * OFFICE — обычный режим считается по графикам офиса и менеджеров (contacts-schedule.ts):
  * недельный график салона, статус на сегодня и отступления от графика на ближайшие дни.
+ * Считаются менеджеры с включённым учётом времени, а если таких нет — все (scheduleManagers).
  * Если офис не привязан — на сайте общий режим из подвала (в админке — как заполнено вручную).
  *
  * MANUAL — строки, введённые вручную: в публичной выдаче пустые строки заменяются общим
@@ -287,6 +294,8 @@ export function mapSalon(salon: SalonRecord, ctx: ScheduleContext): ContactSalon
 
   if (salon.workingHoursMode === ContactWorkingHoursMode.OFFICE) {
     const office = (salon.officeId && ctx.offices.get(salon.officeId)) || null;
+    // График салона считается по менеджерам с включённым учётом времени, если такие есть
+    // (scheduleManagers — внутри расчёта): остальные на него не влияют
     const managers: SalonManagerSource[] = sortedManagers.map((manager) => ({
       id: manager.id,
       employee: manager.user ? employeeSource(manager.user, office) : null,
@@ -311,8 +320,9 @@ export function mapSalon(salon: SalonRecord, ctx: ScheduleContext): ContactSalon
     }));
     const schedule: SalonScheduleData = office
       ? {
-          // График, по которому салон реально работает, — по его менеджерам, а не по офису;
-          // в порядке дней недели («пн: выходной · вт-пт: 10:15-17:30 · сб: 12-16 · вс: выходной»)
+          // График, по которому салон реально работает, — по его менеджерам с учётом времени,
+          // а не по офису; в порядке дней недели
+          // («пн: выходной · вт-пт: 10:15-17:30 · сб: 12-16 · вс: выходной»)
           weeklyLines: weeklyScheduleLines(
             salonWeeklySchedule({ office, managers, data, date: today }),
             { adjacentOnly: true },

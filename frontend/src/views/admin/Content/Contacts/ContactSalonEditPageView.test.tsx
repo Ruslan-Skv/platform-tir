@@ -135,6 +135,7 @@ const salon: ContactSalonInfo = {
         firstName: 'Анна',
         lastName: 'Иванова',
         officeName: 'Офис на Книповича',
+        workDayTrackingEnabled: true,
       },
     },
     {
@@ -168,9 +169,18 @@ const employees: ContactEmployeeOption[] = [
     lastName: 'Иванова',
     name: 'Анна Иванова',
     officeName: 'Офис на Книповича',
+    workDayTrackingEnabled: true,
   },
-  // Имени в аккаунте нет — на сайте запасное имя; без офиса — по графику офиса салона
-  { id: 'u2', firstName: null, lastName: 'Сидоров', name: 'Сидоров', officeName: null },
+  // Имени в аккаунте нет — на сайте запасное имя; без офиса — по графику офиса салона;
+  // учёт времени выключен — на график салона не влияет, пока есть менеджер с учётом
+  {
+    id: 'u2',
+    firstName: null,
+    lastName: 'Сидоров',
+    name: 'Сидоров',
+    officeName: null,
+    workDayTrackingEnabled: false,
+  },
 ];
 
 const generalHours = {
@@ -306,30 +316,55 @@ describe('ContactSalonEditPageView — менеджеры', () => {
     expect(names[1]).toHaveValue('Пётр');
     expect(names[1]).toHaveAttribute('placeholder', 'Имя менеджера');
 
-    expect(screen.getByText('На сайте: Анна.')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Без привязки: на сайте — только имя и контакты, считается работающим по графику офиса.'
+        'На сайте: Анна. Учёт времени включён — график салона на сайте считается по расписанию этого сотрудника.'
+      )
+    ).toBeInTheDocument();
+    // В салоне есть менеджер с учётом времени — менеджер без привязки на график не влияет
+    expect(
+      screen.getByText(
+        'Без привязки: на сайте — только имя и контакты. На график салона не влияет — он считается по менеджерам с включённым учётом времени.'
       )
     ).toBeInTheDocument();
   });
 
-  it('подсказка про офис и имя сотрудника при смене привязки', async () => {
+  it('подсказка про офис, имя сотрудника и учёт времени при смене привязки', async () => {
     await renderReady('s1');
 
     fireEvent.change(screen.getAllByLabelText('Аккаунт сотрудника')[1] as HTMLElement, {
       target: { value: 'u2' },
     });
 
+    // У Анны учёт включён — расписание Сидорова без учёта на график салона не влияет
     expect(
       screen.getByText(
-        'У сотрудника не заполнено имя — на сайте покажется имя, введённое вручную. Без офиса в «Рабочих днях» — работает по графику офиса салона.'
+        'У сотрудника не заполнено имя — на сайте покажется имя, введённое вручную. Без офиса в «Рабочих днях» — работает по графику офиса салона. Учёт времени выключен — на график салона на сайте не влияет.'
       )
     ).toBeInTheDocument();
     expect(screen.getAllByLabelText('Имя на сайте')[1]).toHaveAttribute(
       'placeholder',
       'Имя менеджера'
     );
+  });
+
+  it('учёта времени нет ни у одного менеджера — подсказка: салон считается по всем', async () => {
+    await renderReady('s1');
+
+    const accounts = screen.getAllByLabelText('Аккаунт сотрудника');
+    fireEvent.change(accounts[0] as HTMLElement, { target: { value: '' } });
+    fireEvent.change(accounts[1] as HTMLElement, { target: { value: 'u2' } });
+
+    expect(
+      screen.getByText(
+        'У сотрудника не заполнено имя — на сайте покажется имя, введённое вручную. Без офиса в «Рабочих днях» — работает по графику офиса салона. Учёт времени выключен. Пока он выключен у всех менеджеров, график салона на сайте считается по всем менеджерам.'
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Без привязки: на сайте — только имя и контакты, считается работающим по графику офиса.'
+      )
+    ).toBeInTheDocument();
   });
 
   it('менеджер без имени и без привязки не сохраняется — сообщение об ошибке', async () => {
