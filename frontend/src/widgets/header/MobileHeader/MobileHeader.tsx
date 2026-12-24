@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { useUserAuth } from '@/features/auth/context/UserAuthContext';
+import { useAnySalonOpen } from '@/features/contacts/useAnySalonOpen';
 import { useFormContext } from '@/features/forms';
 import { useTheme } from '@/features/theme';
 import { companyInfo } from '@/shared/constants/footer';
@@ -121,9 +122,16 @@ function FloatingMobileHeader({ catalogSearch }: MobileHeaderProps) {
  * показывается иконкой в ряду логотипа). Номер целиком и ссылкой — телефон можно набрать.
  */
 function LocationRow({ hidden = false }: { hidden?: boolean }) {
+  // Пока открыт хотя бы один салон, кружок метки локации зелёный — как в кнопке локации
+  const anySalonOpen = useAnySalonOpen();
+
   return (
     <div className={styles.locationRow} aria-hidden={hidden || undefined}>
-      <LocationLabel className={styles.location} iconClassName={styles.locationIcon} />
+      <LocationLabel
+        className={styles.location}
+        iconClassName={styles.locationIcon}
+        anySalonOpen={anySalonOpen}
+      />
       <a href={PHONE_LINK} className={styles.phone}>
         <PhoneIcon className={styles.phoneIcon} aria-hidden />
         {companyInfo.phone}

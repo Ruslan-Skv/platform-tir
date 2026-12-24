@@ -79,6 +79,12 @@ jest.mock('../HeaderLocation', () => ({
   LocationLabel: () => <span>г. Мурманск</span>,
 }));
 
+// Индикатор «открыт хоть один салон» на кружке метки — из кэша контактов (react-query);
+// для шапки достаточно, что он не мешает ряду локации
+jest.mock('@/features/contacts/useAnySalonOpen', () => ({
+  useAnySalonOpen: () => false,
+}));
+
 jest.mock('@/features/auth/context/UserAuthContext', () => ({
   useUserAuth: () => ({ isAuthenticated: false, user: null }),
 }));

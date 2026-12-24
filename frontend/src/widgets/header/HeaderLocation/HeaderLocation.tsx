@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 
 import { usePathname } from 'next/navigation';
 
+import { useAnySalonOpen } from '@/features/contacts/useAnySalonOpen';
 import { usePublicContacts } from '@/features/contacts/usePublicContacts';
 import { COMPANY_LOCATION } from '@/shared/constants/footer';
 import tooltipStyles from '@/shared/ui/BadgeTooltip/BadgeTooltip.module.css';
@@ -60,22 +61,29 @@ interface PopoverPosition {
   arrowShift: number;
 }
 
-/** Иконка локации — в фирменном цвете кнопок шапки; класс потребителя задаёт размер и отступы. */
-function locationIconClass(iconClassName?: string) {
-  return iconClassName ? `${iconClassName} ${styles.locationIcon}` : styles.locationIcon;
+/**
+ * Иконка локации — в фирменном цвете кнопок шапки; класс потребителя задаёт размер и отступы.
+ * anySalonOpen — сейчас открыт хотя бы один салон: центральный кружок метки зелёный.
+ */
+function locationIconClass(iconClassName?: string, anySalonOpen = false) {
+  const classes = [styles.locationIcon, anySalonOpen && styles.locationIconOpen].filter(Boolean);
+  return iconClassName ? [iconClassName, ...classes].join(' ') : classes.join(' ');
 }
 
 /** Иконка локации с городом — в кнопке шапки и в ряду телефона мобильной шапки. */
 export function LocationLabel({
   className,
   iconClassName,
+  anySalonOpen = false,
 }: {
   className?: string;
   iconClassName?: string;
+  /** Сейчас открыт хотя бы один салон — кружок метки зелёный */
+  anySalonOpen?: boolean;
 }) {
   return (
     <span className={className}>
-      <MapPinIcon className={locationIconClass(iconClassName)} aria-hidden />
+      <MapPinIcon className={locationIconClass(iconClassName, anySalonOpen)} aria-hidden />
       {COMPANY_LOCATION}
     </span>
   );
@@ -87,7 +95,8 @@ export function LocationLabel({
  * с адресами и телефонами, менеджеры. Окошко выглядит как подсказка знака «Победа» рядом
  * с логотипом (та же рамка BadgeTooltip), но его содержимое интерактивное — ссылки,
  * — поэтому показ и позиция — на состоянии: окошко рисуется в портале и позиционируется
- * фиксированно относительно кнопки.
+ * фиксированно относительно кнопки. Пока открыт хотя бы один салон, центральный кружок
+ * иконки зелёный (useAnySalonOpen).
  */
 export function HeaderLocation({
   showLabel = true,
@@ -106,8 +115,6 @@ export function HeaderLocation({
   const [pinned, setPinned] = useState(false);
   const [hoveredTrigger, setHoveredTrigger] = useState(false);
   const [hoveredPopover, setHoveredPopover] = useState(false);
-  /** Контакты запрашиваются с первого наведения — окошко открывается уже с данными. */
-  const [requested, setRequested] = useState(false);
   const [position, setPosition] = useState<PopoverPosition>({
     top: 0,
     left: 0,
@@ -116,7 +123,10 @@ export function HeaderLocation({
   });
   const popoverId = useId();
   const pathname = usePathname();
-  const contacts = usePublicContacts(requested);
+  // Контакты — сразу при загрузке шапки: по ним иконка знает, открыт ли салон, а окошко
+  // открывается уже с данными
+  const contacts = usePublicContacts();
+  const anySalonOpen = useAnySalonOpen();
 
   const hovered = hoveredTrigger || hoveredPopover;
 
@@ -255,17 +265,19 @@ export function HeaderLocation({
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
         onMouseEnter={() => {
-          setRequested(true);
           if (!disabled) setHoveredTrigger(true);
         }}
         onMouseLeave={() => setHoveredTrigger(false)}
-        onFocus={() => setRequested(true)}
         onClick={handleClick}
       >
         {showLabel ? (
-          <LocationLabel className={styles.label} iconClassName={iconClassName} />
+          <LocationLabel
+            className={styles.label}
+            iconClassName={iconClassName}
+            anySalonOpen={anySalonOpen}
+          />
         ) : (
-          <MapPinIcon className={locationIconClass(iconClassName)} aria-hidden />
+          <MapPinIcon className={locationIconClass(iconClassName, anySalonOpen)} aria-hidden />
         )}
       </button>
 

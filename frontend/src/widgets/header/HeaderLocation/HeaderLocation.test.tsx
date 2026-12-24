@@ -65,7 +65,7 @@ jest.mock('next/link', () => {
 
 const mockUsePublicContacts = jest.fn();
 jest.mock('@/features/contacts/usePublicContacts', () => ({
-  usePublicContacts: (enabled: boolean) => mockUsePublicContacts(enabled),
+  usePublicContacts: () => mockUsePublicContacts(),
 }));
 
 const salons: ContactSalonInfo[] = [
@@ -78,7 +78,7 @@ const salons: ContactSalonInfo[] = [
     sortOrder: 0,
     isPublished: true,
     workingHours: { weekdays: 'пн-пт: 11-19', saturday: 'сб: 12-16', sunday: 'вс: выходной' },
-    // В публичной выдаче приходят особые периоды, действующие сегодня или начинающиеся в ближайшие недели
+    // В публичной выдаче приходят особые периоды, действующие сегодня или начинающиеся в ближайшие 10 дней
     temporaryWorkingHours: [
       {
         title: 'Отпуск',
@@ -175,8 +175,8 @@ describe('HeaderLocation — кнопка', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(button).toHaveAttribute('aria-haspopup', 'dialog');
     expect(getDialog()).not.toBeInTheDocument();
-    // Пока локацию не трогали, контакты не запрашиваются
-    expect(mockUsePublicContacts).toHaveBeenLastCalledWith(false);
+    // Контакты запрашиваются сразу, без наведения: по ним иконка знает, открыт ли салон
+    expect(mockUsePublicContacts).toHaveBeenCalled();
   });
 
   it('без подписи («пилюля»): только иконка, название города — доступное имя кнопки', () => {
@@ -208,6 +208,121 @@ describe('HeaderLocation — кнопка', () => {
     const icon = (label as HTMLElement).querySelector('svg');
     expect(icon).toHaveClass('icon');
     expect(icon).toHaveClass('locationIcon');
+    expect(icon).not.toHaveClass('locationIconOpen');
+  });
+});
+
+describe('HeaderLocation — индикатор «открыт хотя бы один салон»', () => {
+  /** День салона: открыт с opensAt (ISO-смещение от сейчас, мс) по closesAt. */
+  const day = (opensInMs: number, closesInMs: number) => {
+    const now = Date.now();
+    return {
+      date: '2027-06-03',
+      isOpen: true,
+      opensAt: new Date(now + opensInMs).toISOString(),
+      closesAt: new Date(now + closesInMs).toISOString(),
+      closedKind: null,
+      holidayTitle: null,
+      managers: [],
+    };
+  };
+  const closedDay = {
+    date: '2027-06-03',
+    isOpen: false,
+    opensAt: null,
+    closesAt: null,
+    closedKind: 'day_off',
+    holidayTitle: null,
+    managers: [],
+  };
+  const icon = (button: HTMLElement) => button.querySelector('svg') as HTMLElement;
+
+  it('все салоны закрыты — кружок иконки не горит', () => {
+    mockUsePublicContacts.mockReturnValue(
+      contactsResult({
+        data: {
+          page: null,
+          salons: [
+            { ...salons[0], today: closedDay, nextOpenAt: null },
+            { ...salons[1], today: day(2 * 60 * 60_000, 8 * 60 * 60_000), nextOpenAt: null },
+          ],
+        },
+      })
+    );
+    render(<HeaderLocation />);
+
+    expect(icon(screen.getByRole('button', { name: 'г. Мурманск' }))).not.toHaveClass(
+      'locationIconOpen'
+    );
+  });
+
+  it('открыт хотя бы один салон — кружок иконки зелёный, и с подписью, и без неё', () => {
+    mockUsePublicContacts.mockReturnValue(
+      contactsResult({
+        data: {
+          page: null,
+          salons: [
+            { ...salons[0], today: closedDay, nextOpenAt: null },
+            { ...salons[1], today: day(-60 * 60_000, 3 * 60 * 60_000), nextOpenAt: null },
+          ],
+        },
+      })
+    );
+    const first = render(<HeaderLocation />);
+    expect(icon(screen.getByRole('button', { name: 'г. Мурманск' }))).toHaveClass(
+      'locationIconOpen'
+    );
+
+    first.unmount();
+    render(<HeaderLocation showLabel={false} iconClassName="pillIcon" />);
+    const pillIcon = icon(screen.getByRole('button', { name: 'г. Мурманск' }));
+    expect(pillIcon).toHaveClass('pillIcon');
+    expect(pillIcon).toHaveClass('locationIconOpen');
+  });
+
+  it('салон закрывается — индикатор гаснет; открывается другой — загорается, без перезагрузки', () => {
+    mockUsePublicContacts.mockReturnValue(
+      contactsResult({
+        data: {
+          page: null,
+          salons: [
+            // Открыт ещё 40 минут; второй откроется через час
+            { ...salons[0], today: day(-60 * 60_000, 40 * 60_000), nextOpenAt: null },
+            { ...salons[1], today: day(60 * 60_000, 8 * 60 * 60_000), nextOpenAt: null },
+          ],
+        },
+      })
+    );
+    render(<HeaderLocation />);
+    const button = screen.getByRole('button', { name: 'г. Мурманск' });
+    expect(icon(button)).toHaveClass('locationIconOpen');
+
+    // Первый закрылся, второй ещё не открылся; пересчёт — каждые полминуты
+    pass(41 * 60_000);
+    expect(icon(button)).not.toHaveClass('locationIconOpen');
+
+    pass(20 * 60_000);
+    expect(icon(button)).toHaveClass('locationIconOpen');
+  });
+
+  it('данные о салонах ещё не получены или не получились — индикатор не горит', () => {
+    mockUsePublicContacts.mockReturnValue(contactsResult({ isLoading: true }));
+    const loading = render(<HeaderLocation />);
+    expect(icon(screen.getByRole('button', { name: 'г. Мурманск' }))).not.toHaveClass(
+      'locationIconOpen'
+    );
+
+    loading.unmount();
+    mockUsePublicContacts.mockReturnValue(contactsResult({ isError: true }));
+    render(<HeaderLocation />);
+    expect(icon(screen.getByRole('button', { name: 'г. Мурманск' }))).not.toHaveClass(
+      'locationIconOpen'
+    );
+  });
+
+  it('LocationLabel — кружок зелёный, когда открыт хотя бы один салон', () => {
+    const { container } = render(<LocationLabel className="location" anySalonOpen />);
+    expect(container.querySelector('svg')).toHaveClass('locationIconOpen');
   });
 });
 
@@ -217,7 +332,6 @@ describe('HeaderLocation — окошко контактов', () => {
     const button = screen.getByRole('button', { name: 'г. Мурманск' });
 
     hover(button);
-    expect(mockUsePublicContacts).toHaveBeenLastCalledWith(true);
     pass(50);
     expect(getDialog()).not.toBeInTheDocument();
     pass(100);
