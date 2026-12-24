@@ -1,0 +1,33 @@
+/* Индикатор рядом с заголовком на бирюзовом градиенте — как кнопка настроек, но «пилюлей»: это не кнопка. */
+.badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--admin-space-sm);
+  padding: var(--admin-space-2xs) var(--admin-space-md);
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: var(--admin-radius-pill);
+  background: rgb(255 255 255 / 0.12);
+  color: var(--admin-surface);
+  font-size: var(--admin-font-size-sm);
+  line-height: var(--admin-line-height-md);
+  white-space: nowrap;
+}
+
+.label {
+  opacity: 0.85;
+}
+
+/* Ширина как у числа — пока идёт подсчёт, вместо него многоточие того же размера */
+.value {
+  min-width: 7ch;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .badge {
+    font-size: var(--admin-font-size-xs);
+  }
+}

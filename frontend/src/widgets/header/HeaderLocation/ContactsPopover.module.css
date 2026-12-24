@@ -1,7 +1,8 @@
 /* Содержимое окошка контактов локации (ContactsPopover): салоны с адресами и телефонами,
- * менеджеры, внизу — ссылка на страницу «Контакты». Набор и начертания — как у текста
-   подсказки знака «Победа» (Logo.module.css: заголовок крупнее и жирнее, остальное —
-   основным цветом подсказки с лёгким осветлением); цвета тёмной темы наследуются. */
+ * менеджеры, график и примечание к нему, внизу — ссылка на страницу «Контакты». Набор
+   и начертания — как у текста подсказки знака «Победа» (Logo.module.css: заголовок крупнее
+   и жирнее, остальное — основным цветом подсказки с лёгким осветлением); цвета тёмной темы
+   наследуются. */
 
 .content {
   display: flex;
@@ -38,6 +39,8 @@
   padding-top: 0.75rem;
 }
 
+/* Название салона — с живым статусом после тире (SalonOpenStatus): «Салон Гермес —
+ * ● сегодня закрыто, откроется завтра в 10:15» */
 .salonName {
   font-size: 0.875rem;
   font-weight: 600;
@@ -71,45 +74,30 @@
   font-weight: 600;
 }
 
-/* Режим работы салона — компактный вид компонента SalonSchedule (features/contacts):
- * статус, график одной строкой, изменения на сегодня */
-.workingHours {
-  margin-top: 0.125rem;
-}
-
+/* Менеджеры — по строке на каждого: «Менеджер: Юлия — чем поможет · телефон · почта»
+ * (подпись — как подписи графика, SalonSchedule.module.css: .label) */
 .managers {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+  display: grid;
+  gap: 0.125rem;
   list-style: none;
-  margin: 0.25rem 0 0;
+  margin: 0.125rem 0 0;
   padding: 0;
 }
 
 .manager {
-  display: flex;
-  flex-direction: column;
-  gap: 0.0625rem;
+  overflow-wrap: anywhere;
+}
+
+.managerLabel {
+  color: #6b7280;
 }
 
 .managerName {
   font-weight: 500;
 }
 
-/* Чем занимается менеджер — под именем; длинный текст обрезается до двух строк,
- * целиком — на странице «Контакты» */
-.managerResponsibilities {
-  display: -webkit-box;
-  overflow: hidden;
-  opacity: 0.82;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
+.managerResponsibilities,
 .managerContacts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.125rem 0.75rem;
   opacity: 0.82;
 }
 
@@ -161,6 +149,10 @@
 :where(html[data-theme='dark'], [data-app-theme='dark']) .allContacts {
   color: #f3f4f6;
   text-decoration: underline;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .managerLabel {
+  color: #9ca3af;
 }
 
 :where(html[data-theme='dark'], [data-app-theme='dark']) .salonPhone:hover,

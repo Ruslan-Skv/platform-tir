@@ -66,6 +66,7 @@ import { OdpzhSchedulesModule } from './odpzh-schedules/odpzh-schedules.module';
 import { JointObjectsModule } from './joint-objects/joint-objects.module';
 import { AdminAuthSettingsModule } from './auth-settings/admin-auth-settings.module';
 import { AdminBackupModule } from './backup/admin-backup.module';
+import { AdminProjectStatsModule } from './project-stats/admin-project-stats.module';
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { AdminBackupModule } from './backup/admin-backup.module';
     AdminDashboardModule,
     AdminAuthSettingsModule,
     AdminBackupModule,
+    AdminProjectStatsModule,
     // CRM
     CustomersModule,
     CrmDirectionsModule,

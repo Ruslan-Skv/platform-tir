@@ -119,7 +119,7 @@ const salon: ContactSalonInfo = {
   today: null,
   nextOpenAt: null,
   holidays: [],
-  schedule: { weeklyLines: ['пн-пт: 9-18', 'сб-вс: выходной'], employees: [], changes: [] },
+  schedule: { weeklyLines: ['пн-пт: 9-18', 'сб-вс: выходной'], deviations: [] },
   managers: [
     {
       id: 'm1',
@@ -433,15 +433,56 @@ describe('ContactSalonEditPageView — сохранение и предпрос�
     );
   });
 
-  it('предпросмотр сайта — по сохранённым данным: график офиса и действующий период, без прошедших', async () => {
+  it('предпросмотр сайта — по сохранённым данным: действующий период вместо графика, без прошедших', async () => {
     await renderReady('s1');
 
     const heading = screen.getByRole('heading', { name: 'Как это выглядит на сайте' });
     const preview = heading.parentElement as HTMLElement;
-    expect(within(preview).getByText('пн-пт: 9-18')).toBeInTheDocument();
-    expect(within(preview).getByText('Отпуск · с 1 по 8 июня 2027')).toBeInTheDocument();
-    expect(within(preview).getByText('Салон закрыт')).toBeInTheDocument();
+    // В режиме по офису пустые строки периода — салон закрыт; недельный график не показывается
+    expect(within(preview).queryByText('График работы салона:')).not.toBeInTheDocument();
+    expect(within(preview).getByRole('list', { name: 'Примечание' })).toHaveTextContent(
+      'Салон закрыт до 8 июня 2027 — Отпуск'
+    );
     expect(within(preview).queryByText(/Ремонт/)).not.toBeInTheDocument();
+  });
+
+  it('предпросмотр: без действующего периода — недельный график; будущий период — в примечании за 10 дней', async () => {
+    mockGetAdminContactSalon.mockResolvedValue({
+      ...salon,
+      temporaryWorkingHours: [
+        // Через неделю — попадёт в примечание на сайте
+        {
+          title: 'Ремонт',
+          dateFrom: '2027-06-10',
+          dateTo: '2027-06-10',
+          weekdays: 'пн-пт: 10-15',
+          saturday: null,
+          sunday: null,
+          active: false,
+        },
+        // Через месяц — на сайте пока не показывается
+        {
+          title: 'Отпуск',
+          dateFrom: '2027-07-01',
+          dateTo: '2027-07-05',
+          weekdays: 'пн-пт: 10-15',
+          saturday: null,
+          sunday: null,
+          active: false,
+        },
+      ],
+    });
+    await renderReady('s1');
+
+    const heading = screen.getByRole('heading', { name: 'Как это выглядит на сайте' });
+    const preview = heading.parentElement as HTMLElement;
+    expect(within(preview).getByText('График работы салона:').closest('p')).toHaveTextContent(
+      'График работы салона: пн-пт: 9-18 · сб-вс: выходной'
+    );
+    expect(within(preview).getByRole('list', { name: 'Примечание' })).toHaveTextContent(
+      'Ремонт · 10 июня 2027: пн-пт: 10-15'
+    );
+    expect(within(preview).queryByText(/Отпуск/)).not.toBeInTheDocument();
   });
 
   it('предпросмотр как на сайте: пустые строки салона и периода заменяются общим режимом из подвала', async () => {
@@ -467,13 +508,14 @@ describe('ContactSalonEditPageView — сохранение и предпрос�
 
     const heading = screen.getByRole('heading', { name: 'Как это выглядит на сайте' });
     const preview = heading.parentElement as HTMLElement;
-    const weekly = within(within(preview).getByRole('list', { name: 'График по дням недели' }))
-      .getAllByRole('listitem')
-      .map((item) => item.textContent);
-    expect(weekly).toEqual(['пн-пт: 10-20', 'сб: 12-16', 'вс: выходной']);
-    // В ручном режиме пустая строка периода наследует строку режима салона
-    expect(within(preview).getAllByText('пн-пт: 10-20')).toHaveLength(2);
-    expect(within(preview).queryByText('Салон закрыт')).not.toBeInTheDocument();
+    // В ручном режиме пустые строки периода наследуют строки режима салона (с общим режимом)
+    expect(within(preview).getByText('График работы салона:').closest('p')).toHaveTextContent(
+      'График работы салона: пн-пт: 10-20 · сб: 12-16 · вс: выходной'
+    );
+    expect(within(preview).getByRole('list', { name: 'Примечание' })).toHaveTextContent(
+      'Отпуск — до 8 июня 2027'
+    );
+    expect(within(preview).queryByText(/Салон закрыт/)).not.toBeInTheDocument();
   });
 
   it('предпросмотр без офиса: недельный график — из строк салона с общим режимом', async () => {
@@ -482,15 +524,15 @@ describe('ContactSalonEditPageView — сохранение и предпрос�
       office: null,
       workingHours: { weekdays: 'пн-пт: 10-20', saturday: null, sunday: null },
       temporaryWorkingHours: [],
-      schedule: { weeklyLines: ['пн-пт: 10-20'], employees: [], changes: [] },
+      schedule: { weeklyLines: ['пн-пт: 10-20'], deviations: [] },
     });
     await renderReady('s1');
 
     const heading = screen.getByRole('heading', { name: 'Как это выглядит на сайте' });
     const preview = heading.parentElement as HTMLElement;
-    const weekly = within(within(preview).getByRole('list', { name: 'График по дням недели' }))
-      .getAllByRole('listitem')
-      .map((item) => item.textContent);
-    expect(weekly).toEqual(['пн-пт: 10-20', 'сб: 12-16', 'вс: выходной']);
+    expect(within(preview).getByText('График работы салона:').closest('p')).toHaveTextContent(
+      'График работы салона: пн-пт: 10-20 · сб: 12-16 · вс: выходной'
+    );
+    expect(within(preview).queryByRole('list', { name: 'Примечание' })).not.toBeInTheDocument();
   });
 });

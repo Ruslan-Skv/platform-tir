@@ -24,6 +24,19 @@
 **Локальная разработка:** `DOCKER.md`  
 **Деплой на сервер:** `DEPLOYMENT.md`
 
+## Подсчёт строк кода
+
+Счётчик — `cloc` (devDependency в `backend` и `frontend`; нужен `perl` — в Windows он входит в Git for Windows). Считаются только отслеживаемые git файлы исходных языков (TypeScript, JavaScript, CSS, SQL, Prisma, shell, Dockerfile, YAML) — без сгенерированных отчётов и сторонних копий. Всё настроено в [`scripts/count-loc.mjs`](scripts/count-loc.mjs).
+
+```bash
+npm run loc --prefix backend              # только backend
+npm run loc --prefix frontend             # только frontend
+npm run loc:monorepo --prefix backend     # весь репозиторий
+node scripts/count-loc.mjs --by-file      # остальные опции cloc передаются как есть (--json, --total, --everything)
+```
+
+В CI это же число (`--total`) передаётся в образ backend (`PROJECT_LOC`), и дашборд админки показывает его суперадмину справа от заголовка. Локально бэкенд считает рабочее дерево сам (`GET admin/project-stats`).
+
 ## Установка на смартфон (PWA)
 
 Сайт доступен как **PWA**: пользователь может добавить его на главный экран из браузера (Chrome/Edge — «Установить», Safari — «На экран „Домой“»). Манифест и мета-теги уже настроены. Иконки 192×192 и 512×512 (PNG) для лучшей поддержки — в `frontend/public/icons/` (см. README там). Подробнее: **`docs/PWA.md`**.

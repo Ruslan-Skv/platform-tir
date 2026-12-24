@@ -4,10 +4,6 @@ import { useEffect, useState } from 'react';
 
 import {
   type SalonDay,
-  companyDate,
-  formatClosedReason,
-  formatCompanyClock,
-  formatDayLabel,
   formatOpenStatus,
   formatTodayHours,
   getSalonOpenStatus,
@@ -21,15 +17,19 @@ const TICK_MS = 30_000;
 export interface SalonOpenStatusProps {
   today?: SalonDay | null;
   nextOpenAt?: string | null;
+  /** Строка салона в окошке шапки: статус наследует размер и вес названия */
+  compact?: boolean;
 }
 
 /**
- * Живой статус салона: «Открыто · закроется через 2 часа · в 18:00»,
- * «Откроется через 20 минут · в 11:00», «Сегодня закрыто · Праздник: Новый год · откроется завтра в 9:00».
- * Пересчитывается каждые полминуты. Первый рендер — без отсчёта (только часы на сегодня),
- * чтобы разметка на сервере и при гидратации совпала.
+ * Живой статус салона — продолжение строки названия после тире:
+ * «Салон Гермес — ● сегодня закрыто, откроется завтра в 10:15»,
+ * «… — ● сегодня открыто, закроется через 2 часа · в 18:00».
+ * День салона не определён — ничего не выводит. Пересчитывается каждые полминуты.
+ * Первый рендер — без отсчёта (только часы на сегодня), чтобы разметка на сервере
+ * и при гидратации совпала. Неразрывные пробелы не дают тире и точке остаться в конце строки.
  */
-export function SalonOpenStatus({ today, nextOpenAt }: SalonOpenStatusProps) {
+export function SalonOpenStatus({ today, nextOpenAt, compact = false }: SalonOpenStatusProps) {
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -40,37 +40,26 @@ export function SalonOpenStatus({ today, nextOpenAt }: SalonOpenStatusProps) {
 
   if (!today) return null;
 
-  if (!now) {
-    return (
-      <p className={`${styles.status} ${styles.statusNeutral}`}>
-        <span className={styles.statusDot} aria-hidden />
-        {`Сегодня: ${formatTodayHours(today)}`}
-      </p>
-    );
-  }
-
-  const status = getSalonOpenStatus(today, nextOpenAt, now);
-  let text = formatOpenStatus(status, now);
-  if (status.state === 'opens_later' && !today.isOpen) {
-    const reason = formatClosedReason(today);
-    text = `Сегодня закрыто${reason ? ` · ${reason}` : ''} · откроется ${formatDayLabel(
-      companyDate(new Date(status.opensAt)),
-      now
-    )} в ${formatCompanyClock(status.opensAt)}`;
-  }
-  if (!text) return null;
-
-  const tone =
-    status.state === 'open'
+  const status = now ? getSalonOpenStatus(today, nextOpenAt, now) : null;
+  const text =
+    status && now ? formatOpenStatus(status, now) : `сегодня: ${formatTodayHours(today)}`;
+  const tone = !status
+    ? ''
+    : status.state === 'open'
       ? styles.statusOpen
       : status.state === 'opens_today'
         ? styles.statusSoon
         : styles.statusClosed;
 
+  const className = [styles.status, tone, compact ? styles.statusCompact : '']
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <p className={`${styles.status} ${tone}`} aria-live="off">
+    <span className={className} aria-live="off">
+      {'\u00A0— '}
       <span className={styles.statusDot} aria-hidden />
-      {text}
-    </p>
+      {`\u00A0${text}`}
+    </span>
   );
 }

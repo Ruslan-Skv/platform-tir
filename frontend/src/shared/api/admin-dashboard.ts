@@ -328,3 +328,21 @@ export async function getDashboardTrainingDynamics(
   }
   return res.json();
 }
+
+/** Строки кода всего проекта — индикатор в шапке дашборда; бэкенд отдаёт только суперадмину. */
+export interface ProjectStats {
+  /** Без комментариев и пустых строк (cloc); null — посчитать нечем. */
+  linesOfCode: number | null;
+}
+
+export async function getProjectStats(): Promise<ProjectStats> {
+  const res = await apiFetch(`${API_URL}/admin/project-stats`, {
+    headers: getAdminAuthHeaders(),
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Не удалось загрузить строки кода проекта');
+  }
+  return res.json();
+}

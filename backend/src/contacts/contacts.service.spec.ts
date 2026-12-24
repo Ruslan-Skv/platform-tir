@@ -694,9 +694,9 @@ describe('ContactsService — режим по офису и менеджерам
       temporaryWorkingHours: [],
     });
     expect(result.schedule).toEqual({
+      // График офиса: оба менеджера работают по нему (у Марии нет индивидуального графика)
       weeklyLines: ['пн-пт: 9-18', 'сб-вс: выходной'],
-      employees: [],
-      changes: [],
+      deviations: [],
     });
     // Понедельник, 9:00–18:00 по Москве
     expect(result.today).toMatchObject({
@@ -713,7 +713,7 @@ describe('ContactsService — режим по офису и менеджерам
     expect(result.managers[0]).not.toHaveProperty('employee');
   });
 
-  it('согласованные заявки менеджеров — в дне салона и в ближайших изменениях', async () => {
+  it('согласованные заявки менеджеров — в дне салона; сегодняшние — не в примечаниях к графику', async () => {
     const salon = {
       ...dbRecord,
       workingHoursMode: 'OFFICE',
@@ -744,22 +744,97 @@ describe('ContactsService — режим по офису и менеджерам
       ['m2', false, null, 'approved_day_off', false],
       ['m3', false, null, null, false],
     ]);
-    expect(result.schedule?.changes).toEqual([
-      {
-        date: '2027-06-07',
-        managerId: 'm1',
-        kind: 'late',
-        startTime: '13:00',
-        endTime: null,
+    // Сегодняшний день виден в статусе салона, выходные 12–13 июня — в его недельном графике
+    expect(result.schedule?.deviations).toEqual([]);
+  });
+
+  it('единственный менеджер с индивидуальным графиком — график салона по нему; закрытый рабочий день — в примечаниях', async () => {
+    const salon = {
+      ...dbRecord,
+      workingHoursMode: 'OFFICE',
+      officeId: 'o1',
+      office: { id: 'o1', name: 'Книповича' },
+      managers: [
+        manager('m1', 'Юлия', {
+          ...employeeUser('u1', 'Юлия', 'Иванова'),
+          workDaySchedulePeriods: [
+            {
+              dateFrom: null,
+              dateTo: null,
+              weeklySchedule: {
+                '1': {
+                  enabled: false,
+                  startTime: '11:00',
+                  endTime: '19:00',
+                  gracePeriodMinutes: 10,
+                },
+                '2': {
+                  enabled: true,
+                  startTime: '10:15',
+                  endTime: '17:30',
+                  gracePeriodMinutes: 10,
+                },
+                '3': {
+                  enabled: true,
+                  startTime: '10:15',
+                  endTime: '17:30',
+                  gracePeriodMinutes: 10,
+                },
+                '4': {
+                  enabled: true,
+                  startTime: '10:15',
+                  endTime: '17:30',
+                  gracePeriodMinutes: 10,
+                },
+                '5': {
+                  enabled: true,
+                  startTime: '10:15',
+                  endTime: '17:30',
+                  gracePeriodMinutes: 10,
+                },
+                '6': {
+                  enabled: true,
+                  startTime: '12:00',
+                  endTime: '16:00',
+                  gracePeriodMinutes: 10,
+                },
+                '7': {
+                  enabled: false,
+                  startTime: '12:00',
+                  endTime: '16:00',
+                  gracePeriodMinutes: 10,
+                },
+              },
+            },
+          ],
+        }),
+      ],
+    };
+    const service = createOfficeService(salon, {
+      workDayRequest: {
+        findMany: jest.fn().mockResolvedValue([
+          // Сегодня (понедельник) — выходной по графику, в пятницу — согласованный выходной
+          { ...approved('u1', 'DAY_OFF'), requestDate: new Date('2027-06-11T00:00:00.000Z') },
+        ]),
       },
-      {
-        date: '2027-06-07',
-        managerId: 'm2',
-        kind: 'approved_day_off',
-        startTime: null,
-        endTime: null,
-      },
-    ]);
+    });
+
+    const [result] = (await service.getPublic()).salons;
+
+    // Не график офиса (пн-пт 9-18), а график менеджера
+    expect(result.schedule).toEqual({
+      weeklyLines: ['пн: выходной', 'вт-пт: 10:15-17:30', 'сб: 12-16', 'вс: выходной'],
+      deviations: [
+        {
+          kind: 'closed',
+          closedKind: 'approved_day_off',
+          dateFrom: '2027-06-11',
+          dateTo: '2027-06-11',
+        },
+      ],
+    });
+    expect(result.today).toMatchObject({ isOpen: false, closedKind: 'day_off' });
+    expect(result.nextOpenAt).toBe('2027-06-08T07:15:00.000Z');
   });
 
   it('все менеджеры с привязкой сегодня не работают — салон закрыт, следующее открытие — завтра', async () => {
@@ -806,8 +881,7 @@ describe('ContactsService — режим по офису и менеджерам
 
     expect(result.schedule).toEqual({
       weeklyLines: ['пн-пт: 11-19', 'сб: 12-16', 'вс: выходной'],
-      employees: [],
-      changes: [],
+      deviations: [],
     });
     expect(result.today).toMatchObject({
       isOpen: true,
@@ -1083,7 +1157,7 @@ describe('ContactsService — режим по офису и менеджерам
       });
     });
 
-    it('публично показываются действующие и будущие (до пяти недель) особые периоды; в админке — все', async () => {
+    it('публично показываются действующие и начинающиеся в ближайшие 10 дней особые периоды; в админке — все', async () => {
       const periods = [
         {
           title: 'Прошедший',
@@ -1097,7 +1171,10 @@ describe('ContactsService — режим по офису и менеджерам
           dateTo: '2027-06-10',
           weekdays: 'пн-пт: 10-15',
         },
-        { title: 'Скоро', dateFrom: '2027-07-01', dateTo: '2027-07-05', weekdays: 'пн-пт: 10-15' },
+        // Начинается через 8 дней — успеет попасть в примечание к графику
+        { title: 'Скоро', dateFrom: '2027-06-15', dateTo: '2027-06-17', weekdays: 'пн-пт: 10-15' },
+        // Начинается через 11 дней — на сайте пока не показывается
+        { title: 'Позже', dateFrom: '2027-06-18', dateTo: '2027-06-20', weekdays: 'пн-пт: 10-15' },
         { title: 'Далеко', dateFrom: '2027-08-10', dateTo: '2027-08-12', weekdays: 'пн-пт: 10-15' },
       ];
       const salon = {
@@ -1119,6 +1196,7 @@ describe('ContactsService — режим по офису и менеджерам
         'Прошедший',
         'Действующий',
         'Скоро',
+        'Позже',
         'Далеко',
       ]);
     });

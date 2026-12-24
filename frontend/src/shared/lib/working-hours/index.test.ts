@@ -5,7 +5,8 @@ import {
   formatCompanyClock,
   formatDayLabel,
   formatDaysRange,
-  formatManagerChange,
+  formatDeviationNote,
+  formatHolidayNote,
   formatOpenStatus,
   formatTimeUntil,
   formatTodayHours,
@@ -13,10 +14,14 @@ import {
   formatWorkingHoursPeriod,
   getSalonOpenStatus,
   getWorkingHoursLines,
+  shownTemporaryWorkingHours,
 } from './index';
 
 /** 3 июня 2027 (четверг), 11:30 по Москве */
 const NOW = new Date('2027-06-03T08:30:00Z');
+
+/** Неразрывный пробел — им время в текстах привязано к предлогу. */
+const NBSP = '\u00A0';
 
 /** День салона 9:00–18:00 по Москве в дату «ГГГГ-ММ-ДД». */
 function openDay(date: string): SalonDay {
@@ -157,30 +162,35 @@ describe('статус салона', () => {
 
     const before = getSalonOpenStatus(today, nextOpenAt, new Date('2027-06-03T04:00:00Z'));
     expect(before).toEqual({ state: 'opens_today', opensAt: today.opensAt });
+    // Время не отрывается от предлога: перед ним неразрывный пробел
     expect(formatOpenStatus(before, new Date('2027-06-03T04:00:00Z'))).toBe(
-      'Откроется через 2 часа · в 9:00'
+      `сегодня откроется через 2 часа · в${NBSP}9:00`
     );
 
     const open = getSalonOpenStatus(today, nextOpenAt, NOW);
     expect(open).toEqual({ state: 'open', closesAt: today.closesAt });
     expect(formatOpenStatus(open, NOW)).toBe(
-      'Открыто · закроется через 6 часов 30 минут · в 18:00'
+      `сегодня открыто, закроется через 6 часов 30 минут · в${NBSP}18:00`
     );
 
     const after = getSalonOpenStatus(today, nextOpenAt, new Date('2027-06-03T16:00:00Z'));
     expect(after).toEqual({ state: 'opens_later', opensAt: nextOpenAt });
     expect(formatOpenStatus(after, new Date('2027-06-03T16:00:00Z'))).toBe(
-      'Закрыто · откроется завтра в 9:00'
+      `сегодня закрыто, откроется завтра в${NBSP}9:00`
     );
   });
 
-  it('нерабочий день — ближайшее открытие; не определить — unknown без текста', () => {
+  it('нерабочий день — ближайшее открытие; неизвестно когда — просто «сегодня закрыто»; день не определён — без текста', () => {
     const later = getSalonOpenStatus(closedDay, '2028-01-03T06:00:00.000Z', NOW);
-    expect(formatOpenStatus(later, NOW)).toBe('Закрыто · откроется 3 января в 9:00');
+    expect(formatOpenStatus(later, NOW)).toBe(`сегодня закрыто, откроется 3 января в${NBSP}9:00`);
 
-    const unknown = getSalonOpenStatus(closedDay, null, NOW);
-    expect(unknown).toEqual({ state: 'unknown' });
-    expect(formatOpenStatus(unknown, NOW)).toBeNull();
+    const closed = getSalonOpenStatus(closedDay, null, NOW);
+    expect(closed).toEqual({ state: 'closed' });
+    expect(formatOpenStatus(closed, NOW)).toBe('сегодня закрыто');
+    // По графику рабочий день, но уже закрылся — а дальше двух недель салон закрыт
+    expect(
+      getSalonOpenStatus(openDay('2027-06-03'), null, new Date('2027-06-03T16:00:00Z'))
+    ).toEqual({ state: 'closed' });
     expect(formatOpenStatus(getSalonOpenStatus(null, null, NOW), NOW)).toBeNull();
   });
 
@@ -191,7 +201,7 @@ describe('статус салона', () => {
       new Date('2027-06-03T14:59:40Z')
     );
     expect(formatOpenStatus(almostClosed, new Date('2027-06-03T14:59:40Z'))).toBe(
-      'Открыто · закроется через минуту · в 18:00'
+      `сегодня открыто, закроется через минуту · в${NBSP}18:00`
     );
   });
 
@@ -202,7 +212,7 @@ describe('статус салона', () => {
     expect(formatTodayHours(undefined)).toBeNull();
   });
 
-  it('причина закрытия', () => {
+  it('причина закрытия — для списка салонов в админке', () => {
     expect(formatClosedReason(closedDay)).toBe('Праздник: Новый год');
     expect(formatClosedReason({ ...closedDay, holidayTitle: null })).toBe('Праздничный день');
     expect(formatClosedReason({ ...closedDay, closedKind: 'day_off' })).toBe('Выходной');
@@ -217,29 +227,85 @@ describe('статус салона', () => {
   });
 });
 
-describe('отклонение менеджера от графика', () => {
-  const change = {
-    date: '2027-06-03',
-    managerId: 'm1',
-    startTime: null,
-    endTime: null,
-  };
+describe('примечания к графику салона', () => {
+  it('праздник: диапазон дней; начавшийся — «до …», заканчивающийся сегодня — «сегодня»', () => {
+    const newYear = { title: 'Новый год!', dateFrom: '2026-12-31', dateTo: '2027-01-10' };
+    expect(formatHolidayNote(newYear, '2026-12-24')).toBe(
+      '31 декабря – 10 января салон закрыт — Новый год!'
+    );
+    expect(formatHolidayNote({ ...newYear, title: 'Новый год' }, '2027-01-03')).toBe(
+      'до 10 января салон закрыт — Новый год'
+    );
+    expect(
+      formatHolidayNote(
+        { title: 'День России', dateFrom: '2027-06-07', dateTo: '2027-06-07' },
+        '2027-06-07'
+      )
+    ).toBe('сегодня салон закрыт — День России');
+    // Без названия праздника и без даты «сегодня» — просто дни
+    expect(formatHolidayNote({ title: null, dateFrom: '2027-06-11', dateTo: '2027-06-11' })).toBe(
+      '11 июня салон закрыт'
+    );
+  });
 
-  it('поздний выход, ранний уход, выходные, больничный, отпуск', () => {
-    expect(formatManagerChange({ ...change, kind: 'late', startTime: '13:00' })).toBe(
-      'с 13:00 (поздний выход)'
-    );
-    expect(formatManagerChange({ ...change, kind: 'early_leave', endTime: '16:30' })).toBe(
-      'до 16:30 (ранний уход)'
-    );
-    expect(formatManagerChange({ ...change, kind: 'approved_day_off' })).toBe(
-      'выходной (плавающий)'
-    );
-    expect(formatManagerChange({ ...change, kind: 'day_off' })).toBe('выходной по графику');
-    expect(formatManagerChange({ ...change, kind: 'sick' })).toBe('больничный');
-    expect(formatManagerChange({ ...change, kind: 'vacation' })).toBe('отпуск');
-    expect(formatManagerChange({ ...change, managerId: null, kind: 'closed' })).toBe(
-      'салон закрыт — у всех менеджеров выходной'
-    );
+  it('отступление от графика: закрытый день — с поводом, другой день — с часами работы', () => {
+    expect(
+      formatDeviationNote({
+        kind: 'closed',
+        closedKind: 'vacation',
+        dateFrom: '2027-06-10',
+        dateTo: '2027-06-16',
+      })
+    ).toBe('10–16 июня салон закрыт — отпуск');
+    expect(
+      formatDeviationNote({
+        kind: 'closed',
+        closedKind: 'sick',
+        dateFrom: '2027-06-10',
+        dateTo: '2027-06-10',
+      })
+    ).toBe('10 июня салон закрыт — больничный');
+    expect(
+      formatDeviationNote({
+        kind: 'closed',
+        closedKind: 'approved_day_off',
+        dateFrom: '2027-06-10',
+        dateTo: '2027-06-10',
+      })
+    ).toBe('10 июня салон закрыт — у менеджеров выходной');
+    expect(
+      formatDeviationNote({
+        kind: 'hours',
+        startTime: '13:00',
+        endTime: '15:30',
+        dateFrom: '2027-06-11',
+        dateTo: '2027-06-11',
+      })
+    ).toBe(`11 июня салон работает с${NBSP}13:00 до${NBSP}15:30`);
+  });
+
+  it('особые периоды для сайта: действующие сегодня и начинающиеся в ближайшие 10 дней', () => {
+    const period = (title: string, dateFrom: string, active = false) => ({
+      title,
+      dateFrom,
+      dateTo: dateFrom,
+      weekdays: null,
+      saturday: null,
+      sunday: null,
+      active,
+    });
+
+    expect(
+      shownTemporaryWorkingHours(
+        [
+          period('Прошедший', '2027-05-01'),
+          period('Действующий', '2027-06-01', true),
+          // Ровно через 10 дней — ещё показываем, через 11 — уже нет
+          period('Скоро', '2027-06-17'),
+          period('Позже', '2027-06-18'),
+        ],
+        '2027-06-07'
+      ).map((item) => item.title)
+    ).toEqual(['Действующий', 'Скоро']);
   });
 });

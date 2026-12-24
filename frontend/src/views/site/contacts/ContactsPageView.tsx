@@ -1,6 +1,10 @@
 import Link from 'next/link';
 
-import { SalonSchedule } from '@/features/contacts/SalonSchedule';
+import {
+  SalonOpenStatus,
+  SalonSchedule,
+  getSalonScheduleInfo,
+} from '@/features/contacts/SalonSchedule';
 import {
   type ContactSalonInfo,
   type PublicContactsData,
@@ -8,7 +12,6 @@ import {
   getContactImageUrl,
   getContactSalonImages,
 } from '@/shared/lib/contacts';
-import { getWorkingHoursLines } from '@/shared/lib/working-hours';
 
 import { ContactSalonGallery } from './ContactSalonGallery';
 import styles from './ContactsPageView.module.css';
@@ -17,10 +20,10 @@ type ContactsPageViewProps = {
   data: PublicContactsData;
 };
 
-/** Блок «Режим работы» в карточке салона — если есть что показывать. */
+/** Блок «Режим работы» в карточке салона — график салона и примечание к нему, если есть что показывать. */
 function SalonWorkingHours({ salon }: { salon: ContactSalonInfo }) {
-  const lines = salon.schedule?.weeklyLines ?? getWorkingHoursLines(salon.workingHours);
-  if (lines.length === 0 && !salon.today) return null;
+  const { scheduleLines, notes } = getSalonScheduleInfo(salon);
+  if (scheduleLines.length === 0 && notes.length === 0) return null;
 
   return (
     <div className={styles.workingHours}>
@@ -74,7 +77,11 @@ export function ContactsPageView({ data }: ContactsPageViewProps) {
                   <ContactSalonGallery images={images} alt={salon.name} />
                 ) : null}
                 <div className={styles.cardContent}>
-                  <h2 className={styles.cardTitle}>{salon.name}</h2>
+                  {/* Название — с живым статусом после тире: «Салон Гермес — сегодня закрыто, …» */}
+                  <h2 className={styles.cardTitle}>
+                    {salon.name}
+                    <SalonOpenStatus today={salon.today} nextOpenAt={salon.nextOpenAt} />
+                  </h2>
                   <p className={styles.address}>{salon.address}</p>
                   {salon.phone ? (
                     <p className={styles.phone}>

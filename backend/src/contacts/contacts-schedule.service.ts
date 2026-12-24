@@ -7,7 +7,6 @@ import { DEFAULT_WORK_DAY_SETTINGS } from '../work-schedule/work-day.constants';
 import { OFFICE_WORK_SCHEDULE_SELECT } from '../work-schedule/work-day-schedule.helpers';
 import { getTodayDateInTimezone } from '../work-schedule/work-day.utils';
 import {
-  HOLIDAYS_AHEAD_DAYS,
   SCHEDULE_LOOKAHEAD_DAYS,
   isoDate,
   officeWeeklySchedule,
@@ -93,7 +92,7 @@ export class ContactsScheduleService {
 
   /**
    * Салоны из базы — для ответа API. Дозагружаются графики офисов и данные «Рабочих дней»
-   * (праздники, отпуска, согласованные заявки менеджеров) на сегодня и пять недель вперёд —
+   * (праздники, отпуска, согласованные заявки менеджеров) на сегодня и две недели вперёд —
    * одним запросом на все салоны.
    */
   async toApiSalons(
@@ -141,9 +140,11 @@ export class ContactsScheduleService {
         where: { id: 'main' },
         select: { defaultGracePeriodMinutes: true },
       }),
+      // Праздники — на столько же дней вперёд, сколько ищем следующее открытие; для примечаний
+      // к графику их отдельно отбирает upcomingHolidays (ближайшие дни)
       this.prisma.workDayHoliday.findMany({
         where: {
-          dateFrom: { lte: addDaysUtc(today, HOLIDAYS_AHEAD_DAYS) },
+          dateFrom: { lte: addDaysUtc(today, SCHEDULE_LOOKAHEAD_DAYS) },
           dateTo: { gte: today },
         },
       }),

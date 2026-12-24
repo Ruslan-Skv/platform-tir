@@ -11,21 +11,26 @@ import {
   type ResolvedDaySchedule,
   type UserScheduleSource,
 } from '../work-schedule/work-day.utils';
-import { WEEKDAY_KEYS, type WeeklySchedule } from '../work-schedule/weekly-schedule.types';
+import {
+  type DayScheduleEntry,
+  WEEKDAY_KEYS,
+  type WeeklySchedule,
+} from '../work-schedule/weekly-schedule.types';
 
 /**
  * Режим работы салона по данным «Рабочих дней» (admin/settings/work-days): недельный график
- * офиса, индивидуальные графики сотрудников и их согласованные заявки. График сотрудника
- * на дату считается теми же функциями, что и в учёте рабочего дня, — сайт и админка
- * не разойдутся. Здесь только чистые вычисления; данные загружает ContactsService.
+ * салона по графикам офиса и его менеджеров, а также их согласованные заявки. График
+ * сотрудника на дату считается теми же функциями, что и в учёте рабочего дня, — сайт
+ * и админка не разойдутся. Здесь только чистые вычисления; данные загружает ContactsService.
  */
 
-/** На сколько дней вперёд показываем отклонения менеджеров от графика (сегодня и ещё 6 дней). */
-export const SCHEDULE_CHANGES_DAYS = 7;
 /** Сколько дней вперёд ищем следующее открытие, когда салон сегодня закрыт. */
 export const SCHEDULE_LOOKAHEAD_DAYS = 14;
-/** На сколько дней вперёд показываем праздники (чтобы посетитель успел спланировать визит). */
-export const HOLIDAYS_AHEAD_DAYS = 35;
+/**
+ * На сколько дней вперёд показываем примечания к графику салона: праздники, особые периоды
+ * и дни, когда салон отступает от недельного графика (чтобы посетитель успел спланировать визит).
+ */
+export const SCHEDULE_NOTES_DAYS = 10;
 
 const WEEKDAY_SHORT = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 
@@ -112,23 +117,33 @@ export interface SalonDay {
   managers: SalonManagerDay[];
 }
 
-export type ScheduleChangeKind = 'late' | 'early_leave' | DayOffKind | 'closed';
+/** Форма отступления от недельного графика — без дат: по ней соседние дни объединяются в диапазон. */
+type DeviationShape =
+  /** В рабочий по графику день салон закрыт */
+  | { kind: 'closed'; closedKind: Exclude<DayOffKind, 'holiday'> | 'mixed' }
+  /** Салон открыт позже или закрывается раньше, чем по графику */
+  | { kind: 'hours'; startTime: string; endTime: string };
 
-/** Отклонение от графика в ближайшие дни — по менеджеру или по всему салону. */
-export interface ScheduleChange {
-  /** «ГГГГ-ММ-ДД» */
-  date: string;
-  /** null — относится ко всему салону (салон закрыт) */
-  managerId: string | null;
-  kind: ScheduleChangeKind;
-  /** late — время прихода */
-  startTime: string | null;
-  /** early_leave — время ухода */
-  endTime: string | null;
-}
+/** Отступление от недельного графика салона в ближайшие дни — диапазон дней с одним отступлением. */
+export type ScheduleDeviation = DeviationShape & {
+  /** «ГГГГ-ММ-ДД», включительно */
+  dateFrom: string;
+  dateTo: string;
+};
 
 /** Сотрудник без индивидуальных периодов — так получается чистый график офиса. */
 const OFFICE_SCHEDULE_USER: UserScheduleSource = { workDaySchedulePeriods: [] };
+
+/**
+ * Выходной день недельного графика салона. Время выходного нигде не используется, но у всех
+ * выходных оно одинаковое — соседние выходные собираются в одну строку («сб-вс: выходной»).
+ */
+const CLOSED_DAY: DayScheduleEntry = {
+  enabled: false,
+  startTime: '00:00',
+  endTime: '00:00',
+  gracePeriodMinutes: 0,
+};
 
 export function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -274,19 +289,22 @@ export function closedSalonDay(
 }
 
 /**
- * День салона. Салон открыт, пока работает хоть один из его менеджеров: у привязанных —
- * по их графику и заявкам, непривязанные считаются работающими по графику офиса. Если
- * менеджеры в салоне не перечислены — салон открыт по графику офиса. В праздник салон
- * закрыт — чтобы он работал в праздники, ему передают данные без праздников.
+ * Часы салона в день и день каждого менеджера. Салон открыт, пока работает хоть один
+ * из его менеджеров: у привязанных — по их графику и заявкам, непривязанные считаются
+ * работающими по графику офиса. Если менеджеры в салоне не перечислены — салон открыт
+ * по графику офиса. Открывается с самым ранним приходом, закрывается с самым поздним уходом.
  */
-export function resolveSalonDay(args: {
+function salonHours(args: {
   date: Date;
   office: OfficeScheduleSource | null;
   managers: SalonManagerSource[];
   data: ScheduleData;
-}): SalonDay {
+}): {
+  managerDays: SalonManagerDay[];
+  /** Часы салона; null — салон в этот день закрыт */
+  interval: { startTime: string; endTime: string } | null;
+} {
   const { date, office, managers, data } = args;
-  const holiday = findPeriodOn(data.holidays, date);
   const officeDay = resolveOfficeDay(office, date, data);
 
   const managerDays: SalonManagerDay[] = managers.map((manager) => {
@@ -318,34 +336,44 @@ export function resolveSalonDay(args: {
   }
 
   const minutes = (time: string) => parseTimeToMinutes(time);
-  const isOpen = working.length > 0;
-  const first = working[0]!;
-  const earliest = working.reduce(
-    (a, b) => (minutes(b.startTime) < minutes(a.startTime) ? b : a),
-    first,
-  );
-  const latest = working.reduce((a, b) => (minutes(b.endTime) > minutes(a.endTime) ? b : a), first);
-  const opensAt = isOpen ? combineDateAndTime(date, earliest.startTime) : null;
-  const closesAt = isOpen ? combineDateAndTime(date, latest.endTime) : null;
+  const first = working[0];
+  return {
+    managerDays,
+    interval: first
+      ? {
+          startTime: working.reduce(
+            (a, day) => (minutes(day.startTime) < minutes(a) ? day.startTime : a),
+            first.startTime,
+          ),
+          endTime: working.reduce(
+            (a, day) => (minutes(day.endTime) > minutes(a) ? day.endTime : a),
+            first.endTime,
+          ),
+        }
+      : null,
+  };
+}
 
-  let closedKind: SalonDay['closedKind'] = null;
-  if (!isOpen) {
-    if (holiday) {
-      closedKind = 'holiday';
-    } else if (managerDays.length === 0) {
-      closedKind = 'day_off';
-    } else {
-      const kinds = new Set(managerDays.map((day) => day.offKind ?? 'day_off'));
-      closedKind = kinds.size === 1 ? (kinds.values().next().value as DayOffKind) : 'mixed';
-    }
-  }
+/**
+ * День салона — с учётом праздников, отпусков и заявок менеджеров (правило часов — в salonHours).
+ * В праздник салон закрыт — чтобы он работал в праздники, ему передают данные без праздников.
+ */
+export function resolveSalonDay(args: {
+  date: Date;
+  office: OfficeScheduleSource | null;
+  managers: SalonManagerSource[];
+  data: ScheduleData;
+}): SalonDay {
+  const { date, data } = args;
+  const holiday = findPeriodOn(data.holidays, date);
+  const { managerDays, interval } = salonHours(args);
 
   return {
     date: isoDate(date),
-    isOpen,
-    opensAt: opensAt?.toISOString() ?? null,
-    closesAt: closesAt?.toISOString() ?? null,
-    closedKind,
+    isOpen: interval !== null,
+    opensAt: interval ? combineDateAndTime(date, interval.startTime).toISOString() : null,
+    closesAt: interval ? combineDateAndTime(date, interval.endTime).toISOString() : null,
+    closedKind: interval ? null : closedKindOf(holiday, managerDays),
     holidayTitle: holiday?.title ?? null,
     managers: managerDays,
   };
@@ -365,78 +393,97 @@ export function findNextOpenAt(
   return null;
 }
 
+/** Ключ дня недели в недельном графике: «1»–«7» (пн–вс). */
+function weekdayKey(date: Date): string {
+  return String(((date.getUTCDay() + 6) % 7) + 1);
+}
+
+/** Почему салон закрыт: праздник, а иначе — по дням менеджеров. */
+function closedKindOf(
+  holiday: ScheduleHoliday | null,
+  managerDays: SalonManagerDay[],
+): SalonDay['closedKind'] {
+  if (holiday) return 'holiday';
+  if (managerDays.length === 0) return 'day_off';
+  const kinds = new Set(managerDays.map((day) => day.offKind ?? 'day_off'));
+  return kinds.size === 1 ? (kinds.values().next().value as DayOffKind) : 'mixed';
+}
+
+/** Одно и то же отступление в соседние дни — показывается одним диапазоном. */
+function sameDeviation(a: DeviationShape, b: DeviationShape): boolean {
+  if (a.kind === 'closed') {
+    return b.kind === 'closed' && a.closedKind === b.closedKind;
+  }
+  return b.kind === 'hours' && a.startTime === b.startTime && a.endTime === b.endTime;
+}
+
 /**
- * Отклонения менеджеров от графика на сегодня и ближайшие дни: согласованные выходные,
- * поздние выходы и ранние уходы, больничные и отпуска, дни, когда салон закрыт.
- * Выходной менеджера по его индивидуальному графику попадает в список, только если офис
- * в этот день работает; в праздники график не показываем — праздник закрывает салон целиком.
+ * Отступления салона от недельного графика на завтра и ближайшие SCHEDULE_NOTES_DAYS дней:
+ * дни, когда салон закрыт (у всех менеджеров выходной, отпуск или больничный), и дни, когда
+ * он открыт с другими часами. Идущие подряд дни с одним отступлением — одним диапазоном;
+ * обычные по графику выходные внутри диапазона его не разрывают. Не попадают сегодняшний день
+ * (его часы видны в статусе) и дни, которые показываются отдельно, — праздник и день особого
+ * периода. Данные — без праздников: праздник закрывает салон целиком и считается в dayFor.
  */
-export function collectScheduleChanges(args: {
+export function collectScheduleDeviations(args: {
   from: Date;
-  office: OfficeScheduleSource | null;
+  office: OfficeScheduleSource;
   managers: SalonManagerSource[];
   data: ScheduleData;
-}): ScheduleChange[] {
-  const changes: ScheduleChange[] = [];
-  for (let offset = 0; offset < SCHEDULE_CHANGES_DAYS; offset += 1) {
-    const date = addDaysUtc(args.from, offset);
-    if (findPeriodOn(args.data.holidays, date)) {
+  /** Праздник или день особого периода — такой день показывается отдельным примечанием */
+  isShownSeparately: (date: Date) => boolean;
+}): ScheduleDeviation[] {
+  const { from, office, managers, data, isShownSeparately } = args;
+  const result: ScheduleDeviation[] = [];
+  let current: ScheduleDeviation | null = null;
+  const finish = () => {
+    if (current) result.push(current);
+    current = null;
+  };
+
+  for (let offset = 1; offset <= SCHEDULE_NOTES_DAYS; offset += 1) {
+    const date = addDaysUtc(from, offset);
+    if (isShownSeparately(date)) {
+      finish();
       continue;
     }
-    const officeDay = resolveOfficeDay(args.office, date, args.data);
+    // По недельному графику салон в этот день закрыт и так — отступления нет; открытый
+    // диапазон не разрываем: за выходным то же отступление может продолжиться
+    const regular = salonWeeklySchedule({ office, managers, data, date })[weekdayKey(date)]!;
+    if (!regular.enabled) continue;
 
-    for (const manager of args.managers) {
-      if (!manager.employee) continue;
-      const day = resolveEmployeeDay(manager.employee, date, args.data);
-      if (day.isWorking) {
-        if (day.late) {
-          changes.push({
-            date: isoDate(date),
-            managerId: manager.id,
-            kind: 'late',
-            startTime: day.startTime,
-            endTime: null,
-          });
+    const { managerDays, interval } = salonHours({ date, office, managers, data });
+    const deviation: DeviationShape | null = !interval
+      ? {
+          kind: 'closed',
+          // Праздничные дни исключены выше (isShownSeparately) — повод закрытия не «праздник»
+          closedKind: closedKindOf(findPeriodOn(data.holidays, date), managerDays) as
+            | Exclude<DayOffKind, 'holiday'>
+            | 'mixed',
         }
-        if (day.earlyLeave) {
-          changes.push({
-            date: isoDate(date),
-            managerId: manager.id,
-            kind: 'early_leave',
-            startTime: null,
-            endTime: day.endTime,
-          });
-        }
-      } else if (day.offKind !== 'day_off' || officeDay) {
-        changes.push({
-          date: isoDate(date),
-          managerId: manager.id,
-          kind: day.offKind as DayOffKind,
-          startTime: null,
-          endTime: null,
-        });
-      }
-    }
+      : interval.startTime === regular.startTime && interval.endTime === regular.endTime
+        ? null
+        : { kind: 'hours', startTime: interval.startTime, endTime: interval.endTime };
 
-    const hasBoundManagers = args.managers.some((manager) => manager.employee);
-    if (officeDay && hasBoundManagers && !resolveSalonDay({ ...args, date }).isOpen) {
-      changes.push({
-        date: isoDate(date),
-        managerId: null,
-        kind: 'closed',
-        startTime: null,
-        endTime: null,
-      });
+    // Обычный рабочий день закрывает диапазон
+    if (!deviation) {
+      finish();
+    } else if (current && sameDeviation(current, deviation)) {
+      current.dateTo = isoDate(date);
+    } else {
+      finish();
+      current = { ...deviation, dateFrom: isoDate(date), dateTo: isoDate(date) };
     }
   }
-  return changes;
+  finish();
+  return result;
 }
 
 /** Праздники, действующие в ближайшие `days` дней от `from` (включая начавшиеся раньше). */
 export function upcomingHolidays<T extends ScheduleHoliday>(
   holidays: T[],
   from: Date,
-  days = HOLIDAYS_AHEAD_DAYS,
+  days = SCHEDULE_NOTES_DAYS,
 ): T[] {
   const until = addDaysUtc(from, days);
   return holidays
@@ -453,16 +500,58 @@ export function officeWeeklySchedule(
   return resolveWeeklySchedule(OFFICE_SCHEDULE_USER, office, data.settings, date);
 }
 
-/** Индивидуальный график сотрудника, действующий на дату; null — в этот день действует график офиса. */
-export function employeeOwnSchedule(
+/** Недельный график сотрудника на дату — тот же, по которому считается его день. */
+function employeeWeeklySchedule(
   employee: ScheduleEmployee,
   date: Date,
   data: ScheduleData,
-): WeeklySchedule | null {
-  if (findSchedulePeriodForDate(employee.user.workDaySchedulePeriods, date) === null) {
-    return null;
-  }
+): WeeklySchedule {
   return resolveWeeklySchedule(employee.user, employee.office, data.settings, date);
+}
+
+/**
+ * Недельный график салона без заявок, отпусков и праздников — по тому же правилу, что и часы
+ * салона в день (salonHours): для каждого дня недели объединяются часы всех, кто в этот день
+ * работает (привязанные менеджеры — по своему графику или графику офиса, непривязанные —
+ * по графику офиса салона; без менеджеров — график офиса). Салон работает с самого раннего
+ * прихода до самого позднего ухода. Это график, по которому салон реально работает, — его
+ * и показываем на сайте вместо графика офиса.
+ */
+export function salonWeeklySchedule(args: {
+  office: OfficeScheduleSource;
+  managers: SalonManagerSource[];
+  data: ScheduleData;
+  date: Date;
+}): WeeklySchedule {
+  const { office, managers, data, date } = args;
+  const officeWeekly = officeWeeklySchedule(office, date, data);
+  const sources = managers.map((manager) =>
+    manager.employee ? employeeWeeklySchedule(manager.employee, date, data) : officeWeekly,
+  );
+  // Менеджеры в салоне не перечислены — салон работает по графику офиса
+  if (managers.length === 0) sources.push(officeWeekly);
+
+  const minutes = (time: string) => parseTimeToMinutes(time);
+  const schedule: WeeklySchedule = {};
+  for (const key of WEEKDAY_KEYS) {
+    const working = sources.map((source) => source[key]!).filter((day) => day.enabled);
+    const first = working[0];
+    schedule[key] = first
+      ? {
+          enabled: true,
+          startTime: working.reduce(
+            (a, day) => (minutes(day.startTime) < minutes(a) ? day.startTime : a),
+            first.startTime,
+          ),
+          endTime: working.reduce(
+            (a, day) => (minutes(day.endTime) > minutes(a) ? day.endTime : a),
+            first.endTime,
+          ),
+          gracePeriodMinutes: first.gracePeriodMinutes,
+        }
+      : CLOSED_DAY;
+  }
+  return schedule;
 }
 
 /** «9-18»: часы без нуля впереди, минуты — только если они не нулевые. */
@@ -496,19 +585,30 @@ function formatDayList(days: number[]): string {
 
 /**
  * Строки недельного графика в стиле подвала сайта: дни с одинаковым режимом — одной строкой
- * («пн-пт: 9-18», «сб-вс: выходной»).
+ * («пн-пт: 9-18», «сб-вс: выходной»); одинаковые дни собираются вместе, даже если не идут
+ * подряд. adjacentOnly — только дни подряд: график остаётся в порядке дней недели
+ * («пн: выходной», «вт-пт: 10-15», «сб: 10-15», «вс: выходной») — так показываем график салона.
  */
-export function weeklyScheduleLines(weekly: WeeklySchedule): string[] {
+export function weeklyScheduleLines(
+  weekly: WeeklySchedule,
+  { adjacentOnly = false }: { adjacentOnly?: boolean } = {},
+): string[] {
   const groups: Array<{ signature: string; days: number[]; day: WeeklySchedule[string] }> = [];
   for (const key of WEEKDAY_KEYS) {
     const day = weekly[key]!;
     const signature = `${day.enabled}|${day.startTime}|${day.endTime}`;
-    let group = groups.find((item) => item.signature === signature);
-    if (!group) {
-      group = { signature, days: [], day };
-      groups.push(group);
+    // Дни идут по порядку: соседний с тем же режимом день — только в последней группе
+    const last = groups[groups.length - 1];
+    const group = adjacentOnly
+      ? last && last.signature === signature && last.days[last.days.length - 1] === Number(key) - 1
+        ? last
+        : null
+      : (groups.find((item) => item.signature === signature) ?? null);
+    if (group) {
+      group.days.push(Number(key));
+    } else {
+      groups.push({ signature, days: [Number(key)], day });
     }
-    group.days.push(Number(key));
   }
   return groups.map((group) =>
     group.day.enabled

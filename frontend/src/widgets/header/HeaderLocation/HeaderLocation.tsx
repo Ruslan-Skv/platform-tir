@@ -22,8 +22,15 @@ const CLOSE_DELAY_MS = 180;
 const POPOVER_GAP = 10;
 /** Отступ от краёв экрана до окошка, px. */
 const VIEWPORT_PAD = 12;
-/** Максимальная ширина окошка, px — как у подсказки знака «Победа». */
-const POPOVER_MAX_WIDTH = 420;
+/**
+ * Ширина окошка, px (вместе с полями). Шире подсказки знака «Победа», чью рамку окошко использует:
+ * текст в нём плотный (график, примечания), и при 420 px почти каждая строка переносится —
+ * окошко вырастает вдвое и не помещается на экран без прокрутки. Ширина задана явно, а позиция
+ * считается от неё: иначе окошко, прижатое к левому краю кнопки, ограничено местом до края экрана.
+ */
+const POPOVER_WIDTH = 480;
+/** Ширина окошка — на узком экране меньше: отступ от краёв, как у позиции. */
+const POPOVER_WIDTH_CSS = `min(${POPOVER_WIDTH}px, calc(100vw - ${2 * VIEWPORT_PAD}px))`;
 /** Окошку всегда хватает высоты на статус и ссылку «Все контакты», px. */
 const POPOVER_MIN_HEIGHT = 160;
 /** Отступ стрелки от левого края окошка (rem) — задан у BadgeTooltip (side=bottom). */
@@ -275,8 +282,11 @@ export function HeaderLocation({
                 top: position.top,
                 left: position.left,
                 maxHeight: position.maxHeight,
-                // Как у подсказки знака «Победа» (BadgeTooltip wide, maxWidth 420)
-                maxWidth: `min(${POPOVER_MAX_WIDTH}px, calc(100vw - ${2 * VIEWPORT_PAD}px))`,
+                // Явная ширина (вместе с полями) — и она же предел: рамка подсказки ограничивает
+                // окошко своими 440 px, отчего строки переносились на лишние строки
+                width: POPOVER_WIDTH_CSS,
+                maxWidth: POPOVER_WIDTH_CSS,
+                boxSizing: 'border-box',
                 // У подсказки-тултипа pointer-events: none — здесь содержимое интерактивное
                 pointerEvents: 'auto',
                 // Стрелка — под кнопкой, даже когда окошко сдвинуто от края экрана

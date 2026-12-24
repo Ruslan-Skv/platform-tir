@@ -4,16 +4,15 @@ import { addDaysUtc, findPeriodOn } from '../common/utils/effective-periods.help
 import { DEFAULT_WORK_DAY_SETTINGS } from '../work-schedule/work-day.constants';
 import { OFFICE_WORK_SCHEDULE_SELECT } from '../work-schedule/work-day-schedule.helpers';
 import {
-  HOLIDAYS_AHEAD_DAYS,
+  SCHEDULE_NOTES_DAYS,
   closedSalonDay,
-  collectScheduleChanges,
-  employeeOwnSchedule,
+  collectScheduleDeviations,
   findNextOpenAt,
   hasWorkingHoursLines,
   isoDate,
-  officeWeeklySchedule,
   resolveLinesDay,
   resolveSalonDay,
+  salonWeeklySchedule,
   upcomingHolidays,
   weeklyScheduleLines,
   type SalonDay,
@@ -241,9 +240,9 @@ export type ScheduleContext = {
  * День салона считается так: особый период на эту дату задаёт день своими строками; иначе
  * праздник закрывает салон (если он не работает в праздники); иначе — обычный режим.
  *
- * OFFICE — обычный режим считается по графику офиса и менеджеров (contacts-schedule.ts):
- * недельный график, статус на сегодня, отклонения на ближайшие дни. Если офис не привязан —
- * на сайте общий режим из подвала (в админке — как заполнено вручную).
+ * OFFICE — обычный режим считается по графикам офиса и менеджеров (contacts-schedule.ts):
+ * недельный график салона, статус на сегодня и отступления от графика на ближайшие дни.
+ * Если офис не привязан — на сайте общий режим из подвала (в админке — как заполнено вручную).
  *
  * MANUAL — строки, введённые вручную: в публичной выдаче пустые строки заменяются общим
  * режимом из подвала, особый период уточняет их построчно; в админке — как заполнено.
@@ -312,21 +311,23 @@ export function mapSalon(salon: SalonRecord, ctx: ScheduleContext): ContactSalon
     }));
     const schedule: SalonScheduleData = office
       ? {
-          weeklyLines: weeklyScheduleLines(officeWeeklySchedule(office, today, data)),
-          employees: managers.flatMap((manager) => {
-            if (!manager.employee) return [];
-            const own = employeeOwnSchedule(manager.employee, today, data);
-            return own ? [{ managerId: manager.id, lines: weeklyScheduleLines(own) }] : [];
-          }),
-          // В праздники график менеджеров не показываем — салон закрыт целиком
-          changes: collectScheduleChanges({
+          // График, по которому салон реально работает, — по его менеджерам, а не по офису;
+          // в порядке дней недели («пн: выходной · вт-пт: 10:15-17:30 · сб: 12-16 · вс: выходной»)
+          weeklyLines: weeklyScheduleLines(
+            salonWeeklySchedule({ office, managers, data, date: today }),
+            { adjacentOnly: true },
+          ),
+          // Праздники и дни особых периодов — отдельные примечания, в отклонения не входят
+          deviations: collectScheduleDeviations({
             from: today,
             office,
             managers,
-            data: salon.workOnHolidays ? syncData : data,
+            data: syncData,
+            isShownSeparately: (date) =>
+              findPeriodOn(salonHolidays, date) !== null || periodFor(date) !== null,
           }),
         }
-      : { weeklyLines: manualLinesList(workingHours), employees: [], changes: [] };
+      : { weeklyLines: manualLinesList(workingHours), deviations: [] };
     return {
       ...base,
       workingHours: stored,
@@ -373,14 +374,14 @@ export function mapSalon(salon: SalonRecord, ctx: ScheduleContext): ContactSalon
   };
 }
 
-/** Публично показываем действующие сегодня и начинающиеся в ближайшие недели периоды; в админке — все. */
+/** Публично показываем действующие сегодня и начинающиеся в ближайшие дни периоды; в админке — все. */
 function shownTemporary(
   periods: TemporaryWorkingHoursData[],
   today: Date,
   isPublic: boolean,
 ): TemporaryWorkingHoursData[] {
   if (!isPublic) return periods;
-  const until = isoDate(addDaysUtc(today, HOLIDAYS_AHEAD_DAYS));
+  const until = isoDate(addDaysUtc(today, SCHEDULE_NOTES_DAYS));
   const todayIso = isoDate(today);
   return periods.filter(
     (hours) =>

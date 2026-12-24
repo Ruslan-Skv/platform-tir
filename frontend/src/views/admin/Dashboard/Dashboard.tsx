@@ -26,6 +26,7 @@ import { getSafeHref } from '@/shared/lib/sanitize';
 import styles from './Dashboard.module.css';
 import { CalendarDashboardWidget } from './components/CalendarDashboardWidget';
 import { DashboardSettingsButton } from './components/DashboardSettingsButton';
+import { ProjectLinesOfCodeBadge } from './components/ProjectLinesOfCodeBadge';
 import { SalesMonthWidget } from './components/SalesMonthWidget';
 import { SuppliersPayableWidget } from './components/SuppliersPayableWidget';
 import { TrainingDynamicsWidget } from './components/TrainingDynamicsWidget';
@@ -518,7 +519,10 @@ export function Dashboard() {
     <div className={styles.page}>
       <header className={styles.hero}>
         <div className={styles.heroRow}>
-          <h1 className={styles.title}>Дашборд</h1>
+          <div className={styles.heroHeading}>
+            <h1 className={styles.title}>Дашборд</h1>
+            {isSuperAdmin ? <ProjectLinesOfCodeBadge /> : null}
+          </div>
           {isSuperAdmin ? <DashboardSettingsButton onSettingsChange={setSettings} /> : null}
         </div>
       </header>

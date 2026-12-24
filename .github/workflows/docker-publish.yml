@@ -25,6 +25,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Строки кода проекта — индикатор на дашборде админки (только суперадмин).
+      # В образах нет исходников всего проекта, поэтому число считает CI и передаёт в образ backend (PROJECT_LOC).
+      # Шаг необязательный: сбой подсчёта не должен блокировать деплой — индикатор просто скроется.
+      - name: Count project lines of code (cloc)
+        id: loc
+        continue-on-error: true
+        run: |
+          cloc_version="$(node -p "require('./frontend/package.json').devDependencies.cloc")"
+          echo "code=$(npx --yes --package="cloc@${cloc_version}" node scripts/count-loc.mjs --total)" >> "$GITHUB_OUTPUT"
+
       - name: Set image owner (lowercase for Docker)
         id: vars
         run: echo "owner=$(echo ${{ github.repository_owner }} | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
@@ -57,6 +67,8 @@ jobs:
           push: true
           tags: ${{ steps.meta-backend.outputs.tags }}
           labels: ${{ steps.meta-backend.outputs.labels }}
+          build-args: |
+            PROJECT_LOC=${{ steps.loc.outputs.code }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

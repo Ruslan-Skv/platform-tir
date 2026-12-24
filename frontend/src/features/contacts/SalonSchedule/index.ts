@@ -1,2 +1,7 @@
 export { SalonOpenStatus } from './SalonOpenStatus';
-export { SalonSchedule, type SalonScheduleSalon } from './SalonSchedule';
+export {
+  getSalonScheduleInfo,
+  SalonSchedule,
+  type SalonScheduleInfo,
+  type SalonScheduleSalon,
+} from './SalonSchedule';

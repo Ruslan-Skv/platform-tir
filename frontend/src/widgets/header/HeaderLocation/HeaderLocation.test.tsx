@@ -234,9 +234,13 @@ describe('HeaderLocation — окошко контактов', () => {
       'href',
       'tel:+78152601270'
     );
-    // Привязанный к сотруднику менеджер — на сайте только имя из аккаунта, без фамилии
+    // Привязанный к сотруднику менеджер — одной строкой, на сайте только имя из аккаунта,
+    // без фамилии; чем занимается и контакты — там же
     const anna = within(salon).getByText('Анна').closest('li') as HTMLElement;
     expect(within(salon).queryByText('Анна Иванова')).not.toBeInTheDocument();
+    expect(anna).toHaveTextContent(
+      'Менеджер: Анна — Жалюзи и карнизы: замер и договор · +7 (911) 100-10-10 · anna@example.ru'
+    );
     expect(within(anna).getByRole('link', { name: '+7 (911) 100-10-10' })).toHaveAttribute(
       'href',
       'tel:+79111001010'
@@ -245,10 +249,9 @@ describe('HeaderLocation — окошко контактов', () => {
       'href',
       'mailto:anna@example.ru'
     );
-    // Чем занимается менеджер — под именем
-    expect(within(anna).getByText('Жалюзи и карнизы: замер и договор')).toBeInTheDocument();
-    // Менеджер без контактов — только имя
+    // Менеджер без описания и контактов — только имя
     const pyotr = within(salon).getByText('Пётр Смирнов').closest('li') as HTMLElement;
+    expect(pyotr).toHaveTextContent('Менеджер: Пётр Смирнов');
     expect(within(pyotr).queryByRole('link')).not.toBeInTheDocument();
 
     const second = within(dialog as HTMLElement)
@@ -261,29 +264,31 @@ describe('HeaderLocation — окошко контактов', () => {
     expect(dialog).toHaveClass('tooltipWide');
   });
 
-  it('показывает режим работы салона; при действующем особом периоде — и его, и обычный', () => {
+  it('показывает график салона; при действующем особом периоде — график периода и примечание о нём', () => {
     render(<HeaderLocation />);
     hover(screen.getByRole('button', { name: 'г. Мурманск' }));
     pass(200);
 
     const dialog = getDialog() as HTMLElement;
     const first = within(dialog).getByText('Салон на Ленинградской').closest('li') as HTMLElement;
-    // Обычный график — с пометкой «Обычно»
-    expect(within(first).getByText('пн-пт: 11-19 · сб: 12-16 · вс: выходной')).toHaveTextContent(
-      'Обычно: пн-пт: 11-19 · сб: 12-16 · вс: выходной'
+    // Действующий период задаёт график салона; обычный график не повторяется
+    expect(within(first).getByText('График работы салона:').closest('p')).toHaveTextContent(
+      'График работы салона: пн-пт: 10-14 · выходной · выходной'
     );
-    // Особый период: повод, период по-русски и его строки — одним абзацем
-    expect(
-      within(first).getByText('Отпуск · с 1 по 8 июня 2027: пн-пт: 10-14 · выходной · выходной')
-    ).toBeInTheDocument();
+    expect(within(first).queryByText(/пн-пт: 11-19/)).not.toBeInTheDocument();
+    expect(within(first).getByRole('list', { name: 'Примечание' })).toHaveTextContent(
+      'Отпуск — до 8 июня 2027'
+    );
 
-    // Без особого периода — только строки режима салона, без пометки
+    // Без особого периода — недельный график салона, без примечаний
     const second = within(dialog).getByText('Салон «Победа»').closest('li') as HTMLElement;
-    expect(within(second).getByText('пн-пт: 10-20')).toBeInTheDocument();
-    expect(within(second).queryByText(/Обычно/)).not.toBeInTheDocument();
+    expect(within(second).getByText('График работы салона:').closest('p')).toHaveTextContent(
+      'График работы салона: пн-пт: 10-20'
+    );
+    expect(within(second).queryByRole('list', { name: 'Примечание' })).not.toBeInTheDocument();
   });
 
-  it('показывает живой статус: салон открыт — сколько до закрытия; имя менеджера — из аккаунта', () => {
+  it('живой статус — в строке названия; сегодня выходной у менеджера — без строки об этом', () => {
     const now = Date.now();
     mockUsePublicContacts.mockReturnValue(
       contactsResult({
@@ -303,18 +308,10 @@ describe('HeaderLocation — окошко контактов', () => {
               },
               nextOpenAt: null,
               holidays: [],
+              temporaryWorkingHours: [],
               schedule: {
                 weeklyLines: ['пн-пт: 11-19', 'сб: 12-16', 'вс: выходной'],
-                employees: [{ managerId: 'm2', lines: ['пн-вс: 11-19'] }],
-                changes: [
-                  {
-                    date: '2027-06-03',
-                    managerId: 'm2',
-                    kind: 'approved_day_off',
-                    startTime: null,
-                    endTime: null,
-                  },
-                ],
+                deviations: [],
               },
             },
           ],
@@ -328,15 +325,73 @@ describe('HeaderLocation — окошко контактов', () => {
     const salon = within(getDialog() as HTMLElement)
       .getByText('Салон на Ленинградской')
       .closest('li') as HTMLElement;
-    expect(within(salon).getByText(/^Открыто · закроется через 3 часа · в/)).toBeInTheDocument();
-    // Индивидуальный график менеджера — под именем без фамилии
-    expect(within(salon).getByText(/пн-вс: 11-19$/)).toHaveTextContent(
-      'Пётр Смирнов: пн-вс: 11-19'
+    expect(within(salon).getByText('Салон на Ленинградской')).toHaveTextContent(
+      /^Салон на Ленинградской — сегодня открыто, закроется через 3 часа · в /
     );
-    // Согласованный выходной сегодня — в окошке
-    expect(
-      within(salon).getByText('Сегодня: Пётр Смирнов — выходной (плавающий)')
-    ).toBeInTheDocument();
+    expect(within(salon).getByText('График работы салона:').closest('p')).toHaveTextContent(
+      'График работы салона: пн-пт: 11-19 · сб: 12-16 · вс: выходной'
+    );
+    // Название со статусом, адрес, телефон, два менеджера и график — ничего лишнего:
+    // сегодняшние выходные менеджеров и график офиса отдельной строкой не показываются
+    expect(salon.querySelectorAll('p, li')).toHaveLength(5);
+    expect(within(salon).queryByText(/Сегодня:/)).not.toBeInTheDocument();
+    expect(within(salon).queryByText(/плавающий/)).not.toBeInTheDocument();
+  });
+
+  it('салон сегодня закрыт — в строке названия, когда откроется; праздник — в примечании', () => {
+    jest.setSystemTime(new Date('2026-12-23T11:00:00Z'));
+    mockUsePublicContacts.mockReturnValue(
+      contactsResult({
+        data: {
+          page: null,
+          salons: [
+            {
+              ...salons[0],
+              today: {
+                date: '2026-12-23',
+                isOpen: false,
+                opensAt: null,
+                closesAt: null,
+                closedKind: 'approved_day_off',
+                holidayTitle: null,
+                managers: [],
+              },
+              nextOpenAt: '2026-12-24T07:15:00.000Z',
+              holidays: [{ title: 'Новый год!', dateFrom: '2026-12-31', dateTo: '2027-01-10' }],
+              temporaryWorkingHours: [],
+              schedule: {
+                weeklyLines: ['пн: выходной', 'вт-пт: 10:15-17:30', 'сб: 12-16', 'вс: выходной'],
+                deviations: [],
+              },
+            },
+          ],
+        },
+      })
+    );
+    render(<HeaderLocation />);
+    hover(screen.getByRole('button', { name: 'г. Мурманск' }));
+    pass(200);
+
+    const salon = within(getDialog() as HTMLElement)
+      .getByText('Салон на Ленинградской')
+      .closest('li') as HTMLElement;
+    expect(within(salon).getByText('Салон на Ленинградской')).toHaveTextContent(
+      'Салон на Ленинградской — сегодня закрыто, откроется завтра в 10:15'
+    );
+    expect(within(salon).getByText('График работы салона:').closest('p')).toHaveTextContent(
+      'График работы салона: пн: выходной · вт-пт: 10:15-17:30 · сб: 12-16 · вс: выходной'
+    );
+    expect(within(salon).getByRole('list', { name: 'Примечание' })).toHaveTextContent(
+      '31 декабря – 10 января салон закрыт — Новый год!'
+    );
+    // Порядок строк: название со статусом, адрес, телефон, менеджеры, график с примечанием
+    expect(Array.from(salon.children).map((child) => child.className)).toEqual([
+      'salonName',
+      'salonAddress',
+      'salonPhone',
+      'managers',
+      'schedule compact',
+    ]);
   });
 
   it('салон без режима работы (старый бэкенд) — окошко без строк режима', () => {

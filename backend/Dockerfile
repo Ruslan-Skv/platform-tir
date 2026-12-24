@@ -133,6 +133,12 @@ RUN chown -R nestjs:nodejs /app
 
 USER nestjs
 
+# Строки кода проекта — индикатор на дашборде админки (только суперадмин). Исходников всего проекта
+# в образе нет: число считает CI (scripts/count-loc.mjs) и передаёт build-arg PROJECT_LOC.
+# Стоит после слоёв с COPY, чтобы смена числа не сбрасывала кэш слоёв выше.
+ARG PROJECT_LOC
+ENV PROJECT_LOC=${PROJECT_LOC}
+
 EXPOSE 3001
 
 # Run migrations then start the app

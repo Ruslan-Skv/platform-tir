@@ -54,6 +54,21 @@
   gap: var(--admin-space-md);
 }
 
+/* Заголовок и индикатор строк кода — одна группа слева; кнопка настроек остаётся у правого края. */
+.heroHeading {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--admin-space-sm) var(--admin-space-md);
+  min-width: 0;
+}
+
+/* Заголовок не растягивается — индикатор встаёт сразу справа от него */
+.heroHeading .title {
+  flex: 0 1 auto;
+}
+
 .title {
   font-size: var(--admin-font-size-2xl);
   font-weight: 700;

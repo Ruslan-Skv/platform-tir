@@ -1,14 +1,16 @@
 /**
- * Режим работы салона на сайте: живой статус с отсчётом, недельный график, особые периоды,
- * праздники, индивидуальные графики менеджеров и ближайшие изменения — полный вид (страница
- * «Контакты») и компактный (окошко в шапке). «Сейчас» — фиксированный момент: четверг
- * 3 июня 2027, 11:30 по Москве.
+ * Режим работы салона на сайте: живой статус в строке названия («Салон Гермес — сегодня
+ * закрыто, откроется завтра в 10:15»), график салона («График работы салона: …») и примечания
+ * к нему. Полный вид (страница «Контакты») и компактный (окошко в шапке) — одни и те же
+ * строки. «Сейчас» — фиксированный момент: среда 23 декабря 2026, 14:00 по Москве.
  */
 import { act, render, screen, within } from '@testing-library/react';
 
+import { renderToString } from 'react-dom/server';
+
 import { SalonOpenStatus } from './SalonOpenStatus';
 import type { SalonScheduleSalon } from './SalonSchedule';
-import { SalonSchedule } from './SalonSchedule';
+import { SalonSchedule, getSalonScheduleInfo } from './SalonSchedule';
 
 // Объявление функцией: jest поднимает jest.mock выше остальных строк, фабрика должна видеть её сразу
 function mockCssProxy() {
@@ -22,70 +24,41 @@ function mockCssProxy() {
 
 jest.mock('./SalonSchedule.module.css', mockCssProxy);
 
-/** 3 июня 2027, 11:30 по Москве — салон открыт (9:00–18:00). */
-const NOW = new Date('2027-06-03T08:30:00Z');
+/** 23 декабря 2026 (среда), 14:00 по Москве */
+const NOW = new Date('2026-12-23T11:00:00Z');
 
-const manager = (id: string, name: string, displayName?: string) => ({
-  id,
-  name,
-  displayName,
-  phone: null,
-  email: null,
-  responsibilities: null,
-  photoUrl: null,
-  sortOrder: 0,
-});
-
+/** Салон «Гермес» со скриншота: единственный менеджер со своим графиком, сегодня у неё выходной. */
 const salon: SalonScheduleSalon = {
-  managers: [manager('m1', 'Иванова Анна', 'Анна'), manager('m2', 'Пётр')],
   workingHours: null,
-  temporaryWorkingHours: [
-    {
-      title: 'Отпуск',
-      dateFrom: '2027-06-01',
-      dateTo: '2027-06-08',
-      weekdays: 'пн-пт: 10-14',
-      saturday: null,
-      sunday: null,
-      active: true,
-    },
-    {
-      title: 'Ремонт',
-      dateFrom: '2027-06-20',
-      dateTo: '2027-06-21',
-      weekdays: null,
-      saturday: null,
-      sunday: null,
-      active: false,
-    },
-  ],
+  temporaryWorkingHours: [],
   today: {
-    date: '2027-06-03',
-    isOpen: true,
-    opensAt: '2027-06-03T06:00:00.000Z',
-    closesAt: '2027-06-03T15:00:00.000Z',
-    closedKind: null,
+    date: '2026-12-23',
+    isOpen: false,
+    opensAt: null,
+    closesAt: null,
+    closedKind: 'approved_day_off',
     holidayTitle: null,
     managers: [],
   },
-  nextOpenAt: '2027-06-04T06:00:00.000Z',
-  holidays: [{ title: 'День России', dateFrom: '2027-06-12', dateTo: '2027-06-12' }],
+  // Завтра, 10:15 по Москве
+  nextOpenAt: '2026-12-24T07:15:00.000Z',
+  holidays: [{ title: 'Новый год!', dateFrom: '2026-12-31', dateTo: '2027-01-10' }],
   schedule: {
-    weeklyLines: ['пн-пт: 9-18', 'сб: 10-17', 'вс: выходной'],
-    employees: [{ managerId: 'm2', lines: ['пн-вс: 11-19'] }],
-    changes: [
-      { date: '2027-06-03', managerId: 'm1', kind: 'late', startTime: '13:00', endTime: null },
-      {
-        date: '2027-06-04',
-        managerId: 'm2',
-        kind: 'approved_day_off',
-        startTime: null,
-        endTime: null,
-      },
-      { date: '2027-06-05', managerId: null, kind: 'closed', startTime: null, endTime: null },
+    weeklyLines: ['пн: выходной', 'вт-пт: 10:15-17:30', 'сб: 12-16', 'вс: выходной'],
+    deviations: [
+      { kind: 'closed', closedKind: 'vacation', dateFrom: '2026-12-25', dateTo: '2026-12-25' },
     ],
   },
 };
+
+const SCHEDULE_LINE =
+  'График работы салона: пн: выходной · вт-пт: 10:15-17:30 · сб: 12-16 · вс: выходной';
+
+function noteTexts(container: HTMLElement): string[] {
+  return within(container)
+    .getAllByRole('listitem')
+    .map((item) => item.textContent);
+}
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -96,138 +69,234 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-describe('SalonSchedule — полный вид', () => {
-  it('живой статус: открыто, сколько до закрытия и во сколько', () => {
-    render(<SalonSchedule salon={salon} />);
-    expect(
-      screen.getByText('Открыто · закроется через 6 часов 30 минут · в 18:00')
-    ).toBeInTheDocument();
-  });
+describe('SalonSchedule — график салона и примечания к нему', () => {
+  it('график, по которому салон реально работает, — одной строкой; примечания — по дате начала', () => {
+    const { container } = render(<SalonSchedule salon={salon} />);
 
-  it('статус пересчитывается со временем', () => {
-    render(<SalonSchedule salon={salon} />);
-    act(() => {
-      jest.advanceTimersByTime(30 * 60_000);
-    });
-    expect(screen.getByText('Открыто · закроется через 6 часов · в 18:00')).toBeInTheDocument();
-  });
-
-  it('недельный график, особые периоды, праздники, графики менеджеров и изменения', () => {
-    render(<SalonSchedule salon={salon} />);
-
-    const weekly = within(screen.getByRole('list', { name: 'График по дням недели' })).getAllByRole(
-      'listitem'
-    );
-    expect(weekly.map((item) => item.textContent)).toEqual([
-      'пн-пт: 9-18',
-      'сб: 10-17',
-      'вс: выходной',
-    ]);
-
-    // Действующий период — «Отпуск», будущий — «Ремонт» с закрытым салоном
-    expect(screen.getByText('Отпуск · с 1 по 8 июня 2027')).toBeInTheDocument();
-    expect(screen.getByText('Ремонт · с 20 по 21 июня 2027')).toBeInTheDocument();
-    expect(screen.getByText('Салон закрыт', { selector: 'p' })).toBeInTheDocument();
-
-    expect(screen.getByText('Праздничные дни — салон закрыт')).toBeInTheDocument();
-    expect(screen.getByText('12 июня — День России')).toBeInTheDocument();
-
-    // Имя менеджера на сайте — без фамилии
-    expect(screen.getByText('Индивидуальный график менеджеров')).toBeInTheDocument();
-    expect(screen.getByText(/пн-вс: 11-19$/)).toHaveTextContent('Пётр: пн-вс: 11-19');
-
-    const changes = screen.getByText('Ближайшие изменения').nextElementSibling as HTMLElement;
-    expect(
-      within(changes)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent)
-    ).toEqual([
-      'сегодня — Анна — с 13:00 (поздний выход)',
-      'завтра — Пётр — выходной (плавающий)',
-      'в субботу: салон закрыт — у всех менеджеров выходной',
+    const line = screen.getByText('График работы салона:').closest('p');
+    expect(line).toHaveTextContent(SCHEDULE_LINE);
+    expect(screen.getByRole('list', { name: 'Примечание' })).toBeInTheDocument();
+    expect(noteTexts(container)).toEqual([
+      '25 декабря салон закрыт — отпуск',
+      '31 декабря – 10 января салон закрыт — Новый год!',
     ]);
   });
 
-  it('нет графика и данных о сегодняшнем дне — пустой блок', () => {
+  it('компактный вид (окошко в шапке) — те же строки, только с классом компактности', () => {
+    const { container } = render(<SalonSchedule salon={salon} compact />);
+
+    expect(container.firstChild).toHaveClass('compact');
+    expect(screen.getByText('График работы салона:').closest('p')).toHaveTextContent(SCHEDULE_LINE);
+    expect(noteTexts(container)).toEqual([
+      '25 декабря салон закрыт — отпуск',
+      '31 декабря – 10 января салон закрыт — Новый год!',
+    ]);
+  });
+
+  it('нет ни графика, ни примечаний — пустой блок', () => {
     const { container } = render(
-      <SalonSchedule salon={{ managers: [], workingHours: null, temporaryWorkingHours: [] }} />
+      <SalonSchedule salon={{ workingHours: null, temporaryWorkingHours: [] }} />
     );
     expect(container.textContent).toBe('');
   });
-});
 
-describe('SalonSchedule — компактный вид (окошко в шапке)', () => {
-  it('статус, обычный график с пометкой, действующий период, график менеджера и изменения за сегодня', () => {
-    render(<SalonSchedule salon={salon} compact />);
+  it('действующий особый период — вместо недельного графика, с датой конца в примечании; будущий — в примечании', () => {
+    const { container } = render(
+      <SalonSchedule
+        salon={{
+          ...salon,
+          holidays: [],
+          schedule: { weeklyLines: salon.schedule!.weeklyLines, deviations: [] },
+          temporaryWorkingHours: [
+            {
+              title: 'Отпуск',
+              dateFrom: '2027-06-01',
+              dateTo: '2027-06-08',
+              weekdays: 'пн-пт: 10-14',
+              saturday: null,
+              sunday: null,
+              active: true,
+            },
+            {
+              // В режиме по офису пустые строки периода — салон закрыт
+              title: 'Ремонт',
+              dateFrom: '2027-06-20',
+              dateTo: '2027-06-21',
+              weekdays: null,
+              saturday: null,
+              sunday: null,
+              active: false,
+            },
+          ],
+        }}
+      />
+    );
 
-    expect(
-      screen.getByText('Открыто · закроется через 6 часов 30 минут · в 18:00')
-    ).toBeInTheDocument();
-    const usual = screen.getByText('пн-пт: 9-18 · сб: 10-17 · вс: выходной');
-    expect(usual).toHaveTextContent('Обычно: пн-пт: 9-18 · сб: 10-17 · вс: выходной');
-    expect(screen.getByText('Отпуск · с 1 по 8 июня 2027: пн-пт: 10-14')).toBeInTheDocument();
-    expect(screen.getByText(/пн-вс: 11-19$/)).toHaveTextContent('Пётр: пн-вс: 11-19');
-    expect(screen.getByText('Сегодня: Анна — с 13:00 (поздний выход)')).toBeInTheDocument();
-    expect(screen.getByText('Закрыто 12 июня — День России')).toBeInTheDocument();
-
-    // Будущий период и изменения на другие дни — только на странице
-    expect(screen.queryByText(/Ремонт/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/плавающий/)).not.toBeInTheDocument();
+    expect(screen.getByText('График работы салона:').closest('p')).toHaveTextContent(
+      'График работы салона: пн-пт: 10-14'
+    );
+    expect(noteTexts(container)).toEqual([
+      'Отпуск — до 8 июня 2027',
+      'Ремонт · с 20 по 21 июня 2027: салон закрыт',
+    ]);
   });
 
-  it('без действующего периода обычный график — без пометки', () => {
+  it('действующий период без строк — графика нет, салон закрыт до конца периода', () => {
     render(
       <SalonSchedule
         salon={{
           ...salon,
-          temporaryWorkingHours: [],
           holidays: [],
-          schedule: { weeklyLines: ['пн-пт: 9-18'], employees: [], changes: [] },
+          schedule: { weeklyLines: salon.schedule!.weeklyLines, deviations: [] },
+          temporaryWorkingHours: [
+            {
+              title: 'Ремонт',
+              dateFrom: '2026-12-20',
+              dateTo: '2026-12-21',
+              weekdays: null,
+              saturday: null,
+              sunday: null,
+              active: true,
+            },
+          ],
         }}
-        compact
       />
     );
-    expect(screen.getByText('пн-пт: 9-18')).toBeInTheDocument();
-    expect(screen.queryByText(/Обычно/)).not.toBeInTheDocument();
+
+    expect(screen.queryByText('График работы салона:')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Салон закрыт до 21 декабря 2026 — Ремонт',
+    ]);
+  });
+
+  it('старый бэкенд без расчёта по менеджерам — график из строк режима салона', () => {
+    render(
+      <SalonSchedule
+        salon={{
+          workingHours: { weekdays: 'пн-пт: 11-19', saturday: 'сб: 12-16', sunday: 'вс: выходной' },
+          temporaryWorkingHours: [],
+        }}
+      />
+    );
+
+    expect(screen.getByText('График работы салона:').closest('p')).toHaveTextContent(
+      'График работы салона: пн-пт: 11-19 · сб: 12-16 · вс: выходной'
+    );
+    expect(screen.queryByRole('list', { name: 'Примечание' })).not.toBeInTheDocument();
+  });
+
+  it('getSalonScheduleInfo — те же данные без рендера: график, примечания, начало праздника — сегодня', () => {
+    expect(getSalonScheduleInfo(salon)).toEqual({
+      scheduleLines: ['пн: выходной', 'вт-пт: 10:15-17:30', 'сб: 12-16', 'вс: выходной'],
+      notes: [
+        '25 декабря салон закрыт — отпуск',
+        '31 декабря – 10 января салон закрыт — Новый год!',
+      ],
+    });
+
+    // Праздник уже начался — в примечании «до …», и стоит на сегодняшнем дне
+    expect(
+      getSalonScheduleInfo({
+        ...salon,
+        today: {
+          ...salon.today!,
+          date: '2027-01-03',
+          closedKind: 'holiday',
+          holidayTitle: 'Новый год!',
+        },
+        schedule: { weeklyLines: [], deviations: [] },
+      }).notes
+    ).toEqual(['до 10 января салон закрыт — Новый год!']);
   });
 });
 
-describe('SalonOpenStatus — статус салона', () => {
-  const openToday = salon.today!;
+describe('SalonOpenStatus — живой статус в строке названия салона', () => {
+  const title = (
+    today: SalonScheduleSalon['today'],
+    nextOpenAt: SalonScheduleSalon['nextOpenAt']
+  ) => (
+    <p>
+      Салон Гермес
+      <SalonOpenStatus today={today} nextOpenAt={nextOpenAt} />
+    </p>
+  );
 
-  it('до открытия: сколько осталось', () => {
-    jest.setSystemTime(new Date('2027-06-03T04:00:00Z'));
-    render(<SalonOpenStatus today={openToday} nextOpenAt={salon.nextOpenAt} />);
-    expect(screen.getByText('Откроется через 2 часа · в 9:00')).toBeInTheDocument();
+  it('на сервере и при первом рендере — только часы на сегодня, без отсчёта', () => {
+    const html = renderToString(title(salon.today, salon.nextOpenAt));
+    // Тире не остаётся в конце строки названия, точка — в начале следующей: неразрывные пробелы
+    expect(html).toContain('Салон Гермес<span class="status"');
+    expect(html).toContain('>\u00A0— <span class="statusDot"');
+    expect(html).toContain('\u00A0сегодня: закрыто');
+
+    const openToday = {
+      ...salon.today!,
+      isOpen: true,
+      opensAt: '2026-12-23T07:15:00.000Z',
+      closesAt: '2026-12-23T14:30:00.000Z',
+      closedKind: null,
+    };
+    expect(renderToString(title(openToday, null))).toContain('\u00A0сегодня: 10:15–17:30');
   });
 
-  it('после закрытия: когда откроется в следующий раз', () => {
-    jest.setSystemTime(new Date('2027-06-03T16:00:00Z'));
-    render(<SalonOpenStatus today={openToday} nextOpenAt={salon.nextOpenAt} />);
-    expect(screen.getByText('Закрыто · откроется завтра в 9:00')).toBeInTheDocument();
-  });
-
-  it('нерабочий день: причина закрытия и ближайшее открытие', () => {
-    render(
-      <SalonOpenStatus
-        today={{
-          ...openToday,
-          isOpen: false,
-          opensAt: null,
-          closesAt: null,
-          closedKind: 'holiday',
-          holidayTitle: 'Новый год',
-        }}
-        nextOpenAt="2028-01-03T06:00:00.000Z"
-      />
+  it('закрыт сегодня — когда откроется в следующий раз', () => {
+    render(title(salon.today, salon.nextOpenAt));
+    expect(screen.getByText('Салон Гермес')).toHaveTextContent(
+      'Салон Гермес — сегодня закрыто, откроется завтра в 10:15'
     );
-    expect(
-      screen.getByText('Сегодня закрыто · Праздник: Новый год · откроется 3 января в 9:00')
-    ).toBeInTheDocument();
   });
 
-  it('день не определён — статуса нет', () => {
-    const { container } = render(<SalonOpenStatus today={null} nextOpenAt={null} />);
-    expect(container).toBeEmptyDOMElement();
+  it('открыт — сколько до закрытия; пересчитывается со временем', () => {
+    render(
+      title(
+        {
+          ...salon.today!,
+          isOpen: true,
+          opensAt: '2026-12-23T07:15:00.000Z',
+          closesAt: '2026-12-23T14:30:00.000Z',
+          closedKind: null,
+        },
+        null
+      )
+    );
+    // 14:00 → 17:30
+    expect(screen.getByText('Салон Гермес')).toHaveTextContent(
+      'Салон Гермес — сегодня открыто, закроется через 3 часа 30 минут · в 17:30'
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(30 * 60_000);
+    });
+    expect(screen.getByText('Салон Гермес')).toHaveTextContent(
+      'Салон Гермес — сегодня открыто, закроется через 3 часа · в 17:30'
+    );
+  });
+
+  it('ещё не открылся — когда откроется сегодня', () => {
+    jest.setSystemTime(new Date('2026-12-23T07:00:00Z'));
+    render(
+      title(
+        {
+          ...salon.today!,
+          isOpen: true,
+          opensAt: '2026-12-23T09:00:00.000Z',
+          closesAt: '2026-12-23T14:30:00.000Z',
+          closedKind: null,
+        },
+        null
+      )
+    );
+    expect(screen.getByText('Салон Гермес')).toHaveTextContent(
+      'Салон Гермес — сегодня откроется через 2 часа · в 12:00'
+    );
+  });
+
+  it('закрыт дольше двух недель — просто «сегодня закрыто»', () => {
+    render(title(salon.today, null));
+    expect(screen.getByText('Салон Гермес')).toHaveTextContent('Салон Гермес — сегодня закрыто');
+  });
+
+  it('день салона не определён — только название', () => {
+    const { container } = render(title(null, null));
+    expect(container.textContent).toBe('Салон Гермес');
   });
 });

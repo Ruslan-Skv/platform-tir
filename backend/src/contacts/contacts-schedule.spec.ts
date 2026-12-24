@@ -1,20 +1,22 @@
 import { WorkDayLeaveType, WorkDayRequestStatus, WorkDayRequestType } from '@prisma/client';
+import { findPeriodOn } from '../common/utils/effective-periods.helper';
 import type { WeeklySchedule } from '../work-schedule/weekly-schedule.types';
 import {
   closedSalonDay,
-  collectScheduleChanges,
-  employeeOwnSchedule,
+  collectScheduleDeviations,
   findNextOpenAt,
   isoDate,
   parseWorkingHoursInterval,
   resolveEmployeeDay,
   resolveLinesDay,
   resolveSalonDay,
+  salonWeeklySchedule,
   upcomingHolidays,
   weeklyScheduleLines,
   type ScheduleData,
   type ScheduleEmployee,
   type ScheduleHoliday,
+  type SalonManagerSource,
 } from './contacts-schedule';
 
 /** День «ГГГГ-ММ-ДД» — UTC-полночь, как даты @db.Date из базы. */
@@ -82,15 +84,15 @@ const working = (startTime: string, endTime: string) => ({
 const dayOff = () => ({ ...working('09:00', '18:00'), enabled: false });
 
 describe('weeklyScheduleLines', () => {
-  const lines = (entries: Array<[boolean, string, string]>) =>
-    weeklyScheduleLines(
-      Object.fromEntries(
-        entries.map(([enabled, startTime, endTime], index) => [
-          String(index + 1),
-          { enabled, startTime, endTime, gracePeriodMinutes: 10 },
-        ]),
-      ) as WeeklySchedule,
-    );
+  const weekly = (entries: Array<[boolean, string, string]>) =>
+    Object.fromEntries(
+      entries.map(([enabled, startTime, endTime], index) => [
+        String(index + 1),
+        { enabled, startTime, endTime, gracePeriodMinutes: 10 },
+      ]),
+    ) as WeeklySchedule;
+  const lines = (entries: Array<[boolean, string, string]>, adjacentOnly = false) =>
+    weeklyScheduleLines(weekly(entries), { adjacentOnly });
 
   it('будни одним режимом — одной строкой, выходные — одной', () => {
     expect(
@@ -132,6 +134,19 @@ describe('weeklyScheduleLines', () => {
         [false, '10:00', '19:00'],
       ]),
     ).toEqual(['пн, вс: выходной', 'вт-сб: 10-19']);
+  });
+
+  it('adjacentOnly — объединяются только дни подряд, график остаётся в порядке дней недели', () => {
+    const apart: Array<[boolean, string, string]> = [
+      [false, '10:00', '19:00'],
+      [true, '10:00', '19:00'],
+      [true, '10:00', '19:00'],
+      [true, '10:00', '19:00'],
+      [true, '10:00', '19:00'],
+      [true, '10:00', '19:00'],
+      [false, '10:00', '19:00'],
+    ];
+    expect(lines(apart, true)).toEqual(['пн: выходной', 'вт-сб: 10-19', 'вс: выходной']);
   });
 });
 
@@ -336,8 +351,6 @@ describe('день сотрудника', () => {
         ownSchedule: true,
       }),
     );
-    expect(employeeOwnSchedule(own, MONDAY, emptyData())).not.toBeNull();
-    expect(employeeOwnSchedule(employee('u2'), MONDAY, emptyData())).toBeNull();
   });
 });
 
@@ -485,88 +498,214 @@ describe('день салона', () => {
   });
 });
 
-describe('отклонения менеджеров от графика на ближайшие дни', () => {
-  it('заявки и закрытые дни — списком; обычные выходные, совпадающие с выходными офиса, и праздники — нет', () => {
+/** График единственного менеджера салона: пн и вс — выходные, вт-пт 10:15-17:30, сб 12-16. */
+const ownWeekly = {
+  '1': dayOff(),
+  '2': working('10:15', '17:30'),
+  '3': working('10:15', '17:30'),
+  '4': working('10:15', '17:30'),
+  '5': working('10:15', '17:30'),
+  '6': working('12:00', '16:00'),
+  '7': dayOff(),
+};
+
+/** Недельный график салона строками сайта — «пн: выходной», «вт-пт: 10:15-17:30» — как в ответе API. */
+function salonLines(
+  managers: Array<{ id: string; employee: ScheduleEmployee | null }>,
+  data = emptyData(),
+) {
+  return weeklyScheduleLines(salonWeeklySchedule({ office, managers, data, date: MONDAY }), {
+    adjacentOnly: true,
+  });
+}
+
+describe('недельный график салона', () => {
+  it('без менеджеров — график офиса', () => {
+    expect(salonLines([])).toEqual(['пн-пт: 9-18', 'сб-вс: выходной']);
+  });
+
+  it('с единственным менеджером — его индивидуальный график, а не график офиса', () => {
+    expect(salonLines([{ id: 'm1', employee: employee('u1', ownWeekly) }])).toEqual([
+      'пн: выходной',
+      'вт-пт: 10:15-17:30',
+      'сб: 12-16',
+      'вс: выходной',
+    ]);
+  });
+
+  it('несколько менеджеров — объединение часов: с самого раннего прихода до самого позднего ухода', () => {
+    // Второй менеджер без привязки работает по графику офиса (пн-пт 9-18)
+    expect(
+      salonLines([
+        { id: 'm1', employee: employee('u1', ownWeekly) },
+        { id: 'm2', employee: null },
+      ]),
+    ).toEqual(['пн-пт: 9-18', 'сб: 12-16', 'вс: выходной']);
+  });
+
+  it('заявки и отпуска график не меняют — они попадают только в отступления', () => {
+    const data = emptyData();
+    data.requests = [request('u1', WorkDayRequestType.DAY_OFF, '2027-06-08')];
+    data.leaves = [
+      {
+        userId: 'u1',
+        type: WorkDayLeaveType.VACATION,
+        dateFrom: day('2027-06-07'),
+        dateTo: day('2027-06-30'),
+      },
+    ];
+
+    expect(salonLines([{ id: 'm1', employee: employee('u1', ownWeekly) }], data)).toEqual([
+      'пн: выходной',
+      'вт-пт: 10:15-17:30',
+      'сб: 12-16',
+      'вс: выходной',
+    ]);
+  });
+
+  it('соседние выходные — одной строкой, даже если в графике менеджера у них записано разное время', () => {
+    expect(
+      salonLines([
+        {
+          id: 'm1',
+          employee: employee('u1', {
+            '1': working('10:15', '17:30'),
+            '2': working('10:15', '17:30'),
+            '3': working('10:15', '17:30'),
+            '4': working('10:15', '17:30'),
+            '5': working('10:15', '17:30'),
+            '6': { ...working('11:00', '19:00'), enabled: false },
+            '7': { ...working('12:00', '16:00'), enabled: false },
+          }),
+        },
+      ]),
+    ).toEqual(['пн-пт: 10:15-17:30', 'сб-вс: выходной']);
+  });
+});
+
+describe('отступления салона от недельного графика на ближайшие дни', () => {
+  const julia: SalonManagerSource = { id: 'm1', employee: employee('u1', ownWeekly) };
+  /** Среда — «сегодня»; примечания считаются с завтрашнего дня */
+  const WEDNESDAY = day('2027-06-09');
+  const deviations = (
+    data: ScheduleData,
+    options: { holidays?: ScheduleHoliday[]; managers?: SalonManagerSource[] } = {},
+  ) =>
+    collectScheduleDeviations({
+      from: WEDNESDAY,
+      office,
+      managers: options.managers ?? [julia],
+      data,
+      isShownSeparately: (date) => findPeriodOn(options.holidays ?? [], date) !== null,
+    });
+  const closed = (dateFrom: string, dateTo: string, closedKind: string) => ({
+    kind: 'closed',
+    closedKind,
+    dateFrom,
+    dateTo,
+  });
+  const hours = (dateFrom: string, dateTo: string, startTime: string, endTime: string) => ({
+    kind: 'hours',
+    startTime,
+    endTime,
+    dateFrom,
+    dateTo,
+  });
+  const dayOffOn = (...dates: string[]) =>
+    dates.map((date) => request('u1', WorkDayRequestType.DAY_OFF, date));
+
+  it('сегодняшний день и обычные по графику выходные — не в примечаниях', () => {
+    const data = emptyData();
+    // Сегодня (9 июня) у менеджера выходной; 13 и 14 июня (вс, пн) — выходные по графику
+    data.requests = dayOffOn('2027-06-09');
+
+    expect(deviations(data)).toEqual([]);
+  });
+
+  it('закрытый рабочий день и день с другими часами — двумя примечаниями', () => {
     const data = emptyData();
     data.requests = [
-      request('u1', WorkDayRequestType.LATE_ARRIVAL, '2027-06-07', { proposedEndTime: '13:00' }),
-      request('u1', WorkDayRequestType.EARLY_LEAVE, '2027-06-08', { proposedEndTime: '14:00' }),
-      request('u2', WorkDayRequestType.DAY_OFF, '2027-06-09'),
-      request('u2', WorkDayRequestType.DAY_OFF, '2027-06-10'),
-      request('u1', WorkDayRequestType.DAY_OFF, '2027-06-10'),
-      // В праздник — не показываем: салон закрыт целиком
+      ...dayOffOn('2027-06-10'),
+      // В пятницу менеджер придёт к 13:00 и уйдёт в 15:00
       request('u1', WorkDayRequestType.LATE_ARRIVAL, '2027-06-11', { proposedEndTime: '13:00' }),
+      request('u1', WorkDayRequestType.EARLY_LEAVE, '2027-06-11', { proposedEndTime: '15:00' }),
     ];
-    data.holidays = [holiday('День России', '2027-06-11', '2027-06-11')];
-    // У второго сотрудника индивидуальный график со вторника по субботу — понедельник у него выходной
-    const u2 = employee('u2', {
-      '1': dayOff(),
-      '2': working('09:00', '18:00'),
-      '3': working('09:00', '18:00'),
-      '4': working('09:00', '18:00'),
-      '5': working('09:00', '18:00'),
-      '6': working('09:00', '18:00'),
-      '7': dayOff(),
-    });
 
-    const changes = collectScheduleChanges({
-      from: MONDAY,
-      office,
-      managers: [
-        { id: 'm1', employee: employee('u1') },
-        { id: 'm2', employee: u2 },
-      ],
-      data,
-    });
-
-    // В каждый день — сначала первый менеджер, потом второй
-    expect(changes).toEqual([
-      { date: '2027-06-07', managerId: 'm1', kind: 'late', startTime: '13:00', endTime: null },
-      { date: '2027-06-07', managerId: 'm2', kind: 'day_off', startTime: null, endTime: null },
-      {
-        date: '2027-06-08',
-        managerId: 'm1',
-        kind: 'early_leave',
-        startTime: null,
-        endTime: '14:00',
-      },
-      {
-        date: '2027-06-09',
-        managerId: 'm2',
-        kind: 'approved_day_off',
-        startTime: null,
-        endTime: null,
-      },
-      // 10 июня у обоих выходной, непривязанных менеджеров нет — салон закрыт
-      {
-        date: '2027-06-10',
-        managerId: 'm1',
-        kind: 'approved_day_off',
-        startTime: null,
-        endTime: null,
-      },
-      {
-        date: '2027-06-10',
-        managerId: 'm2',
-        kind: 'approved_day_off',
-        startTime: null,
-        endTime: null,
-      },
-      { date: '2027-06-10', managerId: null, kind: 'closed', startTime: null, endTime: null },
-      // 11 июня — праздник; 12 и 13 июня — выходные офиса
+    expect(deviations(data)).toEqual([
+      closed('2027-06-10', '2027-06-10', 'approved_day_off'),
+      hours('2027-06-11', '2027-06-11', '13:00', '15:00'),
     ]);
+  });
+
+  it('пока работает другой менеджер с обычными часами — салон работает по графику', () => {
+    const data = emptyData();
+    data.requests = dayOffOn('2027-06-10');
+
+    // Второй менеджер без привязки работает по графику офиса (9-18) — как и салон вместе с ним
+    expect(deviations(data, { managers: [julia, { id: 'm2', employee: null }] })).toEqual([]);
+  });
+
+  it('отпуск — одним диапазоном через обычные выходные; рабочий день между выходными разрывает диапазон', () => {
+    const vacation = emptyData();
+    vacation.leaves = [
+      {
+        userId: 'u1',
+        type: WorkDayLeaveType.VACATION,
+        dateFrom: day('2027-06-10'),
+        dateTo: day('2027-06-16'),
+      },
+    ];
+    // 10 (чт) и 11 (пт) — отпуск, 12 (сб) и 13 (вс), 14 (пн) — выходные по графику, 15–16 — отпуск
+    expect(deviations(vacation)).toEqual([closed('2027-06-10', '2027-06-16', 'vacation')]);
+
+    const split = emptyData();
+    // 11 июня (пт) — обычный рабочий день между выходными
+    split.requests = dayOffOn('2027-06-10', '2027-06-15');
+    expect(deviations(split)).toEqual([
+      closed('2027-06-10', '2027-06-10', 'approved_day_off'),
+      closed('2027-06-15', '2027-06-15', 'approved_day_off'),
+    ]);
+  });
+
+  it('праздник — отдельное примечание: в отступления не попадает и разрывает диапазон', () => {
+    const data = emptyData();
+    data.leaves = [
+      {
+        userId: 'u1',
+        type: WorkDayLeaveType.VACATION,
+        dateFrom: day('2027-06-10'),
+        dateTo: day('2027-06-16'),
+      },
+    ];
+
+    // 14 июня (пн) — праздник: отпуск до него и после — двумя диапазонами
+    expect(
+      deviations(data, { holidays: [holiday('День России', '2027-06-14', '2027-06-14')] }),
+    ).toEqual([
+      closed('2027-06-10', '2027-06-12', 'vacation'),
+      closed('2027-06-15', '2027-06-16', 'vacation'),
+    ]);
+  });
+
+  it('на завтра и ещё 10 дней: одиннадцатый день уже не показываем', () => {
+    const data = emptyData();
+    // 19 июня (сб) — десятый день, 22 июня (вт) — тринадцатый
+    data.requests = dayOffOn('2027-06-19', '2027-06-22');
+
+    expect(deviations(data)).toEqual([closed('2027-06-19', '2027-06-19', 'approved_day_off')]);
   });
 });
 
 describe('праздники вперёд', () => {
-  it('действующие в ближайшие пять недель, включая начавшиеся раньше; по дате начала', () => {
+  it('действующие в ближайшие 10 дней, включая начавшиеся раньше; по дате начала', () => {
     const holidays = [
       holiday('День России', '2027-06-11', '2027-06-11'),
-      holiday('Далёкий', '2027-08-20', '2027-08-21'),
+      holiday('Далёкий', '2027-07-20', '2027-07-21'),
       holiday('Прошедший', '2027-05-01', '2027-06-01'),
       holiday('Длящийся', '2027-06-01', '2027-06-10'),
-      // Ровно через 35 дней — ещё показываем
-      holiday('На границе', '2027-07-12', '2027-07-12'),
+      // Ровно через 10 дней — ещё показываем, через 11 — уже нет
+      holiday('На границе', '2027-06-17', '2027-06-17'),
+      holiday('За границей', '2027-06-18', '2027-06-18'),
     ];
 
     expect(upcomingHolidays(holidays, MONDAY).map((h) => h.title)).toEqual([

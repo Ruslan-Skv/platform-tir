@@ -37,6 +37,7 @@ import {
   type TemporaryWorkingHours,
   type WorkingHours,
   getWorkingHoursLines,
+  shownTemporaryWorkingHours,
 } from '@/shared/lib/working-hours';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
 import { useAdminSaveFeedback } from '@/shared/ui/admin/useAdminSaveFeedback';
@@ -539,8 +540,9 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
   const employeeOptions = [...employees, ...missingEmployees];
   const selectedOffice = officeOptions.find((office) => office.id === form.officeId) ?? null;
 
-  // Предпросмотр сайта — по сохранённым данным; закончившиеся особые периоды не показываем.
-  // Ручные строки — с подстановкой общего режима из подвала вместо пустых, как в публичной выдаче
+  // Предпросмотр сайта — по сохранённым данным: особые периоды — как в публичной выдаче,
+  // действующие сегодня и начинающиеся в ближайшие дни. Ручные строки — с подстановкой общего
+  // режима из подвала вместо пустых, как на сайте
   const previewWorkingHours: WorkingHours = {
     weekdays: saved?.workingHours?.weekdays ?? general.weekdays,
     saturday: saved?.workingHours?.saturday ?? general.saturday,
@@ -548,20 +550,20 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
   };
   const previewSalon: SalonScheduleSalon | null = saved
     ? {
-        managers: saved.managers,
         workingHours: previewWorkingHours,
-        temporaryWorkingHours: (saved.temporaryWorkingHours ?? [])
-          .filter((hours) => !hours.dateTo || hours.dateTo >= today)
-          .map((hours) =>
-            saved.workingHoursMode === 'MANUAL'
-              ? {
-                  ...hours,
-                  weekdays: hours.weekdays ?? previewWorkingHours.weekdays,
-                  saturday: hours.saturday ?? previewWorkingHours.saturday,
-                  sunday: hours.sunday ?? previewWorkingHours.sunday,
-                }
-              : hours
-          ),
+        temporaryWorkingHours: shownTemporaryWorkingHours(
+          saved.temporaryWorkingHours ?? [],
+          today
+        ).map((hours) =>
+          saved.workingHoursMode === 'MANUAL'
+            ? {
+                ...hours,
+                weekdays: hours.weekdays ?? previewWorkingHours.weekdays,
+                saturday: hours.saturday ?? previewWorkingHours.saturday,
+                sunday: hours.sunday ?? previewWorkingHours.sunday,
+              }
+            : hours
+        ),
         today: saved.today,
         nextOpenAt: saved.nextOpenAt,
         holidays: saved.holidays,
@@ -738,7 +740,8 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
               <p className={styles.hint}>
                 Режим берётся из «Рабочих дней»: недельный график офиса, индивидуальные графики
                 привязанных менеджеров, их согласованные выходные, отпуска и поздние выходы. Салон
-                открыт, пока работает хотя бы один менеджер.
+                открыт, пока работает хотя бы один менеджер. На сайте показывается график, по
+                которому салон реально работает, — по менеджерам, а не график офиса.
               </p>
               <label className={styles.field}>
                 <span>Офис</span>
@@ -793,7 +796,8 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
           </label>
           <p className={styles.hint}>
             В праздничные дни салоны закрыты. Включите, если этот салон в праздники работает, —
-            тогда он открыт по обычному графику. Праздники задаются в списке контактов.
+            тогда он открыт по обычному графику. Праздники задаются в списке контактов; ближайшие
+            сайт показывает в примечании к графику — за 10 дней.
           </p>
         </section>
 
@@ -810,8 +814,8 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
             </button>
           </div>
           <p className={styles.hint}>
-            На время отпуска или праздников. Пока период действует, на сайте показываются и он, и
-            обычный график салона.{' '}
+            На время отпуска или праздников. На сайте период показан в примечании к графику — за 10
+            дней до начала, а пока действует — вместо обычного графика салона.{' '}
             {isOfficeMode
               ? 'Пустая строка периода — салон закрыт в этот день.'
               : 'Пустая строка периода — как в стандартном режиме.'}

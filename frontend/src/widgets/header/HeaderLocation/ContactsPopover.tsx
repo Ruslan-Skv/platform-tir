@@ -8,14 +8,13 @@ import Link from 'next/link';
 
 import type { UseQueryResult } from '@tanstack/react-query';
 
-import { SalonSchedule } from '@/features/contacts/SalonSchedule';
+import { SalonOpenStatus, SalonSchedule } from '@/features/contacts/SalonSchedule';
 import { companyInfo } from '@/shared/constants/footer';
 import {
   type ContactSalonInfo,
   type PublicContactsData,
   formatContactPhoneHref,
 } from '@/shared/lib/contacts';
-import { getWorkingHoursLines } from '@/shared/lib/working-hours';
 
 import styles from './ContactsPopover.module.css';
 
@@ -26,22 +25,17 @@ export interface ContactsPopoverProps {
   onClose: () => void;
 }
 
-/** Режим работы салона в окошке — компактно: статус, график одной строкой, изменения на сегодня. */
-function PopoverWorkingHours({ salon }: { salon: ContactSalonInfo }) {
-  const lines = salon.schedule?.weeklyLines ?? getWorkingHoursLines(salon.workingHours);
-  if (lines.length === 0 && !salon.today) return null;
-  return <SalonSchedule salon={salon} compact />;
-}
-
 /** Имя менеджера на сайте: имя сотрудника из аккаунта (без фамилии), иначе — введённое вручную. */
 function managerName(manager: ContactSalonInfo['managers'][number]): string {
   return manager.displayName || manager.name;
 }
 
 /**
- * Содержимое окошка контактов локации в шапке — те же данные, что на странице «Контакты»:
- * каждый салон с адресом, телефоном и режимом работы, под ним менеджеры с телефонами
- * и почтой. Пока контакты загружаются или не получены — статус и ссылка на страницу.
+ * Содержимое окошка контактов локации в шапке — о каждом салоне только самое нужное:
+ * название с живым статусом («Салон Гермес — сегодня закрыто, откроется завтра в 10:15»),
+ * адрес, телефон, менеджеры одной строкой («Менеджер: Юлия — чем поможет»), график,
+ * по которому салон реально работает, и примечание о предстоящих изменениях в нём.
+ * Пока контакты загружаются или не получены — статус и ссылка на страницу.
  */
 export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
   const { data, isLoading, isError } = contacts;
@@ -74,7 +68,10 @@ export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
         <ul className={styles.salons}>
           {salons.map((salon) => (
             <li key={salon.id} className={styles.salon}>
-              <p className={styles.salonName}>{salon.name}</p>
+              <p className={styles.salonName}>
+                {salon.name}
+                <SalonOpenStatus today={salon.today} nextOpenAt={salon.nextOpenAt} compact />
+              </p>
               <p className={styles.salonAddress}>
                 <MapPinIcon className={styles.salonAddressIcon} aria-hidden />
                 <span>{salon.address}</span>
@@ -84,19 +81,21 @@ export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
                   {salon.phone}
                 </a>
               ) : null}
-              <PopoverWorkingHours salon={salon} />
               {salon.managers.length > 0 && (
                 <ul className={styles.managers} aria-label="Менеджеры">
                   {salon.managers.map((manager) => (
                     <li key={manager.id} className={styles.manager}>
+                      <span className={styles.managerLabel}>Менеджер:</span>{' '}
                       <span className={styles.managerName}>{managerName(manager)}</span>
                       {manager.responsibilities ? (
                         <span className={styles.managerResponsibilities}>
+                          {'\u00A0— '}
                           {manager.responsibilities}
                         </span>
                       ) : null}
-                      {(manager.phone || manager.email) && (
+                      {manager.phone || manager.email ? (
                         <span className={styles.managerContacts}>
+                          {' · '}
                           {manager.phone ? (
                             <a
                               href={formatContactPhoneHref(manager.phone)}
@@ -105,17 +104,19 @@ export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
                               {manager.phone}
                             </a>
                           ) : null}
+                          {manager.phone && manager.email ? ' · ' : null}
                           {manager.email ? (
                             <a href={`mailto:${manager.email}`} className={styles.managerLink}>
                               {manager.email}
                             </a>
                           ) : null}
                         </span>
-                      )}
+                      ) : null}
                     </li>
                   ))}
                 </ul>
               )}
+              <SalonSchedule salon={salon} compact />
             </li>
           ))}
         </ul>

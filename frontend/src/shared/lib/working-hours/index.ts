@@ -1,4 +1,9 @@
-import { type EffectivePeriod, formatIsoDateRu, toUtcDate } from '@/shared/lib/effective-periods';
+import {
+  type EffectivePeriod,
+  addDaysIso,
+  formatIsoDateRu,
+  toUtcDate,
+} from '@/shared/lib/effective-periods';
 
 /**
  * Режим работы — тремя строками, как в подвале сайта. null — строка не заполнена: на сайте
@@ -14,7 +19,7 @@ export interface WorkingHours {
 /**
  * Временный режим работы на период (отпуск, праздники). Границы периода — «ГГГГ-ММ-ДД»,
  * обе включительны; null — без ограничения с этой стороны. Пока период действует, на сайте
- * показываются и он, и стандартный режим салона.
+ * он показан вместо недельного графика салона, а до начала — в примечании к графику.
  */
 export interface TemporaryWorkingHours extends WorkingHours, EffectivePeriod {
   /** Повод: «Отпуск», «Праздничные дни» */
@@ -34,6 +39,27 @@ export type TemporaryWorkingHoursInput = WorkingHoursInput & {
   dateFrom?: string | null;
   dateTo?: string | null;
 };
+
+/** На сколько дней вперёд сайт показывает примечания к графику: праздники, особые периоды и отклонения от него. */
+export const SCHEDULE_NOTES_DAYS = 10;
+
+/**
+ * Особые периоды, которые сайт показывает рядом с графиком: действующий сегодня и начинающиеся
+ * в ближайшие SCHEDULE_NOTES_DAYS дней. Публичный API присылает уже отобранное — так же
+ * отбираются периоды для предпросмотра в админке.
+ */
+export function shownTemporaryWorkingHours<T extends { active?: boolean; dateFrom: string | null }>(
+  periods: T[],
+  /** Сегодня, «ГГГГ-ММ-ДД» */
+  today: string
+): T[] {
+  const until = addDaysIso(today, SCHEDULE_NOTES_DAYS);
+  return periods.filter(
+    (period) =>
+      period.active ||
+      (period.dateFrom !== null && period.dateFrom > today && period.dateFrom <= until)
+  );
+}
 
 /** Строки режима для показа — только заполненные, в порядке пн-пт, сб, вс. */
 export function getWorkingHoursLines(hours: WorkingHours | null | undefined): string[] {
@@ -63,7 +89,7 @@ function parseIsoDate(iso: string): Date | null {
 }
 
 /** «1 июня», с годом — «1 июня 2027»; неразобранная дата — как есть, ДД.ММ.ГГГГ. */
-function periodDate(iso: string, withYear: boolean): string {
+export function formatPeriodDate(iso: string, withYear: boolean): string {
   const date = parseIsoDate(iso);
   if (!date) return formatIsoDateRu(iso);
   const dayMonth = PERIOD_DAY_MONTH.format(date);
@@ -79,31 +105,31 @@ function periodDate(iso: string, withYear: boolean): string {
 export function formatWorkingHoursPeriod(period: EffectivePeriod): string {
   const { dateFrom, dateTo } = period;
   if (!dateFrom) {
-    return dateTo ? `до ${periodDate(dateTo, true)} включительно` : '';
+    return dateTo ? `до ${formatPeriodDate(dateTo, true)} включительно` : '';
   }
   if (!dateTo) {
-    return `с ${periodDate(dateFrom, true)}`;
+    return `с ${formatPeriodDate(dateFrom, true)}`;
   }
 
   const from = parseIsoDate(dateFrom);
   const to = parseIsoDate(dateTo);
   const parsed = from && to;
   if (parsed && dateFrom === dateTo) {
-    return periodDate(dateTo, true);
+    return formatPeriodDate(dateTo, true);
   }
   // Один год — у конца; один месяц — ещё и день у конца («с 1 по 8 июня 2027»)
   if (parsed && from.getUTCFullYear() === to.getUTCFullYear()) {
     if (from.getUTCMonth() === to.getUTCMonth()) {
-      return `с ${from.getUTCDate()} по ${periodDate(dateTo, true)}`;
+      return `с ${from.getUTCDate()} по ${formatPeriodDate(dateTo, true)}`;
     }
-    return `с ${periodDate(dateFrom, false)} по ${periodDate(dateTo, true)}`;
+    return `с ${formatPeriodDate(dateFrom, false)} по ${formatPeriodDate(dateTo, true)}`;
   }
-  return `с ${periodDate(dateFrom, true)} по ${periodDate(dateTo, true)}`;
+  return `с ${formatPeriodDate(dateFrom, true)} по ${formatPeriodDate(dateTo, true)}`;
 }
 
 /** Диапазон дней — «1 июня», «1–8 июня», «20 декабря – 8 января» (без года и «с … по …»). */
 export function formatDaysRange(dateFrom: string, dateTo: string): string {
-  if (dateFrom === dateTo) return periodDate(dateTo, false);
+  if (dateFrom === dateTo) return formatPeriodDate(dateTo, false);
   const from = parseIsoDate(dateFrom);
   const to = parseIsoDate(dateTo);
   const sameMonth =
@@ -112,9 +138,45 @@ export function formatDaysRange(dateFrom: string, dateTo: string): string {
     from.getUTCFullYear() === to.getUTCFullYear() &&
     from.getUTCMonth() === to.getUTCMonth();
   if (from && sameMonth) {
-    return `${from.getUTCDate()}–${periodDate(dateTo, false)}`;
+    return `${from.getUTCDate()}–${formatPeriodDate(dateTo, false)}`;
   }
-  return `${periodDate(dateFrom, false)} – ${periodDate(dateTo, false)}`;
+  return `${formatPeriodDate(dateFrom, false)} – ${formatPeriodDate(dateTo, false)}`;
+}
+
+/**
+ * Примечание о празднике: «31 декабря – 10 января салон закрыт — Новый год!». Начавшийся
+ * праздник — «до 10 января салон закрыт — …», заканчивающийся сегодня — «сегодня салон закрыт».
+ */
+export function formatHolidayNote(holiday: SalonHoliday, today?: string | null): string {
+  const { dateFrom, dateTo, title } = holiday;
+  let days = formatDaysRange(dateFrom, dateTo);
+  // Праздник уже идёт: прошедшие дни не называем
+  if (today && dateTo === today) {
+    days = 'сегодня';
+  } else if (today && dateFrom < today) {
+    days = `до ${formatPeriodDate(dateTo, false)}`;
+  }
+  return `${days} салон закрыт${title ? ` — ${title}` : ''}`;
+}
+
+/**
+ * Примечание об отступлении от графика: «24–30 декабря салон закрыт — отпуск»,
+ * «25 декабря салон работает с 13:00 до 15:00».
+ */
+export function formatDeviationNote(deviation: ScheduleDeviation): string {
+  const days = formatDaysRange(deviation.dateFrom, deviation.dateTo);
+  if (deviation.kind === 'hours') {
+    return `${days} салон работает с\u00A0${shortClock(deviation.startTime)} до\u00A0${shortClock(
+      deviation.endTime
+    )}`;
+  }
+  const reason =
+    deviation.closedKind === 'vacation'
+      ? 'отпуск'
+      : deviation.closedKind === 'sick'
+        ? 'больничный'
+        : 'у менеджеров выходной';
+  return `${days} салон закрыт — ${reason}`;
 }
 
 /** Как задаётся режим салона: по графику офиса и менеджеров («Рабочие дни») или вручную. */
@@ -152,28 +214,37 @@ export interface SalonDay {
   managers: SalonManagerDay[];
 }
 
-export type ScheduleChangeKind = 'late' | 'early_leave' | DayOffKind | 'closed';
-
-/** Отклонение от графика в ближайшие дни — по менеджеру или по всему салону. */
-export interface ScheduleChange {
-  /** «ГГГГ-ММ-ДД» */
-  date: string;
-  /** null — относится ко всему салону */
-  managerId: string | null;
-  kind: ScheduleChangeKind;
-  /** late — время прихода */
-  startTime: string | null;
-  /** early_leave — время ухода */
-  endTime: string | null;
-}
+/**
+ * Отступление от недельного графика салона в ближайшие дни — диапазон дней с одним отступлением.
+ */
+export type ScheduleDeviation =
+  /** В рабочий по графику день салон закрыт */
+  | {
+      kind: 'closed';
+      closedKind: Exclude<DayOffKind, 'holiday'> | 'mixed';
+      /** «ГГГГ-ММ-ДД», включительно */
+      dateFrom: string;
+      dateTo: string;
+    }
+  /** Салон открыт позже или закрывается раньше, чем по графику */
+  | {
+      kind: 'hours';
+      /** «ЧЧ:ММ» */
+      startTime: string;
+      endTime: string;
+      dateFrom: string;
+      dateTo: string;
+    };
 
 /** Режим салона по данным «Рабочих дней» (когда workingHoursMode = OFFICE). */
 export interface SalonSchedule {
-  /** Недельный график салона: «пн-пт: 9-18», «сб-вс: выходной» */
+  /**
+   * Недельный график, по которому салон реально работает, — по графикам его менеджеров:
+   * «пн: выходной», «вт-пт: 10:15-17:30», «сб: 12-16»
+   */
   weeklyLines: string[];
-  /** Менеджеры, у которых сегодня действует индивидуальный график */
-  employees: Array<{ managerId: string; lines: string[] }>;
-  changes: ScheduleChange[];
+  /** Завтра и ближайшие 10 дней, когда салон закрыт или работает с другими часами */
+  deviations?: ScheduleDeviation[];
 }
 
 /** Праздник — в эти дни салоны закрыты. */
@@ -236,7 +307,7 @@ export function formatDayLabel(isoDate: string, now: Date): string {
   if (dayDiff === 0) return 'сегодня';
   if (dayDiff === 1) return 'завтра';
   if (dayDiff > 1 && dayDiff < 7) return WEEKDAY_ACCUSATIVE[(date.getUTCDay() + 6) % 7]!;
-  return periodDate(isoDate, false);
+  return formatPeriodDate(isoDate, false);
 }
 
 function plural(count: number, one: string, few: string, many: string): string {
@@ -269,7 +340,9 @@ export type SalonOpenStatus =
   | { state: 'open'; closesAt: string }
   /** Закрыт до следующего открытия (после закрытия или в нерабочий день) */
   | { state: 'opens_later'; opensAt: string }
-  /** По строкам ручного режима не определить */
+  /** Закрыт, а когда откроется — неизвестно: закрыт дольше двух недель */
+  | { state: 'closed' }
+  /** День салона не определить (строка ручного режима вроде «по записи») */
   | { state: 'unknown' };
 
 export function getSalonOpenStatus(
@@ -277,9 +350,11 @@ export function getSalonOpenStatus(
   nextOpenAt: string | null | undefined,
   now: Date
 ): SalonOpenStatus {
-  if (!today?.isOpen) {
-    return nextOpenAt ? { state: 'opens_later', opensAt: nextOpenAt } : { state: 'unknown' };
-  }
+  if (!today) return { state: 'unknown' };
+  const closedToday: SalonOpenStatus = nextOpenAt
+    ? { state: 'opens_later', opensAt: nextOpenAt }
+    : { state: 'closed' };
+  if (!today.isOpen) return closedToday;
   const time = now.getTime();
   if (today.opensAt && time < new Date(today.opensAt).getTime()) {
     return { state: 'opens_today', opensAt: today.opensAt };
@@ -287,10 +362,10 @@ export function getSalonOpenStatus(
   if (today.closesAt && time < new Date(today.closesAt).getTime()) {
     return { state: 'open', closesAt: today.closesAt };
   }
-  return nextOpenAt ? { state: 'opens_later', opensAt: nextOpenAt } : { state: 'unknown' };
+  return closedToday;
 }
 
-/** Почему салон сегодня закрыт: «Праздник: Новый год», «Выходной», «У менеджеров выходной». */
+/** Почему салон сегодня закрыт: «Праздник: Новый год», «Выходной», «У менеджеров выходной» — для админки. */
 export function formatClosedReason(today: SalonDay | null | undefined): string | null {
   if (!today || today.isOpen) return null;
   switch (today.closedKind) {
@@ -314,18 +389,21 @@ function through(target: string, now: Date): string {
 }
 
 /**
- * Статус салона одной строкой: «Открыто · закроется через 2 часа · в 18:00»,
- * «Откроется через 20 минут · в 11:00», «Закрыто · откроется завтра в 9:00».
- * null — статус не определить.
+ * Живой статус салона — продолжение строки названия: «Салон Гермес — сегодня закрыто,
+ * откроется завтра в 10:15», «… — сегодня открыто, закроется через 2 часа · в 18:00»,
+ * «… — сегодня откроется через 20 минут · в 11:00». null — статус не определить.
+ * Время не отрывается от предлога: перед ним неразрывный пробел.
  */
 export function formatOpenStatus(status: SalonOpenStatus, now: Date): string | null {
   switch (status.state) {
     case 'opens_today':
-      return `Откроется ${through(status.opensAt, now)} · в ${formatCompanyClock(status.opensAt)}`;
+      return `сегодня откроется ${through(status.opensAt, now)} · в\u00A0${formatCompanyClock(status.opensAt)}`;
     case 'open':
-      return `Открыто · закроется ${through(status.closesAt, now)} · в ${formatCompanyClock(status.closesAt)}`;
+      return `сегодня открыто, закроется ${through(status.closesAt, now)} · в\u00A0${formatCompanyClock(status.closesAt)}`;
     case 'opens_later':
-      return `Закрыто · откроется ${formatDayLabel(companyDate(new Date(status.opensAt)), now)} в ${formatCompanyClock(status.opensAt)}`;
+      return `сегодня закрыто, откроется ${formatDayLabel(companyDate(new Date(status.opensAt)), now)} в\u00A0${formatCompanyClock(status.opensAt)}`;
+    case 'closed':
+      return 'сегодня закрыто';
     default:
       return null;
   }
@@ -334,24 +412,4 @@ export function formatOpenStatus(status: SalonOpenStatus, now: Date): string | n
 /** «9:00» из «09:00» графика — как в строках режима. */
 function shortClock(time: string): string {
   return String(parseInt(time, 10)) + time.slice(2);
-}
-
-/** Отклонение менеджера от графика: «с 13:00 (поздний выход)», «выходной (плавающий)», «отпуск». */
-export function formatManagerChange(change: ScheduleChange): string {
-  switch (change.kind) {
-    case 'late':
-      return `с ${shortClock(change.startTime ?? '0:00')} (поздний выход)`;
-    case 'early_leave':
-      return `до ${shortClock(change.endTime ?? '0:00')} (ранний уход)`;
-    case 'approved_day_off':
-      return 'выходной (плавающий)';
-    case 'day_off':
-      return 'выходной по графику';
-    case 'sick':
-      return 'больничный';
-    case 'vacation':
-      return 'отпуск';
-    default:
-      return 'салон закрыт — у всех менеджеров выходной';
-  }
 }

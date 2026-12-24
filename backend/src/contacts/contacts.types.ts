@@ -1,6 +1,6 @@
 import { ContactWorkingHoursMode } from '@prisma/client';
 
-import type { SalonDay, ScheduleChange } from './contacts-schedule';
+import type { SalonDay, ScheduleDeviation } from './contacts-schedule';
 
 /** Форма ответа API контактов: как данные салонов и страницы выглядят для фронта. */
 
@@ -63,12 +63,13 @@ export interface ContactHolidayData {
 
 /** Режим салона по данным «Рабочих дней» — только когда workingHoursMode = OFFICE */
 export interface SalonScheduleData {
-  /** Недельный график салона («пн-пт: 9-18», «сб-вс: выходной») */
+  /**
+   * Недельный график, по которому салон реально работает («пн: выходной», «вт-пт: 10:15-17:30»), —
+   * по графикам его менеджеров; без привязанного офиса — строки режима салона.
+   */
   weeklyLines: string[];
-  /** Менеджеры, у которых сегодня действует индивидуальный график, — с их строками графика */
-  employees: Array<{ managerId: string; lines: string[] }>;
-  /** Отклонения менеджеров от графика на сегодня и ближайшие дни: выходные, поздние выходы и т.п. */
-  changes: ScheduleChange[];
+  /** Ближайшие дни (завтра и ещё 10 дней), когда салон закрыт или работает с другими часами */
+  deviations: ScheduleDeviation[];
 }
 
 export interface ContactSalonData {
@@ -91,7 +92,7 @@ export interface ContactSalonData {
   /**
    * Особые периоды поверх обычного режима (работа в праздник, ремонт, отпуск салона).
    * В админке — все, с признаком active; в публичной выдаче — действующие сегодня
-   * или начинающиеся в ближайшие пять недель.
+   * или начинающиеся в ближайшие 10 дней.
    */
   temporaryWorkingHours: TemporaryWorkingHoursData[];
   /**
@@ -101,7 +102,7 @@ export interface ContactSalonData {
   today: SalonDay | null;
   /** Ближайшее открытие после сегодняшнего дня (ISO); null — в ближайшие две недели не открывается */
   nextOpenAt: string | null;
-  /** Праздники в ближайшие пять недель, когда салон закрыт (пусто, если салон работает в праздники) */
+  /** Праздники в ближайшие 10 дней, когда салон закрыт (пусто, если салон работает в праздники) */
   holidays: ContactHolidayData[];
   schedule: SalonScheduleData | null;
   sortOrder: number;
