@@ -5,7 +5,7 @@
  * Преимущества (features) — только на фронтенде. Редактируйте здесь.
  */
 
-export type HeroSlideShowMode = 'auto' | 'manual' | 'static';
+export type HeroSlideShowMode = 'auto' | 'manual' | 'static' | 'dissolve';
 
 export interface HeroConfig {
   block: {

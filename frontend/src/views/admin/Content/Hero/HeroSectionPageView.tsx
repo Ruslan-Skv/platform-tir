@@ -124,7 +124,8 @@ export function HeroSectionPageView({ model }: HeroSectionPageViewProps) {
           <p className={styles.hint}>
             <strong>Авто</strong> — слайды меняются по таймеру. <strong>Вручную</strong> —
             переключение только по клику на точки. <strong>Один слайд</strong> — показывается только
-            первый слайд без карусели.
+            первый слайд без карусели. <strong>Распад на пиксели</strong> — фото около 6 секунд
+            остаётся в покое, затем мягко рассыпается на пиксели и из них собирается следующее.
           </p>
         </div>
         <div className={styles.formGroup}>

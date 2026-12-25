@@ -6,7 +6,7 @@ import * as fs from 'fs';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads', 'hero');
 
-export type HeroSlideShowMode = 'auto' | 'manual' | 'static';
+export type HeroSlideShowMode = 'auto' | 'manual' | 'static' | 'dissolve';
 
 export interface HeroData {
   block: {
@@ -35,7 +35,7 @@ export class HeroService {
 
     const rawMode = block?.slideShowMode;
     const slideShowMode: HeroSlideShowMode =
-      rawMode === 'manual' || rawMode === 'static' ? rawMode : 'auto';
+      rawMode === 'manual' || rawMode === 'static' || rawMode === 'dissolve' ? rawMode : 'auto';
 
     const slideGap = block?.slideGap ?? 16;
 

@@ -1,4 +1,4 @@
-export type HeroSlideShowMode = 'auto' | 'manual' | 'static';
+export type HeroSlideShowMode = 'auto' | 'manual' | 'static' | 'dissolve';
 
 export type HeroBlock = {
   titleMain: string;
