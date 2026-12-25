@@ -52,6 +52,12 @@ export class ContactsPublicController {
   getPublic() {
     return this.contacts.getPublic();
   }
+
+  @Get('managers-at-work')
+  @ApiOperation({ summary: 'Рабочие дни менеджеров на сейчас — кто на работе (публичный)' })
+  getManagersAtWork() {
+    return this.contacts.getManagersAtWork();
+  }
 }
 
 @ApiTags('admin/contacts')

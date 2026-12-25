@@ -1,6 +1,6 @@
 import { ContactWorkingHoursMode } from '@prisma/client';
 
-import type { SalonDay, ScheduleDeviation } from './contacts-schedule';
+import type { ManagerWorkDay, SalonDay, ScheduleDeviation } from './contacts-schedule';
 
 /** Форма ответа API контактов: как данные салонов и страницы выглядят для фронта. */
 
@@ -38,6 +38,12 @@ export interface ContactSalonManagerData {
   photoUrl: string | null;
   sortOrder: number;
   employee?: ContactSalonEmployeeData | null;
+  /**
+   * Рабочий день сотрудника на сегодня — для кружка у имени менеджера на сайте: залит, пока
+   * день открыт и не кончился по графику. null — менеджер не привязан к сотруднику или у того
+   * выключен учёт времени: кружка не будет
+   */
+  workDay: ManagerWorkDay | null;
 }
 
 /** Режим работы тремя строками — как в подвале сайта */
@@ -119,6 +125,14 @@ export interface ContactSalonData {
 export interface PublicContactsData {
   page: ContactsPageData | null;
   salons: ContactSalonData[];
+}
+
+/**
+ * Рабочие дни менеджеров на сейчас — ответ для кружков у имён на сайте: сайт опрашивает его,
+ * пока открыта страница. По id менеджеров с учётом времени.
+ */
+export interface ManagersAtWorkData {
+  managers: Record<string, ManagerWorkDay>;
 }
 
 /** Офис для привязки салона — с недельным графиком */

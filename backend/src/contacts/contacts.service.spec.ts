@@ -54,6 +54,7 @@ function createService(prisma: Record<string, unknown> = {}) {
     workDayHoliday: { findMany: jest.fn().mockResolvedValue([]) },
     workDayLeave: { findMany: jest.fn().mockResolvedValue([]) },
     workDayRequest: { findMany: jest.fn().mockResolvedValue([]) },
+    workDay: { findMany: jest.fn().mockResolvedValue([]) },
     footerBlock: { findFirst: jest.fn().mockResolvedValue(generalWorkingHours) },
     $transaction: jest.fn((fn) => fn(prisma)),
     ...prisma,
@@ -114,7 +115,8 @@ describe('ContactsService — фото и задачи менеджеров', ()
       expect.objectContaining({ where: { isPublished: true } }),
     );
     expect(data.salons[0].images).toEqual(['main.jpg', 'second.jpg']);
-    // Менеджеры — по порядку сортировки; имя на сайте — как введено (без привязки к сотруднику)
+    // Менеджеры — по порядку сортировки; имя на сайте — как введено (без привязки к сотруднику),
+    // рабочего дня (кружка у имени) — нет
     expect(data.salons[0].managers).toEqual([
       {
         id: 'm1',
@@ -125,6 +127,7 @@ describe('ContactsService — фото и задачи менеджеров', ()
         responsibilities: null,
         photoUrl: null,
         sortOrder: 1,
+        workDay: null,
       },
       {
         id: 'm2',
@@ -135,6 +138,7 @@ describe('ContactsService — фото и задачи менеджеров', ()
         responsibilities: 'Замеры и договоры',
         photoUrl: '/uploads/contacts/p.jpg',
         sortOrder: 2,
+        workDay: null,
       },
     ]);
     // В публичной выдаче нет данных аккаунта сотрудника
@@ -965,6 +969,152 @@ describe('ContactsService — режим по офису и менеджерам
         deviations: [],
       });
       expect(result.today).toMatchObject({ opensAt: '2027-06-07T07:20:00.000Z' });
+    });
+  });
+
+  describe('рабочий день менеджера — кружок у имени на сайте', () => {
+    const salonWithManagers = (managers: object[]) => ({
+      ...dbRecord,
+      workingHoursMode: 'OFFICE',
+      officeId: 'o1',
+      office: { id: 'o1', name: 'Книповича' },
+      managers,
+    });
+    /** Двойник запроса открытых дней: вернёт открытые дни перечисленных сотрудников. */
+    const openDayQuery = (...userIds: string[]) =>
+      jest.fn().mockResolvedValue(userIds.map((userId) => ({ userId })));
+
+    it('сотрудник с учётом времени открыл день, и рабочий день по графику идёт — на работе; остальные — без кружка', async () => {
+      const findOpenDays = openDayQuery('u1');
+      const service = createOfficeService(
+        salonWithManagers([
+          manager('m1', 'Иванова', employeeUser('u1', 'Мария', 'Иванова')),
+          // Без привязки к сотруднику и с выключенным учётом — кружка не будет
+          manager('m2', 'Пётр', null, 1),
+          manager('m3', 'Смирнов', employeeUser('u3', 'Пётр', 'Смирнов', false), 2),
+        ]),
+        { workDay: { findMany: findOpenDays } },
+      );
+
+      const [result] = (await service.getPublic()).salons;
+
+      // Понедельник, 11:00 по Москве: день офиса 9:00–18:00 ещё идёт
+      expect(result.managers.map((m) => m.workDay)).toEqual([
+        { isOpen: true, endsAt: '2027-06-07T15:00:00.000Z' },
+        null,
+        null,
+      ]);
+      // Открытые дни спрашиваем только у сотрудников с учётом времени: у Смирнова он выключен
+      expect(findOpenDays).toHaveBeenCalledWith({
+        where: {
+          userId: { in: ['u1'] },
+          workDate: new Date('2027-06-07T00:00:00.000Z'),
+          status: 'OPEN',
+        },
+        select: { userId: true },
+      });
+    });
+
+    it('день открыт, но рабочий день по графику уже кончился — не на работе, хотя день не закрыт', async () => {
+      // 20:00 по Москве
+      jest.setSystemTime(new Date('2027-06-07T17:00:00.000Z'));
+      const service = createOfficeService(
+        salonWithManagers([manager('m1', 'Иванова', employeeUser('u1', 'Мария', 'Иванова'))]),
+        { workDay: { findMany: openDayQuery('u1') } },
+      );
+
+      const [result] = (await service.getPublic()).salons;
+
+      expect(result.managers[0]?.workDay).toEqual({
+        isOpen: false,
+        endsAt: '2027-06-07T15:00:00.000Z',
+      });
+    });
+
+    it('день не открыт — не на работе; без сотрудников с учётом времени дни не запрашиваются', async () => {
+      const service = createOfficeService(
+        salonWithManagers([
+          manager('m1', 'Иванова', employeeUser('u1', 'Мария', 'Иванова')),
+          manager('m2', 'Смирнов', employeeUser('u2', 'Пётр', 'Смирнов', false), 1),
+        ]),
+        { workDay: { findMany: openDayQuery() } },
+      );
+
+      const [result] = (await service.getPublic()).salons;
+
+      expect(result.managers.map((m) => m.workDay)).toEqual([
+        { isOpen: false, endsAt: '2027-06-07T15:00:00.000Z' },
+        null,
+      ]);
+
+      const findOpenDays = openDayQuery();
+      const noTracked = createOfficeService(
+        salonWithManagers([manager('m2', 'Смирнов', employeeUser('u2', 'Пётр', 'Смирнов', false))]),
+        { workDay: { findMany: findOpenDays } },
+      );
+      await noTracked.getPublic();
+      expect(findOpenDays).not.toHaveBeenCalled();
+    });
+
+    it('время автозакрытия дня — из настроек «Рабочих дней»: им кончается день вышедшего в отпуск', async () => {
+      const service = createOfficeService(
+        salonWithManagers([manager('m1', 'Иванова', employeeUser('u1', 'Мария', 'Иванова'))]),
+        {
+          workDay: { findMany: openDayQuery('u1') },
+          workDayLeave: {
+            findMany: jest.fn().mockResolvedValue([
+              {
+                userId: 'u1',
+                type: 'VACATION',
+                dateFrom: new Date('2027-06-07T00:00:00.000Z'),
+                dateTo: new Date('2027-06-10T00:00:00.000Z'),
+              },
+            ]),
+          },
+          workDaySettings: {
+            findUnique: jest.fn().mockResolvedValue({
+              defaultGracePeriodMinutes: 10,
+              autoCloseHour: 20,
+              autoCloseMinute: 30,
+            }),
+          },
+        },
+      );
+
+      const [result] = (await service.getPublic()).salons;
+
+      // Сотрудник в отпуске, но день открыт: графика на сегодня нет — день кончается
+      // в 20:30 по Москве, когда «Рабочие дни» закрывают его сами
+      expect(result.managers[0]?.workDay).toEqual({
+        isOpen: true,
+        endsAt: '2027-06-07T17:30:00.000Z',
+      });
+    });
+
+    it('отдельный ответ для опроса: рабочие дни менеджеров только опубликованных салонов, по их id', async () => {
+      const findSalons = jest
+        .fn()
+        .mockResolvedValue([
+          salonWithManagers([
+            manager('m1', 'Иванова', employeeUser('u1', 'Мария', 'Иванова')),
+            manager('m2', 'Пётр', null, 1),
+          ]),
+        ]);
+      const service = createService({
+        contactSalon: { findMany: findSalons, findUnique: jest.fn() },
+        office: { findMany: jest.fn().mockResolvedValue([office]) },
+        workDay: { findMany: openDayQuery('u1') },
+      });
+
+      const result = await service.getManagersAtWork();
+
+      // Только менеджеры с кружком — по id менеджера
+      expect(result).toEqual({
+        managers: { m1: { isOpen: true, endsAt: '2027-06-07T15:00:00.000Z' } },
+      });
+      expect(findSalons).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { isPublished: true } }),
+      );
     });
   });
 

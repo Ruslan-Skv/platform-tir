@@ -6,6 +6,7 @@ import {
   collectScheduleDeviations,
   findNextOpenAt,
   isoDate,
+  managerWorkDay,
   parseWorkingHoursInterval,
   resolveEmployeeDay,
   resolveLinesDay,
@@ -853,5 +854,85 @@ describe('праздники вперёд', () => {
       'На границе',
     ]);
     expect(isoDate(new Date('2027-06-07T10:00:00.000Z'))).toBe('2027-06-07');
+  });
+});
+
+describe('рабочий день менеджера — кружок у имени на сайте', () => {
+  /** Понедельник, 11:00 по Москве — внутри рабочего дня офиса (9:00–18:00) */
+  const MONDAY_NOON = new Date('2027-06-07T08:00:00.000Z');
+  /** 18:00 по Москве — конец рабочего дня по графику офиса */
+  const OFFICE_DAY_END = '2027-06-07T15:00:00.000Z';
+  /** «Время по Москве» — ISO-момент часов и минут того же понедельника */
+  const moscow = (time: string) => new Date(`2027-06-07T${time}`);
+  const workDay = (args: Partial<Parameters<typeof managerWorkDay>[0]> = {}) =>
+    managerWorkDay({
+      employee: employee('u1'),
+      isOpen: true,
+      today: MONDAY,
+      now: MONDAY_NOON,
+      data: emptyData(),
+      ...args,
+    });
+
+  it('день открыт, и рабочий день по графику идёт — на работе; кончается день по графику', () => {
+    expect(workDay()).toEqual({ isOpen: true, endsAt: OFFICE_DAY_END });
+  });
+
+  it('день не закрыт в системе, но рабочий день по графику кончился — кружок гаснет', () => {
+    // Ровно в 18:00 сотрудника уже нет — даже если день в системе всё ещё открыт
+    expect(workDay({ now: moscow('15:00:00.000Z') })).toEqual({
+      isOpen: false,
+      endsAt: OFFICE_DAY_END,
+    });
+    expect(workDay({ now: moscow('20:00:00.000Z') }).isOpen).toBe(false);
+  });
+
+  it('день закрыт в системе или не открывался — не на работе', () => {
+    expect(workDay({ isOpen: false })).toEqual({ isOpen: false, endsAt: OFFICE_DAY_END });
+  });
+
+  it('согласованный ранний уход кончает день раньше', () => {
+    const data = emptyData();
+    data.requests = [
+      request('u1', WorkDayRequestType.EARLY_LEAVE, '2027-06-07', { proposedEndTime: '15:00' }),
+    ];
+
+    expect(workDay({ data })).toEqual({ isOpen: true, endsAt: '2027-06-07T12:00:00.000Z' });
+    expect(workDay({ data, now: moscow('12:00:00.000Z') }).isOpen).toBe(false);
+  });
+
+  it('по индивидуальному графику сотрудника — его концом', () => {
+    const own = employee('u1', {
+      '1': working('12:00', '19:00'),
+      '2': working('12:00', '19:00'),
+      '3': working('12:00', '19:00'),
+      '4': working('12:00', '19:00'),
+      '5': working('12:00', '19:00'),
+      '6': dayOff(),
+      '7': dayOff(),
+    });
+
+    // 18:00 по графику офиса день уже кончился бы, по своему — ещё идёт до 19:00
+    expect(workDay({ employee: own, now: moscow('14:30:00.000Z') })).toEqual({
+      isOpen: true,
+      endsAt: '2027-06-07T16:00:00.000Z',
+    });
+  });
+
+  it('в свой выходной, отпуск или праздник графика на день нет — день кончается во время автозакрытия', () => {
+    const data = emptyData();
+    data.settings.autoCloseTime = '22:00';
+    // Понедельник у менеджера с графиком ownWeekly — выходной
+    const args = { employee: employee('u1', ownWeekly), data } as const;
+
+    expect(workDay(args)).toEqual({ isOpen: true, endsAt: '2027-06-07T19:00:00.000Z' });
+    expect(workDay({ ...args, now: moscow('19:00:00.000Z') }).isOpen).toBe(false);
+  });
+
+  it('без времени автозакрытия конец выходного дня не определить — кружок гаснет только закрытием дня', () => {
+    expect(workDay({ employee: employee('u1', ownWeekly) })).toEqual({
+      isOpen: true,
+      endsAt: null,
+    });
   });
 });

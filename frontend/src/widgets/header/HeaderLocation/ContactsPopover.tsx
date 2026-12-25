@@ -8,6 +8,7 @@ import Link from 'next/link';
 
 import type { UseQueryResult } from '@tanstack/react-query';
 
+import { ManagerWorkDayIndicator } from '@/features/contacts/ManagerWorkDayIndicator';
 import { SalonOpenStatus, SalonSchedule } from '@/features/contacts/SalonSchedule';
 import { companyInfo } from '@/shared/constants/footer';
 import {
@@ -33,8 +34,9 @@ function managerName(manager: ContactSalonInfo['managers'][number]): string {
 /**
  * Содержимое окошка контактов локации в шапке — о каждом салоне только самое нужное:
  * название с живым статусом («Салон Гермес — сегодня закрыто, откроется завтра в 10:15»),
- * адрес, телефон, менеджеры одной строкой («Менеджер: Юлия — чем поможет»), график,
- * по которому салон реально работает, и примечание о предстоящих изменениях в нём.
+ * адрес, телефон, менеджеры одной строкой («Менеджер: Юлия — чем поможет»; у кого включён
+ * учёт времени — кружок «на работе» у имени), график, по которому салон реально работает,
+ * и примечание о предстоящих изменениях в нём.
  * Пока контакты загружаются или не получены — статус и ссылка на страницу.
  */
 export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
@@ -86,7 +88,10 @@ export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
                   {salon.managers.map((manager) => (
                     <li key={manager.id} className={styles.manager}>
                       <span className={styles.managerLabel}>Менеджер:</span>{' '}
-                      <span className={styles.managerName}>{managerName(manager)}</span>
+                      <span className={styles.managerName}>
+                        {managerName(manager)}
+                        <ManagerWorkDayIndicator managerId={manager.id} workDay={manager.workDay} />
+                      </span>
                       {manager.responsibilities ? (
                         <span className={styles.managerResponsibilities}>
                           {'\u00A0— '}

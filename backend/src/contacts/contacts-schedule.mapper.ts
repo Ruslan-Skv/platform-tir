@@ -10,11 +10,13 @@ import {
   findNextOpenAt,
   hasWorkingHoursLines,
   isoDate,
+  managerWorkDay,
   resolveLinesDay,
   resolveSalonDay,
   salonWeeklySchedule,
   upcomingHolidays,
   weeklyScheduleLines,
+  type ManagerWorkDay,
   type SalonDay,
   type SalonManagerSource,
   type ScheduleData,
@@ -80,8 +82,18 @@ export const DEFAULT_GENERAL_WORKING_HOURS: GeneralWorkingHours = {
   sunday: 'вс: выходной',
 };
 
+/** Время автозакрытия дня «ЧЧ:ММ» из настроек «Рабочих дней»; без настроек — по умолчанию. */
+export function autoCloseTime(settings: { autoCloseHour: number; autoCloseMinute: number } | null) {
+  const hour = settings?.autoCloseHour ?? DEFAULT_WORK_DAY_SETTINGS.autoCloseHour;
+  const minute = settings?.autoCloseMinute ?? DEFAULT_WORK_DAY_SETTINGS.autoCloseMinute;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
 export const NO_SCHEDULE_DATA: ScheduleData = {
-  settings: { defaultGracePeriodMinutes: DEFAULT_WORK_DAY_SETTINGS.defaultGracePeriodMinutes },
+  settings: {
+    defaultGracePeriodMinutes: DEFAULT_WORK_DAY_SETTINGS.defaultGracePeriodMinutes,
+    autoCloseTime: autoCloseTime(null),
+  },
   holidays: [],
   leaves: [],
   requests: [],
@@ -176,7 +188,12 @@ export function requestedTemporaryWorkingHours(
   return list;
 }
 
-function mapManager(m: SalonManagerRecord, withEmployee: boolean): ContactSalonManagerData {
+function mapManager(
+  m: SalonManagerRecord,
+  withEmployee: boolean,
+  /** Рабочий день сотрудника — для кружка у имени на сайте; null — кружка не будет */
+  workDay: ManagerWorkDay | null,
+): ContactSalonManagerData {
   const base = {
     id: m.id,
     name: m.name.trim(),
@@ -186,6 +203,7 @@ function mapManager(m: SalonManagerRecord, withEmployee: boolean): ContactSalonM
     responsibilities: m.responsibilities?.trim() || null,
     photoUrl: m.photoUrl?.trim() || null,
     sortOrder: m.sortOrder,
+    workDay,
   };
   if (!withEmployee) return base;
   return {
@@ -234,10 +252,14 @@ function withGeneralLines(
 export type ScheduleContext = {
   /** Сегодня, UTC-полночь */
   today: Date;
+  /** Момент ответа: по нему решается, кончился ли рабочий день менеджера по графику */
+  now: Date;
   /** Общий режим из подвала — только для публичной выдачи */
   general?: GeneralWorkingHours;
   offices: Map<string, OfficeRecord>;
   data: ScheduleData;
+  /** Сотрудники с учётом времени, открывшие сегодняшний рабочий день и ещё не закрывшие его */
+  openWorkDayUserIds: Set<string>;
 };
 
 /**
@@ -253,6 +275,9 @@ export type ScheduleContext = {
  *
  * MANUAL — строки, введённые вручную: в публичной выдаче пустые строки заменяются общим
  * режимом из подвала, особый период уточняет их построчно; в админке — как заполнено.
+ *
+ * У менеджеров с учётом времени — рабочий день на сегодня (managerWorkDay): по нему на сайте
+ * кружок у имени залит, пока сотрудник на работе.
  */
 export function mapSalon(salon: SalonRecord, ctx: ScheduleContext): ContactSalonData {
   const { today, general, data } = ctx;
@@ -267,6 +292,21 @@ export function mapSalon(salon: SalonRecord, ctx: ScheduleContext): ContactSalon
   const sortedManagers = salon.managers
     .slice()
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  // Офис «Рабочих дней» салона: по его графику — менеджеры без своего офиса и график
+  // самого салона в режиме OFFICE
+  const office = (salon.officeId && ctx.offices.get(salon.officeId)) || null;
+  // Рабочий день — только у менеджеров, привязанных к сотрудникам с учётом времени: по нему
+  // на сайте кружок у имени (залит, пока день открыт и не кончился по графику)
+  const workDayFor = (manager: SalonManagerRecord): ManagerWorkDay | null =>
+    manager.user?.workDayTrackingEnabled
+      ? managerWorkDay({
+          employee: employeeSource(manager.user, office),
+          isOpen: ctx.openWorkDayUserIds.has(manager.user.id),
+          today,
+          now: ctx.now,
+          data,
+        })
+      : null;
   const base = {
     id: salon.id,
     name: salon.name.trim(),
@@ -278,7 +318,7 @@ export function mapSalon(salon: SalonRecord, ctx: ScheduleContext): ContactSalon
     workOnHolidays: salon.workOnHolidays,
     sortOrder: salon.sortOrder,
     isPublished: salon.isPublished,
-    managers: sortedManagers.map((manager) => mapManager(manager, !general)),
+    managers: sortedManagers.map((manager) => mapManager(manager, !general, workDayFor(manager))),
   };
 
   // Праздники закрывают салон, если для него не настроено иное
@@ -293,7 +333,6 @@ export function mapSalon(salon: SalonRecord, ctx: ScheduleContext): ContactSalon
     temporary.find((hours) => isTemporaryWorkingHoursActive(hours, isoDate(date))) ?? null;
 
   if (salon.workingHoursMode === ContactWorkingHoursMode.OFFICE) {
-    const office = (salon.officeId && ctx.offices.get(salon.officeId)) || null;
     // График салона считается по менеджерам с включённым учётом времени, если такие есть
     // (scheduleManagers — внутри расчёта): остальные на него не влияют
     const managers: SalonManagerSource[] = sortedManagers.map((manager) => ({

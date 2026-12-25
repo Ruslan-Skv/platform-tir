@@ -1,0 +1,33 @@
+/*
+ * Кружок у имени менеджера: на работе ли менеджер (у него включён учёт времени). Залит зелёным,
+ * пока рабочий день открыт и по графику ещё не кончился; без заливки — когда день не открыт
+ * или уже завершён. Оттенки — как у статуса «Открыто» салона (SalonSchedule.module.css).
+ */
+.dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.4rem;
+  border: 1.5px solid #9ca3af;
+  border-radius: 50%;
+  background: transparent;
+  vertical-align: middle;
+}
+
+.dotAtWork {
+  border-color: #15803d;
+  background: #15803d;
+}
+
+/* Тёмная тема: зелёный светлее — тот же, что у статуса «Открыто» */
+:where(html[data-theme='dark'], [data-app-theme='dark']) .dotAtWork {
+  border-color: #4ade80;
+  background: #4ade80;
+}
+
+/* Фокус с клавиатуры: кружок открывает подсказку, как и наведение */
+.dot:focus-visible {
+  outline: 2px solid #1987c9;
+  outline-offset: 2px;
+}

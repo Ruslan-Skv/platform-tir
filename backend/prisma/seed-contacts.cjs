@@ -8,7 +8,8 @@
  *   • «Салон Гермес» — Юлия без учёта времени, но в салоне одна: на сайте её график;
  *   • «Салон Весна» — Ольга без учёта времени, одна в салоне: график офиса и отпуск в примечании;
  *   • «Салон на Кипиловича» — Марина с учётом времени и Татьяна без учёта, у обеих свой график:
- *     на сайте график только Мариной.
+ *     на сайте график только Мариной. У Марины открыт сегодняшний рабочий день — кружок у её
+ *     имени на сайте залит («Я уже на работе»); у Татьяны кружка нет.
  *
  * Идемпотентный: доводит тестовые данные до описанных здесь, ничего не удаляя и не перезаписывая
  * правок, сделанных в админке. Существующие офисы не меняет; тестовым менеджерам создаются свои
@@ -195,6 +196,8 @@ const SALONS = [
         email: null,
         // Ближайший рабочий день уходит в 15:00 — примечание «… салон работает до 15:00»
         earlyLeave: { offset: nextWorkdayOffset(), endTime: '15:00' },
+        // Сегодня рабочий день открыт — кружок у имени на сайте залит зелёным
+        openWorkDay: true,
       },
     ],
   },
@@ -270,6 +273,29 @@ async function ensureLeave(userId, type, dateFrom, dateTo) {
   await prisma.workDayLeave.create({ data: { userId, type, dateFrom, dateTo, comment: MARK } });
 }
 
+/**
+ * Открытый рабочий день за сегодня — один раз за день. День, открытый вчера, «Рабочие дни»
+ * закрывают сами; кружок у имени на сайте залит, пока открыт сегодняшний.
+ */
+async function ensureOpenWorkDay(userId, officeId) {
+  const today = dbDate(isoDate());
+  const existing = await prisma.workDay.findUnique({
+    where: { userId_workDate: { userId, workDate: today } },
+  });
+  if (existing) return;
+  await prisma.workDay.create({
+    data: {
+      userId,
+      officeId,
+      workDate: today,
+      status: 'OPEN',
+      startedAt: new Date(),
+      startedFromIp: '127.0.0.1',
+      startedFromUserAgent: MARK,
+    },
+  });
+}
+
 /** Менеджер салона — строка в блоке «Контакты». */
 function managerData(manager, index, userId) {
   return {
@@ -341,6 +367,9 @@ async function seedSalon(salon) {
       await ensureRequest(user.id, 'EARLY_LEAVE', dbDate(isoDate(manager.earlyLeave.offset)), {
         proposedEndTime: manager.earlyLeave.endTime,
       });
+    }
+    if (manager.openWorkDay) {
+      await ensureOpenWorkDay(user.id, office.id);
     }
   }
   return created;

@@ -64,7 +64,11 @@ export interface ScheduleRequest {
 }
 
 export interface ScheduleData {
-  settings: { defaultGracePeriodMinutes: number };
+  settings: {
+    defaultGracePeriodMinutes: number;
+    /** Во сколько «Рабочие дни» автозакрывают незакрытый день, «ЧЧ:ММ» — конец дня для вышедшего в свой выходной */
+    autoCloseTime?: string;
+  };
   holidays: ScheduleHoliday[];
   leaves: ScheduleLeave[];
   requests: ScheduleRequest[];
@@ -294,6 +298,37 @@ export function closedSalonDay(
     holidayTitle,
     managers: [],
   };
+}
+
+/** Рабочий день менеджера сегодня — для кружка у имени на сайте. */
+export interface ManagerWorkDay {
+  /** Сотрудник открыл рабочий день, и по графику он ещё не закончился */
+  isOpen: boolean;
+  /** Конец рабочего дня по графику (ISO); null — не определить */
+  endsAt: string | null;
+}
+
+/**
+ * Рабочий день менеджера сегодня: залитый кружок у имени — пока день открыт и не кончился
+ * по графику. День, открытый в системе, гаснет в конце рабочего дня сотрудника по графику
+ * (с согласованными изменениями), даже если сотрудник забыл его закрыть: автозакрытие
+ * срабатывает позже, а сотрудника к тому времени уже нет на месте. Вышедшему в свой
+ * выходной концом дня считаем время автозакрытия.
+ */
+export function managerWorkDay(args: {
+  employee: ScheduleEmployee;
+  /** Открыт ли день в системе: WorkDay за сегодня со статусом OPEN */
+  isOpen: boolean;
+  today: Date;
+  now: Date;
+  data: ScheduleData;
+}): ManagerWorkDay {
+  const { employee, isOpen, today, now, data } = args;
+  const day = resolveEmployeeDay(employee, today, data);
+  const endTime = day.isWorking && day.endTime ? day.endTime : data.settings.autoCloseTime;
+  if (!endTime) return { isOpen, endsAt: null };
+  const endsAt = combineDateAndTime(today, endTime);
+  return { isOpen: isOpen && now < endsAt, endsAt: endsAt.toISOString() };
 }
 
 /**

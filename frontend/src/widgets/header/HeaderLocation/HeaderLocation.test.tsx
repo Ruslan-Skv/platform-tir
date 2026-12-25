@@ -28,6 +28,10 @@ jest.mock('./HeaderLocation.module.css', mockCssProxy);
 jest.mock('./ContactsPopover.module.css', mockCssProxy);
 jest.mock('@/shared/ui/BadgeTooltip/BadgeTooltip.module.css', mockCssProxy);
 jest.mock('@/features/contacts/SalonSchedule/SalonSchedule.module.css', mockCssProxy);
+jest.mock(
+  '@/features/contacts/ManagerWorkDayIndicator/ManagerWorkDayIndicator.module.css',
+  mockCssProxy
+);
 
 const mockState = { pathname: '/' };
 
@@ -68,6 +72,12 @@ jest.mock('@/features/contacts/usePublicContacts', () => ({
   usePublicContacts: () => mockUsePublicContacts(),
 }));
 
+// Кружки «на работе» у имён менеджеров опрашивают сервер сами — здесь у опроса нет данных,
+// кружки верят тому, что пришло с контактами
+jest.mock('@/features/contacts/useManagersAtWork', () => ({
+  useManagersAtWork: () => ({ data: undefined }),
+}));
+
 const salons: ContactSalonInfo[] = [
   {
     id: 's1',
@@ -93,7 +103,8 @@ const salons: ContactSalonInfo[] = [
     managers: [
       {
         id: 'm1',
-        // Привязан к сотруднику: на сайте — только имя из аккаунта
+        // Привязан к сотруднику: на сайте — только имя из аккаунта. Учёт времени включён,
+        // рабочий день открыт — у имени залитый кружок
         name: 'Иванова Анна',
         displayName: 'Анна',
         phone: '+7 (911) 100-10-10',
@@ -101,6 +112,7 @@ const salons: ContactSalonInfo[] = [
         responsibilities: 'Жалюзи и карнизы: замер и договор',
         photoUrl: null,
         sortOrder: 0,
+        workDay: { isOpen: true, endsAt: '2099-06-07T15:00:00.000Z' },
       },
       {
         id: 'm2',
@@ -376,6 +388,23 @@ describe('HeaderLocation — окошко контактов', () => {
     expect(dialog).toHaveClass('tooltip');
     expect(dialog).toHaveClass('tooltip_side_bottom');
     expect(dialog).toHaveClass('tooltipWide');
+  });
+
+  it('у менеджера с учётом времени — кружок «на работе» у имени; у остальных кружка нет', () => {
+    render(<HeaderLocation />);
+    hover(screen.getByRole('button', { name: 'г. Мурманск' }));
+    pass(150);
+
+    const dialog = getDialog() as HTMLElement;
+    const salon = within(dialog).getByText('Салон на Ленинградской').closest('li') as HTMLElement;
+
+    // У Анны рабочий день открыт — кружок залит, в строке имени
+    const dot = within(salon).getByRole('img', { name: 'Я уже на работе' });
+    expect(dot.className).toContain('dotAtWork');
+    expect(within(salon).getByText('Анна')).toContainElement(dot);
+    // Пётр без привязки к сотруднику — кружка нет
+    const pyotr = within(salon).getByText('Пётр Смирнов').closest('li') as HTMLElement;
+    expect(within(pyotr).queryByRole('img')).not.toBeInTheDocument();
   });
 
   it('показывает график салона; при действующем особом периоде — график периода и примечание о нём', () => {

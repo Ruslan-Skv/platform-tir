@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ContactWorkingHoursMode, UserRole, WorkDayRequestStatus } from '@prisma/client';
+import { UserRole, WorkDayRequestStatus, WorkDayStatus } from '@prisma/client';
 import { ADMIN_ROLES } from '../common/config/admin-roles.config';
 import { addDaysUtc } from '../common/utils/effective-periods.helper';
 import { PrismaService } from '../database/prisma.service';
@@ -14,6 +14,7 @@ import {
   type ScheduleData,
 } from './contacts-schedule';
 import {
+  autoCloseTime,
   mapSalon,
   NO_SCHEDULE_DATA,
   type GeneralWorkingHours,
@@ -100,7 +101,8 @@ export class ContactsScheduleService {
   /**
    * Салоны из базы — для ответа API. Дозагружаются графики офисов и данные «Рабочих дней»
    * (праздники, отпуска, согласованные заявки менеджеров) на сегодня и две недели вперёд —
-   * одним запросом на все салоны.
+   * одним запросом на все салоны. Вместе с ними — открытые рабочие дни менеджеров
+   * с учётом времени: по ним на сайте кружок у имени менеджера.
    */
   async toApiSalons(
     items: SalonRecord[],
@@ -109,35 +111,57 @@ export class ContactsScheduleService {
     const today = getTodayDateInTimezone();
     let offices = new Map<string, OfficeRecord>();
     let data = NO_SCHEDULE_DATA;
+    let openWorkDayUserIds = new Set<string>();
     if (items.length > 0) {
-      const officeSalons = items.filter(
-        (item) => item.workingHoursMode === ContactWorkingHoursMode.OFFICE,
-      );
       const officeIds = [
-        ...new Set(
-          officeSalons.map((item) => item.officeId).filter((id): id is string => Boolean(id)),
-        ),
+        ...new Set(items.map((item) => item.officeId).filter((id): id is string => Boolean(id))),
       ];
+      // Заявки и отпуска — для графиков салонов и для рабочих дней менеджеров с учётом времени
       const employeeIds = [
         ...new Set(
-          officeSalons.flatMap((item) =>
-            item.managers
-              .map((manager) => manager.user?.id)
-              .filter((id): id is string => Boolean(id)),
+          items.flatMap((item) =>
+            item.managers.flatMap((manager) => (manager.user ? [manager.user.id] : [])),
           ),
         ),
       ];
-      [offices, data] = await Promise.all([
+      [offices, data, openWorkDayUserIds] = await Promise.all([
         officeIds.length
           ? this.prisma.office
               .findMany({ where: { id: { in: officeIds } }, select: OFFICE_WORK_SCHEDULE_SELECT })
               .then((rows) => new Map(rows.map((row) => [row.id, row])))
           : Promise.resolve(offices),
         this.loadScheduleData(employeeIds, today),
+        this.loadOpenWorkDayUserIds(items, today),
       ]);
     }
-    const ctx: ScheduleContext = { today, general: options.general, offices, data };
+    const ctx: ScheduleContext = {
+      today,
+      now: new Date(),
+      general: options.general,
+      offices,
+      data,
+      openWorkDayUserIds,
+    };
     return items.map((item) => mapSalon(item, ctx));
+  }
+
+  /** Сотрудники с учётом времени, открывшие сегодняшний рабочий день и ещё не закрывшие его. */
+  private async loadOpenWorkDayUserIds(items: SalonRecord[], today: Date): Promise<Set<string>> {
+    const userIds = [
+      ...new Set(
+        items.flatMap((item) =>
+          item.managers.flatMap((manager) =>
+            manager.user?.workDayTrackingEnabled ? [manager.user.id] : [],
+          ),
+        ),
+      ),
+    ];
+    if (userIds.length === 0) return new Set();
+    const openDays = await this.prisma.workDay.findMany({
+      where: { userId: { in: userIds }, workDate: today, status: WorkDayStatus.OPEN },
+      select: { userId: true },
+    });
+    return new Set(openDays.map((day) => day.userId));
   }
 
   /** Данные «Рабочих дней»: настройки, праздники, отпуска и согласованные заявки сотрудников. */
@@ -145,7 +169,7 @@ export class ContactsScheduleService {
     const [settingsRow, holidays, leaves, requests] = await Promise.all([
       this.prisma.workDaySettings.findUnique({
         where: { id: 'main' },
-        select: { defaultGracePeriodMinutes: true },
+        select: { defaultGracePeriodMinutes: true, autoCloseHour: true, autoCloseMinute: true },
       }),
       // Праздники — на столько же дней вперёд, сколько ищем следующее открытие; для примечаний
       // к графику их отдельно отбирает upcomingHolidays (ближайшие дни)
@@ -183,6 +207,7 @@ export class ContactsScheduleService {
         defaultGracePeriodMinutes:
           settingsRow?.defaultGracePeriodMinutes ??
           DEFAULT_WORK_DAY_SETTINGS.defaultGracePeriodMinutes,
+        autoCloseTime: autoCloseTime(settingsRow),
       },
       holidays,
       leaves,

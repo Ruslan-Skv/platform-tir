@@ -6,6 +6,7 @@ import type {
   ContactSalonInfo,
   ContactSalonInput,
   ContactsPageInfo,
+  ManagersAtWorkData,
   PublicContactsData,
 } from '@/shared/lib/contacts';
 
@@ -28,12 +29,20 @@ export type {
   ContactSalonInfo,
   ContactSalonInput,
   ContactsPageInfo,
+  ManagersAtWorkData,
   PublicContactsData,
 };
 
 export async function getPublicContacts(): Promise<PublicContactsData> {
   const res = await apiFetch(`${API_URL}/contacts`);
   if (!res.ok) throw new Error('Не удалось загрузить контакты');
+  return res.json();
+}
+
+/** Кто из менеджеров сейчас на работе — сайт спрашивает заново, пока открыта страница. */
+export async function getManagersAtWork(): Promise<ManagersAtWorkData> {
+  const res = await apiFetch(`${API_URL}/contacts/managers-at-work`);
+  if (!res.ok) throw new Error('Не удалось узнать, кто из менеджеров на работе');
   return res.json();
 }
 

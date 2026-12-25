@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { ManagerWorkDayIndicator } from '@/features/contacts/ManagerWorkDayIndicator';
 import {
   SalonOpenStatus,
   SalonSchedule,
@@ -102,7 +103,14 @@ export function ContactsPageView({ data }: ContactsPageViewProps) {
                                   <img src={photo} alt="" className={styles.managerPhoto} />
                                 ) : null}
                                 <div>
-                                  <span className={styles.managerName}>{managerName(manager)}</span>
+                                  {/* Кружок у имени — на работе ли менеджер (у кого включён учёт времени) */}
+                                  <span className={styles.managerName}>
+                                    {managerName(manager)}
+                                    <ManagerWorkDayIndicator
+                                      managerId={manager.id}
+                                      workDay={manager.workDay}
+                                    />
+                                  </span>
                                   {manager.responsibilities ? (
                                     <p className={styles.managerResponsibilities}>
                                       {manager.responsibilities}

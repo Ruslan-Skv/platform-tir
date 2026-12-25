@@ -31,6 +31,14 @@ export interface ContactSalonEmployee {
   workDayTrackingEnabled: boolean;
 }
 
+/** Рабочий день менеджера на сегодня — для кружка у имени на сайте. */
+export interface ContactManagerWorkDay {
+  /** Сотрудник открыл рабочий день, и по графику он ещё не закончился */
+  isOpen: boolean;
+  /** Конец рабочего дня по графику (ISO); после этого кружок гаснет, даже если день не закрыт в системе */
+  endsAt: string | null;
+}
+
 export interface ContactSalonManagerInfo {
   id: string;
   /** Имя, введённое вручную: показывается, если менеджер не привязан к сотруднику или у того не заполнено имя */
@@ -45,6 +53,11 @@ export interface ContactSalonManagerInfo {
   photoUrl: string | null;
   sortOrder: number;
   employee?: ContactSalonEmployee | null;
+  /**
+   * Рабочий день привязанного сотрудника с включённым учётом времени — кружок у имени на сайте;
+   * нет или null — кружка не будет
+   */
+  workDay?: ContactManagerWorkDay | null;
 }
 
 export interface ContactSalonInfo {
@@ -87,6 +100,14 @@ export interface ContactSalonInfo {
 export interface PublicContactsData {
   page: ContactsPageInfo | null;
   salons: ContactSalonInfo[];
+}
+
+/**
+ * Рабочие дни менеджеров на сейчас — лёгкий ответ для опроса, пока открыта страница
+ * (кружки у имён). По id менеджеров с учётом времени.
+ */
+export interface ManagersAtWorkData {
+  managers: Record<string, ContactManagerWorkDay>;
 }
 
 export type ContactSalonManagerInput = {

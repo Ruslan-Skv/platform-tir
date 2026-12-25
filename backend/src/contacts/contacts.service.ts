@@ -10,6 +10,7 @@ import { extname } from 'path';
 import { ContactWorkingHoursMode } from '@prisma/client';
 import { uploadsBaseUrl } from '../common/utils/uploads-url';
 import { PrismaService } from '../database/prisma.service';
+import type { ManagerWorkDay } from './contacts-schedule';
 import {
   DEFAULT_GENERAL_WORKING_HOURS,
   mapWorkingHours,
@@ -25,6 +26,7 @@ import type {
   ContactOfficeOption,
   ContactSalonData,
   ContactsPageData,
+  ManagersAtWorkData,
   PublicContactsData,
   WorkingHoursData,
 } from './contacts.types';
@@ -93,6 +95,26 @@ export class ContactsService {
       page,
       salons: await this.schedule.toApiSalons(salons, { general }),
     };
+  }
+
+  /**
+   * Рабочие дни менеджеров на сейчас — для кружков у имён на сайте (кто сейчас на работе).
+   * Отдельный ответ для частого опроса, пока открыта страница: только менеджеры
+   * опубликованных салонов с учётом времени.
+   */
+  async getManagersAtWork(): Promise<ManagersAtWorkData> {
+    const salons = await this.prisma.contactSalon.findMany({
+      where: { isPublished: true },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      include: salonInclude,
+    });
+    const managers: Record<string, ManagerWorkDay> = {};
+    for (const salon of await this.schedule.toApiSalons(salons, {})) {
+      for (const manager of salon.managers) {
+        if (manager.workDay) managers[manager.id] = manager.workDay;
+      }
+    }
+    return { managers };
   }
 
   async getAdminPage(): Promise<ContactsPageData> {
