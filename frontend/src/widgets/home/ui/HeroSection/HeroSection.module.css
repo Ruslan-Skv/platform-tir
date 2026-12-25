@@ -192,6 +192,38 @@
   }
 }
 
+/* Режим «плавное перекрытие» (HeroFadeSlideshow): фото лежат стопкой, активное непрозрачно.
+   Смена слайда ведёт старое фото к нулевой прозрачности, а новое — от нулевой к полной */
+.fadeLayer {
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  height: 100%;
+  left: 12.5%;
+  opacity: 0;
+  position: absolute;
+  top: 0;
+  /* Уходящее фото держится 0.3s и гаснет 0.9s: новое к этому моменту уже проявилось, и фон рамки не просвечивает */
+  transition: opacity 0.9s ease-in 0.3s;
+  width: 75%;
+}
+
+/* Проявляющееся фото лежит поверх и растёт от нуля без задержки; 0.3s + 0.9s = fadeSeconds в HeroFadeSlideshow */
+.fadeLayerActive {
+  opacity: 1;
+  transition: opacity 1.2s ease-in-out;
+  z-index: 2;
+}
+
+/* Без анимации (системное «уменьшить движение»): новое фото встаёт на место сразу */
+@media (prefers-reduced-motion: reduce) {
+  .fadeLayer,
+  .fadeLayerActive {
+    transition: none;
+  }
+}
+
 .slideDots {
   align-items: center;
   background: rgba(0, 0, 0, 0.35);

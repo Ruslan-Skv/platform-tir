@@ -8,6 +8,7 @@ import { publicUploadUrl } from '@/shared/lib/public-upload-url';
 import { Button } from '@/shared/ui/Button';
 
 import { type HeroDissolveHandle, HeroDissolveSlideshow } from './HeroDissolveSlideshow';
+import { type HeroFadeHandle, HeroFadeSlideshow } from './HeroFadeSlideshow';
 import styles from './HeroSection.module.css';
 import { HERO_CONFIG, type HeroConfig, type HeroSlideShowMode } from './hero.config';
 
@@ -24,8 +25,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ initialData }) => {
   const { quoteModal } = useFormContext();
   const slideshowRef = useRef<HTMLDivElement>(null);
   const dissolveRef = useRef<HeroDissolveHandle>(null);
+  const fadeRef = useRef<HeroFadeHandle>(null);
   const [slideIndex, setSlideIndex] = useState(0);
   const [dissolveIndex, setDissolveIndex] = useState(0);
+  const [fadeIndex, setFadeIndex] = useState(0);
   const [noTransition, setNoTransition] = useState(false);
   const [viewportWidth, setViewportWidth] = useState(0);
 
@@ -34,12 +37,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ initialData }) => {
   const mode: HeroSlideShowMode = data.block.slideShowMode ?? 'auto';
   const count = data.slides.length;
   const isStatic = mode === 'static';
-  // Распад на пиксели — отдельный компонент вместо карусели
+  // Распад на пиксели и плавное перекрытие — отдельные компоненты вместо карусели
   const isDissolve = mode === 'dissolve';
-  const isCarousel = count > 1 && !isStatic && !isDissolve;
+  const isFade = mode === 'fade';
+  const isCarousel = count > 1 && !isStatic && !isDissolve && !isFade;
   const displaySlides = isCarousel ? [...data.slides, data.slides[0]] : data.slides;
   const displayCount = displaySlides.length;
-  const showDots = count > 1 && (mode === 'auto' || mode === 'manual' || isDissolve);
+  const showDots = count > 1 && (mode === 'auto' || mode === 'manual' || isDissolve || isFade);
 
   useEffect(() => {
     if (data.slides.length === 0) return;
@@ -88,7 +92,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ initialData }) => {
   const slideWidth = isCarousel ? `${slideWidthPx}px` : '100%';
   const centerOffset = hasSize ? viewportWidth * 0.5 - slideWidthPx * 0.5 : 0;
   const effectiveIndex = isStatic ? 0 : slideIndex;
-  const activeDot = isDissolve ? dissolveIndex : effectiveIndex % count;
+  const activeDot = isDissolve ? dissolveIndex : isFade ? fadeIndex : effectiveIndex % count;
   const translatePx = isCarousel ? centerOffset - effectiveIndex * slideStep : 0;
   const translateOffset = `translateX(${translatePx}px)`;
 
@@ -141,6 +145,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ initialData }) => {
                   boxRef={slideshowRef}
                   onChange={setDissolveIndex}
                 />
+              ) : isFade ? (
+                <HeroFadeSlideshow
+                  ref={fadeRef}
+                  slides={data.slides}
+                  boxRef={slideshowRef}
+                  onChange={setFadeIndex}
+                />
               ) : (
                 <div
                   className={`${styles.slideshowTrack} ${noTransition ? styles.slideshowTrackNoTransition : ''}`}
@@ -175,6 +186,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ initialData }) => {
                       onClick={() => {
                         if (mode === 'manual') setSlideIndex(i);
                         else if (isDissolve) dissolveRef.current?.goTo(i);
+                        else if (isFade) fadeRef.current?.goTo(i);
                       }}
                     />
                   ))}
