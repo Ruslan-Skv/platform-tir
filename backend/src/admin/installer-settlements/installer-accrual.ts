@@ -30,6 +30,8 @@ type EstimateSnapshotLine = {
   unit?: unknown;
   quantity?: unknown;
   amount?: unknown;
+  /** Id позиции каталога (у работ, добавленных вручную, — `est-custom:…`). */
+  itemId?: unknown;
 };
 
 type EstimateSnapshot = {
@@ -274,56 +276,145 @@ function toFiniteNumber(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** Строки итоговой сметы: смета договора + Д/с (включённые минус исключённые) с частями по источникам. */
-function buildFinalEstimateRows(form: FormDataForAccrual): Array<{
+/** Источник строки итоговой сметы: смета договора или Д/с №1…5. */
+type FinalEstimateRowSource = 'main' | 0 | 1 | 2 | 3 | 4;
+
+/** Источники в порядке вычета исключений: смета договора, затем Д/с №1…5. */
+const FINAL_ESTIMATE_ROW_SOURCES: readonly FinalEstimateRowSource[] = ['main', 0, 1, 2, 3, 4];
+
+/** Остаток суммы меньше этого — ноль (не держим строку ради погрешности вычитания). */
+const AMOUNT_EPS = 1e-9;
+
+/** Префикс id работы, добавленной вручную в расчёте (не позиция каталога). */
+const ESTIMATE_CUSTOM_ITEM_ID_PREFIX = 'est-custom:';
+
+/** Строка итоговой сметы с частями по источникам (остатки после вычета исключений). */
+type FinalEstimateRow = {
   key: string;
   roomName: string;
-  sourceAmounts: Array<{ source: 'main' | number; amount: number }>;
-}> {
+  sourceAmounts: Array<{ source: FinalEstimateRowSource; amount: number }>;
+};
+
+/** Текст для сопоставления работ: без регистра, ё→е, с одинарными пробелами. */
+function normalizeWorkText(value: unknown): string {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/\s+/g, ' ');
+}
+
+/** Id позиции каталога строки; null — работа добавлена вручную («Прочие работы»). */
+function readCatalogItemId(raw: unknown): string | null {
+  const id = typeof raw === 'string' ? raw.trim() : '';
+  return id && !id.startsWith(ESTIMATE_CUSTOM_ITEM_ID_PREFIX) ? id : null;
+}
+
+/**
+ * Строки итоговой сметы: смета договора + Д/с за вычетом непроводимых работ разделов Д/с.
+ * Итог строк всегда равен тому, что заказчик платит по договору (смета + Д/с − непроводимые).
+ * Порт `buildFinalEstimateSummary` с фронтенда.
+ */
+function buildFinalEstimateRows(form: FormDataForAccrual): FinalEstimateRow[] {
+  /** Строка по точному ключу «помещение::работа::ед.» (смета договора + Д/с). */
   type Agg = {
+    key: string;
     roomName: string;
+    includedQuantity: number;
     includedAmount: number;
-    excludedAmount: number;
-    includedQty: number;
-    excludedQty: number;
-    sourceAmounts: Array<{ source: 'main' | number; amount: number }>;
+    /** Остаток после вычета исключений. */
+    remainingQuantity: number;
+    remainingAmount: number;
+    /** Включённые суммы по источникам в фиксированном порядке: договор, затем Д/с №1… (остатки). */
+    sourceAmounts: FinalEstimateRow['sourceAmounts'];
+    /** Признаки для сопоставления исключения, у которого нет строки с точным ключом. */
+    normKey: string;
+    normWork: string;
+    normUnit: string;
+    catalogItemId: string | null;
+    /** Цена за единицу по первой строке с количеством; null — не определена. */
+    unitPrice: number | null;
   };
-  const acc = new Map<string, Agg>();
+  /** Непроводимая работа раздела Д/с. */
+  type Exclusion = {
+    key: string;
+    normKey: string;
+    normWork: string;
+    normUnit: string;
+    catalogItemId: string | null;
+    quantity: number;
+    amount: number;
+    unitPrice: number | null;
+  };
+
+  const aggs: Agg[] = [];
+  const aggByKey = new Map<string, Agg>();
+  const exclusions: Exclusion[] = [];
+
+  const unitPriceOf = (quantity: number, amount: number): number | null =>
+    quantity > 0 && amount > 0 ? amount / quantity : null;
+  const isSameMoney = (a: number, b: number) => Math.abs(a - b) <= 0.005;
 
   const addSnapshot = (
-    snapshot: EstimateSnapshot,
+    snapshot: EstimateSnapshot | null,
     kind: 'included' | 'excluded',
-    source: 'main' | number,
+    source: FinalEstimateRowSource,
   ) => {
     if (!snapshot?.rooms?.length) return;
     for (const room of snapshot.rooms) {
       const roomName = String(room?.name ?? '').trim() || 'Помещение';
-      for (const line of room.lines ?? []) {
+      const normRoom = normalizeWorkText(roomName);
+      for (const line of room?.lines ?? []) {
         const workName = String(line?.name ?? '').trim();
         if (!workName) continue;
         const unit = String(line?.unit ?? '').trim();
         const key = `${roomName}::${workName}::${unit}`;
         const quantity = toFiniteNumber(line?.quantity);
         const amount = toFiniteNumber(line?.amount);
-        const prev = acc.get(key) ?? {
-          roomName,
-          includedAmount: 0,
-          excludedAmount: 0,
-          includedQty: 0,
-          excludedQty: 0,
-          sourceAmounts: [],
-        };
-        if (kind === 'included') {
-          prev.includedAmount += amount;
-          prev.includedQty += quantity;
-          const src = prev.sourceAmounts.find((x) => x.source === source);
-          if (src) src.amount += amount;
-          else prev.sourceAmounts.push({ source, amount });
-        } else {
-          prev.excludedAmount += amount;
-          prev.excludedQty += quantity;
+        const normWork = normalizeWorkText(workName);
+        const normUnit = normalizeWorkText(unit);
+        const catalogItemId = readCatalogItemId(line?.itemId);
+        if (kind === 'excluded') {
+          exclusions.push({
+            key,
+            normKey: `${normRoom}::${normWork}::${normUnit}`,
+            normWork,
+            normUnit,
+            catalogItemId,
+            quantity,
+            amount,
+            unitPrice: unitPriceOf(quantity, amount),
+          });
+          continue;
         }
-        acc.set(key, prev);
+        let agg = aggByKey.get(key);
+        if (!agg) {
+          agg = {
+            key,
+            roomName,
+            includedQuantity: 0,
+            includedAmount: 0,
+            remainingQuantity: 0,
+            remainingAmount: 0,
+            sourceAmounts: [],
+            normKey: `${normRoom}::${normWork}::${normUnit}`,
+            normWork,
+            normUnit,
+            catalogItemId,
+            unitPrice: null,
+          };
+          aggByKey.set(key, agg);
+          aggs.push(agg);
+        }
+        agg.includedQuantity += quantity;
+        agg.includedAmount += amount;
+        agg.remainingQuantity += quantity;
+        agg.remainingAmount += amount;
+        const src = agg.sourceAmounts.find((x) => x.source === source);
+        if (src) src.amount += amount;
+        else agg.sourceAmounts.push({ source, amount });
+        if (agg.catalogItemId === null) agg.catalogItemId = catalogItemId;
+        if (agg.unitPrice === null) agg.unitPrice = unitPriceOf(quantity, amount);
       }
     }
   };
@@ -332,28 +423,140 @@ function buildFinalEstimateRows(form: FormDataForAccrual): Array<{
   const slotCount = Math.min(5, Math.max(0, Math.trunc(toFiniteNumber(form.addendumSlotCount))));
   const slots = Array.isArray(form.addendumSlots) ? form.addendumSlots.slice(0, slotCount) : [];
   slots.forEach((slot, index) => {
-    addSnapshot(slot?.snapshot ?? null, 'included', index);
-    addSnapshot(slot?.excludedSnapshot ?? null, 'excluded', index);
+    const source = index as FinalEstimateRowSource;
+    addSnapshot(slot?.snapshot ?? null, 'included', source);
+    addSnapshot(slot?.excludedSnapshot ?? null, 'excluded', source);
   });
 
-  const rows: Array<{
-    key: string;
-    roomName: string;
-    sourceAmounts: Array<{ source: 'main' | number; amount: number }>;
-  }> = [];
-  for (const [key, item] of acc.entries()) {
-    const quantity = Math.max(0, item.includedQty - item.excludedQty);
-    const amount = Math.max(0, item.includedAmount - item.excludedAmount);
+  /** Сумма строки исчерпана — позиции больше нет: количество обнуляем вместе с суммой. */
+  const zeroIfExhausted = (agg: Agg, amountBefore: number) => {
+    if (agg.remainingAmount > AMOUNT_EPS || amountBefore <= AMOUNT_EPS) return;
+    agg.remainingAmount = 0;
+    agg.remainingQuantity = 0;
+  };
+
+  /**
+   * Вычитает исключение из строки: сумму — из частей по источникам по порядку (сначала смета
+   * договора, затем Д/с), количество — пропорционально взятой сумме (цена за единицу не меняется).
+   * Возвращает взятую сумму.
+   */
+  const excludeFromAgg = (agg: Agg, amount: number, quantity: number): number => {
+    if (amount <= 0) {
+      agg.remainingQuantity = Math.max(0, agg.remainingQuantity - quantity);
+      return 0;
+    }
+    const amountBefore = agg.remainingAmount;
+    const taken = Math.min(amountBefore, amount);
+    let left = taken;
+    for (const part of agg.sourceAmounts) {
+      const cut = Math.min(part.amount, left);
+      part.amount -= cut;
+      left -= cut;
+    }
+    agg.remainingAmount = amountBefore - taken;
+    if (agg.remainingAmount > AMOUNT_EPS) {
+      agg.remainingQuantity = Math.max(0, agg.remainingQuantity - quantity * (taken / amount));
+    }
+    zeroIfExhausted(agg, amountBefore);
+    return taken;
+  };
+
+  /** Имя одной работы — начало имени другой (сопоставление сокращённого названия). */
+  const nameIsPrefixOf = (a: string, b: string) =>
+    a !== '' && b !== '' && (a.startsWith(b) || b.startsWith(a));
+
+  /** Исключения, не привязанные ни к одной строке: договор уменьшен на их сумму целиком. */
+  let unboundExclusionAmount = 0;
+
+  for (const exclusion of exclusions) {
+    let remainingAmount = exclusion.amount;
+    if (remainingAmount <= 0 && exclusion.quantity <= 0) continue;
+    /** Количество, соответствующее ещё не вычтенной сумме исключения. */
+    const remainingQuantity = () =>
+      exclusion.amount > 0
+        ? exclusion.quantity * (remainingAmount / exclusion.amount)
+        : exclusion.quantity;
+
+    const exact = aggByKey.get(exclusion.key);
+    if (exact) {
+      // Сверх самой строки — уменьшение договора в целом, а не другая строка с тем же именем.
+      remainingAmount -= excludeFromAgg(exact, remainingAmount, remainingQuantity());
+      unboundExclusionAmount += Math.max(0, remainingAmount);
+      continue;
+    }
+
+    // Строки с точным ключом нет: непроводимую работу в Д/с набрали иначе (другой регистр,
+    // название помещения, сокращённое имя). Ищем по убыванию точности признака; кандидаты
+    // внутри признака — сначала самые похожие (те же количество и сумма, та же цена за
+    // единицу), затем по порядку сметы.
+    const isSameQuantityAndAmount = (agg: Agg) =>
+      agg.includedQuantity === exclusion.quantity &&
+      isSameMoney(agg.includedAmount, exclusion.amount);
+    const isSameUnitPrice = (agg: Agg) =>
+      exclusion.unitPrice !== null &&
+      agg.unitPrice !== null &&
+      isSameMoney(agg.unitPrice, exclusion.unitPrice);
+    const matchers: Array<(agg: Agg) => boolean> = [
+      (agg) => agg.normKey === exclusion.normKey,
+      (agg) => exclusion.catalogItemId !== null && agg.catalogItemId === exclusion.catalogItemId,
+      (agg) =>
+        agg.normUnit === exclusion.normUnit && nameIsPrefixOf(exclusion.normWork, agg.normWork),
+    ];
+    for (const matches of matchers) {
+      if (remainingAmount <= AMOUNT_EPS) break;
+      const candidates = aggs.filter((agg) => agg.remainingAmount > AMOUNT_EPS && matches(agg));
+      candidates.sort(
+        (a, b) =>
+          Number(isSameQuantityAndAmount(b)) - Number(isSameQuantityAndAmount(a)) ||
+          Number(isSameUnitPrice(b)) - Number(isSameUnitPrice(a)),
+      );
+      for (const agg of candidates) {
+        if (remainingAmount <= AMOUNT_EPS) break;
+        remainingAmount -= excludeFromAgg(agg, remainingAmount, remainingQuantity());
+      }
+    }
+    unboundExclusionAmount += Math.max(0, remainingAmount);
+  }
+
+  // Непривязанные исключения (в Д/с это работы, которых нет в сметах, или сумма больше самой
+  // строки) всё равно уменьшают договор — «Итого» Д/с считается по суммам расчётов. Уменьшаем
+  // на них и итоговую смету: по источникам по порядку (смета договора, затем Д/с), внутри
+  // источника — пропорционально остатку части строки; количество — пропорционально сумме строки.
+  for (const source of FINAL_ESTIMATE_ROW_SOURCES) {
+    if (unboundExclusionAmount <= AMOUNT_EPS) break;
+    const parts: Array<{ agg: Agg; part: FinalEstimateRow['sourceAmounts'][number] }> = [];
+    for (const agg of aggs) {
+      const part = agg.sourceAmounts.find((x) => x.source === source);
+      if (part && part.amount > AMOUNT_EPS) parts.push({ agg, part });
+    }
+    const sourceTotal = parts.reduce((sum, x) => sum + x.part.amount, 0);
+    if (sourceTotal <= AMOUNT_EPS) continue;
+    const deduction = Math.min(unboundExclusionAmount, sourceTotal);
+    const keepRatio = deduction >= sourceTotal - AMOUNT_EPS ? 0 : 1 - deduction / sourceTotal;
+    for (const { agg, part } of parts) {
+      const amountBefore = agg.remainingAmount;
+      const cut = part.amount * (1 - keepRatio);
+      part.amount -= cut;
+      agg.remainingAmount = Math.max(0, amountBefore - cut);
+      agg.remainingQuantity *= agg.remainingAmount / amountBefore;
+      zeroIfExhausted(agg, amountBefore);
+    }
+    unboundExclusionAmount -= deduction;
+  }
+
+  const rows: FinalEstimateRow[] = [];
+  for (const agg of aggs) {
+    const quantity = Math.max(0, agg.remainingQuantity);
+    const amount = Math.max(0, agg.remainingAmount);
     if (quantity <= 0 && amount <= 0) continue;
-    // Исключения вычитаем из частей по порядку (сначала смета договора, затем Д/с) —
-    // как на фронтенде (finalEstimateSummary.ts).
-    let remainingExcluded = item.excludedAmount;
-    const sourceAmounts = item.sourceAmounts.map((src) => {
-      const net = Math.max(0, src.amount - remainingExcluded);
-      remainingExcluded -= src.amount - net;
-      return { source: src.source, amount: net };
+    rows.push({
+      key: agg.key,
+      roomName: agg.roomName,
+      sourceAmounts: agg.sourceAmounts.map((src) => ({
+        source: src.source,
+        amount: Math.max(0, src.amount),
+      })),
     });
-    rows.push({ key, roomName: item.roomName, sourceAmounts });
   }
   return rows;
 }

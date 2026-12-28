@@ -7,12 +7,19 @@ import {
   parseInstallerGradePercent,
 } from './installer-accrual';
 
-const ROOM_LINE = (name: string, unit: string, quantity: number, amount: number) => ({
+const ROOM_LINE = (
+  name: string,
+  unit: string,
+  quantity: number,
+  amount: number,
+  itemId?: string,
+) => ({
   name,
   unit,
   quantity,
   price: quantity > 0 ? amount / quantity : 0,
   amount,
+  ...(itemId ? { itemId } : {}),
 });
 
 describe('parseInstallerGradePercent', () => {
@@ -287,6 +294,233 @@ describe('computeInstallerAccrual', () => {
     });
     // Полы: 1000 − 250 = 750; Плинтус: 200 − 100 = 100.
     expect(accrued.get('master-x')?.total).toBeCloseTo(850, 6);
+  });
+});
+
+describe('computeInstallerAccrual: непроводимые работы Д/с', () => {
+  const grades = new Map<string, string>([
+    ['master-a', '5 разряд'],
+    ['master-c', '6 разряд'],
+  ]);
+
+  it('договор 1931р-5: непроводимые работы в Д/с набраны иначе, чем в смете договора, — всё равно исключаются', () => {
+    const accrued = computeInstallerAccrual({
+      kind: ContractDocumentPackageKind.REPAIR,
+      installerGradeById: grades,
+      formData: {
+        contract: { discountPercent: '0' },
+        workOrder: { taxPercent: '8', markupPercent: '43', gradeIncreasePercent: 10 },
+        estimate: {
+          snapshot: {
+            rooms: [
+              {
+                name: 'Туалет',
+                lines: [
+                  ROOM_LINE('Перепайка стояков', 'шт', 2, 6400, 'est-custom:1792156879394_s3x7abf'),
+                  ROOM_LINE(
+                    'Штробление гнезда под розетку/выключатель одиночную',
+                    'шт',
+                    1.5,
+                    3346.5,
+                    'cmnyobku600ikc3l6yr9737wy',
+                  ),
+                  ROOM_LINE('Установка водонагревателя', 'шт', 1, 8280),
+                ],
+              },
+            ],
+          },
+        },
+        addendumSlotCount: 2,
+        addendumSlots: [
+          {
+            // «дс на -»: работа набрана вручную, со строчной буквы
+            snapshot: {
+              rooms: [
+                {
+                  name: 'Туалет',
+                  lines: [ROOM_LINE('Разводка водопроводных труб', 'точка', 4, 14_400)],
+                },
+              ],
+            },
+            excludedSnapshot: {
+              rooms: [
+                {
+                  name: 'Туалет',
+                  lines: [
+                    ROOM_LINE(
+                      'перепайка стояков',
+                      'шт',
+                      2,
+                      6400,
+                      'est-custom:1796809166037_0g5j3wq',
+                    ),
+                  ],
+                },
+              ],
+            },
+          },
+          {
+            // «дс 2 на -»: другое помещение и сокращённое имя
+            snapshot: {
+              rooms: [{ name: 'Помещение 1', lines: [ROOM_LINE('Монтаж пенала', 'шт', 1, 2500)] }],
+            },
+            excludedSnapshot: {
+              rooms: [
+                {
+                  name: 'Помещение 1',
+                  lines: [
+                    ROOM_LINE(
+                      'Штробление гнезда под розетку',
+                      'шт',
+                      1.5,
+                      3346.5,
+                      'est-custom:1796898798847_dgp7e1p',
+                    ),
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+        finalEstimateInstallerAssignments: {
+          'Туалет::Перепайка стояков::шт': { installerId: 'master-a' },
+          'Туалет::Штробление гнезда под розетку/выключатель одиночную::шт': {
+            installerId: 'master-a',
+          },
+          'Туалет::Установка водонагревателя::шт': { installerId: 'master-a' },
+          'Туалет::Разводка водопроводных труб::точка': { installerId: 'master-c' },
+        },
+      },
+    });
+
+    // master-a: осталась одна позиция — 8280 × 0.92 × 0.57 × 1.05 = 4559.13
+    expect(accrued.get('master-a')?.lineCount).toBe(1);
+    expect(accrued.get('master-a')?.total).toBeCloseTo(4559.1336, 6);
+    // master-c: 14 400 × 0.92 × 0.57 × 1.1 = 8306.50
+    expect(accrued.get('master-c')?.lineCount).toBe(1);
+    expect(accrued.get('master-c')?.total).toBeCloseTo(8306.496, 6);
+  });
+
+  it('исключение без похожей строки уменьшает начисления на свою сумму: пропорционально, сначала смета договора', () => {
+    const accrued = computeInstallerAccrual({
+      kind: ContractDocumentPackageKind.REPAIR,
+      installerGradeById: grades,
+      formData: {
+        contract: { discountPercent: '0' },
+        workOrder: { taxPercent: '0', markupPercent: '0', gradeIncreasePercent: 0 },
+        estimate: {
+          snapshot: {
+            rooms: [
+              {
+                name: 'Зал',
+                lines: [ROOM_LINE('Полы', 'м²', 10, 1000), ROOM_LINE('Плинтус', 'м', 4, 200)],
+              },
+            ],
+          },
+        },
+        addendumSlotCount: 1,
+        addendumSlots: [
+          {
+            snapshot: { rooms: [{ name: 'Зал', lines: [ROOM_LINE('Потолок', 'м²', 5, 1000)] }] },
+            excludedSnapshot: {
+              rooms: [{ name: '—', lines: [ROOM_LINE('Уменьшение стоимости', '—', 1, 300)] }],
+            },
+          },
+        ],
+        finalEstimateInstallerAssignments: {
+          'Зал::Полы::м²': { installerId: 'master-x' },
+          'Зал::Плинтус::м': { installerId: 'master-y' },
+          'Зал::Потолок::м²': { installerId: 'master-y' },
+        },
+      },
+    });
+
+    // Со сметы договора (1 200) снимается 300 → 75 % у каждой строки; работы Д/с не тронуты.
+    expect(accrued.get('master-x')?.total).toBe(750);
+    expect(accrued.get('master-y')?.total).toBe(1150);
+  });
+
+  it('исключение больше своей строки: остаток уменьшает договор, а не одноимённую работу в другом помещении', () => {
+    const accrued = computeInstallerAccrual({
+      kind: ContractDocumentPackageKind.REPAIR,
+      installerGradeById: grades,
+      formData: {
+        contract: { discountPercent: '0' },
+        workOrder: { taxPercent: '0', markupPercent: '0', gradeIncreasePercent: 0 },
+        estimate: {
+          snapshot: {
+            rooms: [
+              {
+                name: 'Зал',
+                lines: [ROOM_LINE('Полы', 'м²', 10, 1000), ROOM_LINE('Плинтус', 'м', 2, 100)],
+              },
+              { name: 'Кухня', lines: [ROOM_LINE('Полы', 'м²', 5, 500)] },
+            ],
+          },
+        },
+        addendumSlotCount: 1,
+        addendumSlots: [
+          {
+            snapshot: null,
+            excludedSnapshot: {
+              rooms: [{ name: 'Зал', lines: [ROOM_LINE('Полы', 'м²', 15, 1500)] }],
+            },
+          },
+        ],
+        finalEstimateInstallerAssignments: {
+          'Зал::Полы::м²': { installerId: 'master-x' },
+          'Кухня::Полы::м²': { installerId: 'master-y' },
+          'Зал::Плинтус::м': { installerId: 'master-y' },
+        },
+      },
+    });
+
+    // Полы в зале сняты целиком (1 000); остаток 500 — с остальных 600 сметы договора.
+    expect(accrued.has('master-x')).toBe(false);
+    expect(accrued.get('master-y')?.lineCount).toBe(2);
+    expect(accrued.get('master-y')?.total).toBeCloseTo(100, 6);
+  });
+
+  it('непроводимая работа — та же позиция каталога под другим именем и в другом помещении: исключается по позиции', () => {
+    const accrued = computeInstallerAccrual({
+      kind: ContractDocumentPackageKind.REPAIR,
+      installerGradeById: grades,
+      formData: {
+        contract: { discountPercent: '0' },
+        workOrder: { taxPercent: '0', markupPercent: '0', gradeIncreasePercent: 0 },
+        estimate: {
+          snapshot: {
+            rooms: [
+              {
+                name: 'Зал',
+                lines: [
+                  ROOM_LINE('Оклейка обоями (флизелин)', 'м²', 20, 6000, 'item-wallpaper'),
+                  ROOM_LINE('Окраска стен', 'м²', 10, 2500, 'item-paint'),
+                ],
+              },
+            ],
+          },
+        },
+        addendumSlotCount: 1,
+        addendumSlots: [
+          {
+            snapshot: null,
+            excludedSnapshot: {
+              rooms: [
+                { name: 'Кухня', lines: [ROOM_LINE('Обои', 'м²', 20, 6000, 'item-wallpaper')] },
+              ],
+            },
+          },
+        ],
+        finalEstimateInstallerAssignments: {
+          'Зал::Оклейка обоями (флизелин)::м²': { installerId: 'master-x' },
+          'Зал::Окраска стен::м²': { installerId: 'master-y' },
+        },
+      },
+    });
+
+    expect(accrued.has('master-x')).toBe(false);
+    expect(accrued.get('master-y')?.total).toBe(2500);
   });
 });
 
