@@ -23,6 +23,8 @@ export type RepairScheduleEntryKind = 'WEEKLY' | 'MILESTONE' | 'NOTE';
 /** Строка журнала авансов мастера по договору (подсказка колонки «З/п»). */
 export type RepairScheduleSalaryAdvanceRow = {
   id: string;
+  /** Мастер записи; null — мастер удалён из справочника (аванс записан по имени). */
+  installerId?: string | null;
   /** Дата выдачи (ISO). */
   paidAt: string;
   /** Сумма, ₽. */
@@ -35,16 +37,31 @@ export type RepairScheduleSalaryAdvanceRow = {
   createdByName: string | null;
 };
 
+/** Мастер с переплатой по договору: выданные ему авансы превысили его начисление. */
+export type RepairScheduleSalaryOverpaidMaster = {
+  /** id мастера; null — мастер удалён из справочника (аванс записан по имени). */
+  installerId: string | null;
+  /** Имя мастера: живое из справочника либо снимок из записи. */
+  installerName: string;
+  /** На сколько выдано больше начисленного, ₽. */
+  amount: number;
+};
+
 /** З/п мастеров по договору: полная начисленная (итог заказ-нарядов) и выданные авансы. */
 export type RepairScheduleSalarySummary = {
   /** Полная з/п; null — мастера ещё не назначены на работы. */
   total: number | null;
   /** Выдано авансов, ₽. */
   paid: number;
-  /** Выдано от полной з/п, % (округлён до целого); null — полная з/п неизвестна. */
+  /** Выдано от полной з/п, % (округлён до целых); null — полная з/п неизвестна. */
   paidPercent: number | null;
   /** Журнал авансов договора (подсказка колонки «З/п»); пусто — выплат не было. */
   advances?: RepairScheduleSalaryAdvanceRow[];
+  /**
+   * Мастера, у которых выдача превысила начисление (по убыванию суммы);
+   * отсутствует в старых ответах и когда переплаты по мастерам нет.
+   */
+  overpaidMasters?: RepairScheduleSalaryOverpaidMaster[];
 };
 
 export type RepairContractAddendumMeta = {

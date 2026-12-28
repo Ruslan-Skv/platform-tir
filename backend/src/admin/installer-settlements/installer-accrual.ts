@@ -218,6 +218,8 @@ export type AccruedInstallerTotal = {
 /** Строка журнала авансов для подсказки колонки «З/п» (как в модалке «Заказ-наряды»). */
 export type InstallerSalaryAdvanceRow = {
   id: string;
+  /** Мастер записи; null — мастер удалён из справочника (аванс записан по имени). */
+  installerId: string | null;
   /** Дата выдачи (ISO YYYY-MM-DD). */
   paidAt: string;
   /** Сумма, ₽. */
@@ -231,17 +233,65 @@ export type InstallerSalaryAdvanceRow = {
   createdByName: string | null;
 };
 
+/** Мастер с переплатой по договору: выданные ему авансы превысили его начисление. */
+export type InstallerSalaryOverpaidMaster = {
+  /** id мастера; null — мастер удалён из справочника (аванс записан по имени). */
+  installerId: string | null;
+  /** Имя мастера: живое из справочника либо снимок из записи. */
+  installerName: string;
+  /** На сколько выдано больше начисленного, ₽. */
+  amount: number;
+};
+
 /** Сводка з/п мастерам по договору: полная начисленная и выданные авансы. */
 export type InstallerSalarySummary = {
   /** Полная з/п (сумма начислений всех мастеров); null — мастера не назначены. */
   total: number | null;
   /** Выдано авансов по договору, ₽. */
   paid: number;
-  /** Выдано от полной з/п, % (округлён до целого); null — полная з/п неизвестна. */
+  /** Выдано от полной з/п, % (округлён до целых); null — полная з/п неизвестна. */
   paidPercent: number | null;
   /** Журнал авансов договора (подсказка колонки «З/п»); пусто — выплат не было. */
   advances: InstallerSalaryAdvanceRow[];
+  /**
+   * Мастера, у которых выданные авансы больше их начисления (по убыванию суммы);
+   * пусто — переплаты по мастерам нет.
+   */
+  overpaidMasters: InstallerSalaryOverpaidMaster[];
 };
+
+/**
+ * Переплатившие мастера договора: выданное каждому (по журналу авансов) против его
+ * начисления; у мастера без начислений (не назначен на работы или удалён из справочника)
+ * переплатой считается вся его выдача.
+ */
+function findOverpaidMasters(
+  accrued: Map<string, AccruedInstallerTotal>,
+  advances: InstallerSalaryAdvanceRow[],
+): InstallerSalaryOverpaidMaster[] {
+  const round2 = (value: number) => Math.round(value * 100) / 100;
+  const paidByInstaller = new Map<string | null, number>();
+  const nameByInstaller = new Map<string | null, string>();
+  for (const advance of advances) {
+    const key = advance.installerId;
+    paidByInstaller.set(key, (paidByInstaller.get(key) ?? 0) + advance.amount);
+    if (advance.installerName) nameByInstaller.set(key, advance.installerName);
+  }
+  const overpaid: InstallerSalaryOverpaidMaster[] = [];
+  for (const [installerId, paid] of paidByInstaller) {
+    const accruedTotal = installerId === null ? 0 : (accrued.get(installerId)?.total ?? 0);
+    const amount = round2(paid - accruedTotal);
+    if (amount <= 0) continue;
+    overpaid.push({
+      installerId,
+      installerName: nameByInstaller.get(installerId) ?? 'Мастер удалён из справочника',
+      amount,
+    });
+  }
+  return overpaid.sort(
+    (a, b) => b.amount - a.amount || a.installerName.localeCompare(b.installerName, 'ru'),
+  );
+}
 
 /**
  * Сводка з/п по договору из начислений заказ-нарядов, суммы выданных авансов
@@ -261,6 +311,7 @@ export function summarizeInstallerSalary(
     paid: round2(paidRub),
     paidPercent: total != null && total > 0 ? Math.round((paidRub / total) * 100) : null,
     advances,
+    overpaidMasters: findOverpaidMasters(accrued, advances),
   };
 }
 

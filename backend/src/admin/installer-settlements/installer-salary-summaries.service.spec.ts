@@ -180,6 +180,66 @@ describe('InstallerSalarySummariesService.byPackages: наценка заказ-
   });
 });
 
+describe('InstallerSalarySummariesService.byPackages: переплатившие мастера', () => {
+  beforeEach(() => {
+    jest.useFakeTimers({ now: NOW });
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('выданное каждому мастеру против его начисления; имя — живое из справочника', async () => {
+    const { prisma } = makePrisma();
+    const advanceRow = (
+      id: string,
+      installerId: string | null,
+      amount: number,
+      installerName: string,
+    ) => ({
+      id,
+      packageId: 'pkg',
+      installerId,
+      installerName,
+      paidAt: new Date('2026-12-11T00:00:00.000Z'),
+      amount: { toNumber: () => amount },
+      paymentMethod: 'CASH',
+      note: null,
+      createdBy: null,
+    });
+    prisma.contractDocumentPackageInstallerAdvance.findMany = jest
+      .fn()
+      .mockResolvedValue([
+        advanceRow('1', 'inst-1', 7000, 'Снимок И.'),
+        advanceRow('2', 'inst-2', 1000, 'Снимок Р.'),
+        advanceRow('3', null, 500, 'Удалённый М.'),
+      ]);
+    prisma.installerMaster.findMany = jest.fn().mockResolvedValue([
+      { id: 'inst-1', fullName: 'Изместьев В.' },
+      { id: 'inst-2', fullName: 'Русаков О.' },
+    ]);
+
+    const result = await new InstallerSalarySummariesService(prisma).byPackages([
+      {
+        id: 'pkg',
+        kind: WINDOWS,
+        status: CONCLUDED,
+        formData: { ...formData, contractConcludedAt: '2026-10-20T10:00:00.000Z' },
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      },
+    ]);
+
+    // Начислено 6 700 (10 000 × (1 − 33%)) мастеру inst-1: его переплата 300;
+    // inst-2 не назначен на работы — вся его выдача 1 000; удалённый мастер — 500.
+    expect(result.get('pkg')?.overpaidMasters).toEqual([
+      { installerId: 'inst-2', installerName: 'Русаков О.', amount: 1000 },
+      { installerId: null, installerName: 'Удалённый М.', amount: 500 },
+      { installerId: 'inst-1', installerName: 'Изместьев В.', amount: 300 },
+    ]);
+    // Выдано 8 500 от начисленных 6 700 → 127%.
+    expect(result.get('pkg')?.paidPercent).toBe(127);
+  });
+});
+
 describe('InstallerSalarySummariesService.byPackages: углы потолков', () => {
   beforeEach(() => {
     jest.useFakeTimers({ now: NOW });

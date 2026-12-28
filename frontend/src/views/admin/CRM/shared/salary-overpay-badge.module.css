@@ -17,3 +17,16 @@
   background: rgb(185 28 28 / 0.3);
   color: #fecaca;
 }
+
+/* Подпись рядом с бейджем: фамилия переплаченного мастера и сумма; в узкой колонке переносится. */
+.overpaid {
+  margin-left: 4px;
+  color: var(--admin-error, #b91c1c);
+  font-size: var(--admin-font-size-xs, 12px);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .overpaid {
+  color: #fecaca;
+}

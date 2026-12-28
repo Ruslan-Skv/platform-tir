@@ -58,6 +58,7 @@ export class InstallerSalarySummariesService {
       const journal = journalByPackage.get(row.packageId) ?? [];
       journal.push({
         id: row.id,
+        installerId: row.installerId,
         paidAt: row.paidAt.toISOString().slice(0, 10),
         amount,
         installerName:

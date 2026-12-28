@@ -1,10 +1,14 @@
 import { ContractDocumentPackageKind } from '@prisma/client';
 
 import {
+  type AccruedInstallerTotal,
   computeInstallerAccrual,
   computePackageWorkOrderDistribution,
+  type InstallerSalaryAdvanceRow,
   installerSalaryOverpaid,
+  type InstallerSalarySummary,
   parseInstallerGradePercent,
+  summarizeInstallerSalary,
 } from './installer-accrual';
 
 const ROOM_LINE = (
@@ -32,23 +36,84 @@ describe('parseInstallerGradePercent', () => {
 });
 
 describe('installerSalaryOverpaid', () => {
+  const summary = (patch: {
+    total: number | null;
+    paid: number;
+    paidPercent: number | null;
+  }): InstallerSalarySummary => ({ ...patch, advances: [], overpaidMasters: [] });
+
   it('переплата — только при проценте выдачи больше 100', () => {
     expect(
-      installerSalaryOverpaid({ total: 10_000, paid: 15_000, paidPercent: 150, advances: [] }),
+      installerSalaryOverpaid(summary({ total: 10_000, paid: 15_000, paidPercent: 150 })),
     ).toBe(true);
     expect(
-      installerSalaryOverpaid({ total: 10_000, paid: 10_500, paidPercent: 105, advances: [] }),
+      installerSalaryOverpaid(summary({ total: 10_000, paid: 10_500, paidPercent: 105 })),
     ).toBe(true);
     expect(
-      installerSalaryOverpaid({ total: 10_000, paid: 10_000, paidPercent: 100, advances: [] }),
+      installerSalaryOverpaid(summary({ total: 10_000, paid: 10_000, paidPercent: 100 })),
     ).toBe(false);
   });
 
   it('неизвестная полная з/п и пустая сводка — не переплата', () => {
-    expect(
-      installerSalaryOverpaid({ total: null, paid: 5_000, paidPercent: null, advances: [] }),
-    ).toBe(false);
+    expect(installerSalaryOverpaid(summary({ total: null, paid: 5_000, paidPercent: null }))).toBe(
+      false,
+    );
     expect(installerSalaryOverpaid(null)).toBe(false);
+  });
+});
+
+describe('summarizeInstallerSalary: переплатившие мастера', () => {
+  const advance = (
+    id: string,
+    installerId: string | null,
+    amount: number,
+    installerName: string | null = 'Мастер',
+  ): InstallerSalaryAdvanceRow => ({
+    id,
+    installerId,
+    paidAt: '2026-12-11',
+    amount,
+    installerName,
+    paymentMethod: 'CASH',
+    note: null,
+    createdByName: null,
+  });
+  const accrued = (installerId: string, total: number): [string, AccruedInstallerTotal] => [
+    installerId,
+    { installerId, total, lineCount: 1 },
+  ];
+
+  it('выданное мастером против его начисления: по убыванию суммы, без недоплаченных', () => {
+    const summary = summarizeInstallerSalary(
+      new Map([accrued('a', 50_000), accrued('b', 20_000)]),
+      73_500,
+      [
+        advance('1', 'a', 30_000),
+        advance('2', 'a', 25_000.5),
+        // Мастер без назначений: вся его выдача — переплата.
+        advance('3', 'c', 10_000),
+        // Мастер удалён из справочника (аванс по имени).
+        advance('4', null, 8_000, 'Удалённый М.'),
+        advance('5', 'b', 500),
+      ],
+    );
+
+    expect(summary.overpaidMasters).toEqual([
+      { installerId: 'c', installerName: 'Мастер', amount: 10_000 },
+      { installerId: null, installerName: 'Удалённый М.', amount: 8_000 },
+      { installerId: 'a', installerName: 'Мастер', amount: 5_000.5 },
+    ]);
+    expect(summary.paid).toBe(73_500);
+  });
+
+  it('без превышения у мастеров список пуст; без журнала — тоже', () => {
+    const balanced = summarizeInstallerSalary(new Map([accrued('a', 50_000)]), 50_000, [
+      advance('1', 'a', 50_000),
+    ]);
+    expect(balanced.overpaidMasters).toEqual([]);
+    expect(
+      summarizeInstallerSalary(new Map([accrued('a', 50_000)]), 60_000).overpaidMasters,
+    ).toEqual([]);
   });
 });
 
@@ -399,6 +464,57 @@ describe('computeInstallerAccrual: непроводимые работы Д/с',
     // master-c: 14 400 × 0.92 × 0.57 × 1.1 = 8306.50
     expect(accrued.get('master-c')?.lineCount).toBe(1);
     expect(accrued.get('master-c')?.total).toBeCloseTo(8306.496, 6);
+  });
+
+  it('товарное направление (ОДПЖ): непроводимые работы Д/с без точного ключа тоже исключаются из начислений', () => {
+    const accrued = computeInstallerAccrual({
+      kind: ContractDocumentPackageKind.WINDOWS,
+      productMarkupPercent: 33,
+      installerGradeById: grades,
+      formData: {
+        contract: { discountPercent: '0' },
+        estimate: {
+          snapshot: {
+            rooms: [
+              {
+                name: 'Кухня',
+                lines: [
+                  ROOM_LINE('Демонтаж окна', 'шт', 2, 3000, 'item-dismantle'),
+                  ROOM_LINE('Монтаж окна', 'шт', 2, 10_000, 'item-mount'),
+                ],
+              },
+            ],
+          },
+        },
+        addendumSlotCount: 1,
+        addendumSlots: [
+          {
+            snapshot: {
+              rooms: [{ name: 'Кухня', lines: [ROOM_LINE('Отделка откоса', 'м', 4, 4000)] }],
+            },
+            // Непроводимая работа набрана вручную: другой регистр имени.
+            excludedSnapshot: {
+              rooms: [
+                {
+                  name: 'Кухня',
+                  lines: [ROOM_LINE('демонтаж окна', 'шт', 2, 3000, 'est-custom:1')],
+                },
+              ],
+            },
+          },
+        ],
+        finalEstimateInstallerAssignments: {
+          'Кухня::Демонтаж окна::шт': { installerId: 'master-a' },
+          'Кухня::Монтаж окна::шт': { installerId: 'master-a' },
+          'Кухня::Отделка откоса::м': { installerId: 'master-c' },
+        },
+      },
+    });
+
+    // Наценка 33%: (10 000 + 4 000) × 0,67; демонтаж исключён.
+    expect(accrued.get('master-a')).toMatchObject({ lineCount: 1 });
+    expect(accrued.get('master-a')?.total).toBeCloseTo(6700, 6);
+    expect(accrued.get('master-c')?.total).toBeCloseTo(2680, 6);
   });
 
   it('исключение без похожей строки уменьшает начисления на свою сумму: пропорционально, сначала смета договора', () => {
