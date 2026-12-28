@@ -196,7 +196,9 @@ export function RepairSchedulesPageView({ model }: { model: RepairSchedulesPageM
   const iconsDisabled = loading || submitting;
 
   return (
-    <div className={`${cdBase.page} ${cdWorkspace.pageWide} ${cdHub.contractsListPage}`}>
+    <div
+      className={`${cdBase.page} ${cdWorkspace.pageWide} ${cdHub.contractsListPage} ${styles.pageFullWidth}`}
+    >
       <div className={cdHub.editorHeader}>
         <div className={cdHub.contractsListHeaderLeft}>
           <div className={cdHub.contractsHeaderTitleRow}>

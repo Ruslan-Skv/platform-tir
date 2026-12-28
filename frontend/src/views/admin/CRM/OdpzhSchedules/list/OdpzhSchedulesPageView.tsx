@@ -476,7 +476,9 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
   }, [statusFilter, directionFilter, search]);
 
   return (
-    <div className={`${cdBase.page} ${cdWorkspace.pageWide} ${cdHub.contractsListPage}`}>
+    <div
+      className={`${cdBase.page} ${cdWorkspace.pageWide} ${cdHub.contractsListPage} ${styles.pageFullWidth}`}
+    >
       <div className={cdHub.editorHeader}>
         <div className={cdHub.contractsListHeaderLeft}>
           <div className={cdHub.contractsHeaderTitleRow}>
