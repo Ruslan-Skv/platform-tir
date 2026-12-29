@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { ContractDocumentPackageStatus, Prisma } from '@prisma/client';
 
 import { ContractDocumentPackageCrudService } from './contract-document-package-crud.service';
 
@@ -41,7 +41,10 @@ function makeService(row: typeof pkg = pkg) {
     } as never,
     {
       syncNumberAssignmentsForPackage: jest.fn().mockResolvedValue(undefined),
-      finalizeFormDataNumbersOnConclude: jest.fn(),
+      // Подписание: номера заключённого договора не меняются — форма возвращается как есть.
+      finalizeFormDataNumbersOnConclude: jest.fn(
+        async (_kind: unknown, formData: unknown) => formData,
+      ),
     } as never,
     { onConcluded: jest.fn() } as never,
     { cancelActiveSessionsOnManualConclusion: jest.fn().mockResolvedValue(undefined) } as never,
@@ -94,6 +97,41 @@ describe('ContractDocumentPackageCrudService.update — снимок рекви�
     const updateCalls = prisma.contractDocumentPackage.update.mock.calls;
     expect(updateCalls).toHaveLength(1);
     expect(updateCalls[0][0].data).not.toHaveProperty('actReplacementGrants');
+  });
+});
+
+describe('ContractDocumentPackageCrudService.update — подписание только сегодняшней датой', () => {
+  /** Договор «в работе» после отмены подписания: в поле осталась прежняя дата заключения. */
+  const revertedRow = {
+    ...pkg,
+    kind: 'CEILINGS',
+    formData: { ...pkg.formData, contract: { number: '3742п-11', date: '25.12.2026' } },
+  };
+  const concludeDto = {
+    status: ContractDocumentPackageStatus.CONTRACT_CONCLUDED,
+    formData: { ...revertedRow.formData, contractConcludedAt: '2026-12-25T08:15:39.999Z' },
+  };
+
+  it('обычное подписание прежней датой отклоняется', async () => {
+    const { service, prisma } = makeService(revertedRow as never);
+
+    await expect(service.update(PACKAGE_ID, concludeDto, 'admin-1', 'SUPER_ADMIN')).rejects.toThrow(
+      'нельзя подписать задней датой',
+    );
+    expect(prisma.contractDocumentPackage.update).not.toHaveBeenCalled();
+  });
+
+  it('skipSigningDateRule (повторное подписание) пропускает правило и подписывает договор', async () => {
+    const { service, prisma } = makeService(revertedRow as never);
+
+    await service.update(PACKAGE_ID, concludeDto, 'admin-1', 'SUPER_ADMIN', undefined, {
+      skipSigningDateRule: true,
+    });
+
+    expect(prisma.contractDocumentPackage.update).toHaveBeenCalledTimes(1);
+    expect(prisma.contractDocumentPackage.update.mock.calls[0]![0].data).toMatchObject({
+      status: ContractDocumentPackageStatus.CONTRACT_CONCLUDED,
+    });
   });
 });
 

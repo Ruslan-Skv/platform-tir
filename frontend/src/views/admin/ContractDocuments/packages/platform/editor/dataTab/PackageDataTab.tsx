@@ -33,6 +33,8 @@ export type PackageDataTabProps = {
   workPeriodFieldHelp: { title: string; steps: readonly string[]; note?: string };
   linkedCrmCustomerId: string | null;
   onCrmCustomerApplied: (detail: import('@/shared/api/admin-crm').CrmCustomerDetail) => void;
+  /** Привязать карточку, не перезаписывая блок «Заказчик» и адрес объекта (флажок «Только привязать»). */
+  onCrmCustomerLinkOnly?: (detail: import('@/shared/api/admin-crm').CrmCustomerDetail) => void;
   onCrmCustomerClear: () => void;
   onCrmError: (text: string) => void;
   productContractCostBreakdown: ProductContractCostBreakdown | null;

@@ -156,7 +156,7 @@ function makeHarness(sessions: SessionRow[] = [signedSession('s-contract', 'cont
     { syncPackageSafe: jest.fn().mockResolvedValue(undefined) } as never,
   );
   const statusOf = (id: string) => sessions.find((row) => row.id === id)?.status;
-  return { pkg, prisma, service, packageUpdate, sessionUpdateMany, statusOf };
+  return { pkg, prisma, service, crud, packageUpdate, sessionUpdateMany, statusOf };
 }
 
 type Harness = ReturnType<typeof makeHarness>;
@@ -228,6 +228,22 @@ describe('ContractDocumentPackageSigningRevertService.revertSigning', () => {
     expect(harness.pkg.status).toBe(ContractDocumentPackageStatus.IN_PROGRESS);
     expect('_remoteSigning' in harness.pkg.formData).toBe(false);
     expect(harness.sessionUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it('в журнал версий попадает снимок «как было подписано» — до состояния после отмены', async () => {
+    const harness = makeHarness([]);
+
+    await harness.service.revertSigning(PACKAGE_ID, 'admin-1');
+
+    const snapshots = harness.crud.appendPackageVersion.mock.calls.map(([id, snapshot]) => ({
+      id,
+      status: snapshot.status,
+      concludedAt: (snapshot.formData as Record<string, unknown>).contractConcludedAt,
+    }));
+    expect(snapshots).toEqual([
+      { id: PACKAGE_ID, status: 'CONTRACT_CONCLUDED', concludedAt: SIGNED_AT },
+      { id: PACKAGE_ID, status: 'IN_PROGRESS', concludedAt: '' },
+    ]);
   });
 
   it('ошибка отзыва подписи ЭП отменяет отмену подписания — пакет остаётся подписанным', async () => {

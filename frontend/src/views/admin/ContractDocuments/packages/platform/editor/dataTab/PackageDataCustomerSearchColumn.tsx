@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import { CrmCustomerSearchPanel } from '@/views/admin/CRM/Customers/modals/CrmCustomerSearchPanel';
 
 import { ProductContractCostFields } from '../../../families/product-like/cost/ProductContractCostFields';
@@ -23,6 +25,7 @@ export type PackageDataCustomerSearchColumnProps = Pick<
   | 'signedDocsLocked'
   | 'linkedCrmCustomerId'
   | 'onCrmCustomerApplied'
+  | 'onCrmCustomerLinkOnly'
   | 'onCrmCustomerClear'
   | 'onCrmError'
   | 'isProductDirectionPackage'
@@ -37,6 +40,7 @@ export function PackageDataCustomerSearchColumn({
   signedDocsLocked,
   linkedCrmCustomerId,
   onCrmCustomerApplied,
+  onCrmCustomerLinkOnly,
   onCrmCustomerClear,
   onCrmError,
   isProductDirectionPackage,
@@ -44,6 +48,10 @@ export function PackageDataCustomerSearchColumn({
 }: PackageDataCustomerSearchColumnProps) {
   const hasOrphanCustomerFields =
     !linkedCrmCustomerId?.trim() && packageCustomerBlockHasContent(form.customer);
+  /** Флажок «Только привязать»: заказчик уже заполнен, карточку выбирают лишь для привязки. */
+  const canLinkOnly =
+    Boolean(onCrmCustomerLinkOnly) && hasOrphanCustomerFields && !signedDocsLocked;
+  const [linkOnly, setLinkOnly] = useState(false);
   /** Поле «Стоимость договора» — только отображение: разряды через пробел + «руб.». */
   const contractTotalDisplay = (() => {
     const amount = formatContractMoneyFieldRaw(form.contract.totalAmount);
@@ -61,11 +69,25 @@ export function PackageDataCustomerSearchColumn({
           customerId={linkedCrmCustomerId}
           disabled={signedDocsLocked}
           listboxId="repair-customer-crm-search-listbox"
-          onCustomerApplied={onCrmCustomerApplied}
+          onCustomerApplied={
+            linkOnly && canLinkOnly && onCrmCustomerLinkOnly
+              ? onCrmCustomerLinkOnly
+              : onCrmCustomerApplied
+          }
           onClear={onCrmCustomerClear}
           onError={onCrmError}
           showClearButton={hasOrphanCustomerFields}
         />
+        {canLinkOnly ? (
+          <label className={styles.customerLinkOnly}>
+            <input
+              type="checkbox"
+              checked={linkOnly}
+              onChange={(e) => setLinkOnly(e.target.checked)}
+            />
+            Только привязать карточку, не меняя данные договора
+          </label>
+        ) : null}
       </div>
       <PackageMeasurementLinkSection
         linkedMeasurementId={form.linkedMeasurementId}

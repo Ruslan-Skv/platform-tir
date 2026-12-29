@@ -480,6 +480,7 @@ export function usePackageDocumentEditorController({
     customerPhonesReadonlyDisplay,
     handleCrmCustomerApplied,
     handleCrmCustomerClear,
+    handleCrmCustomerLinkOnly,
     applyExecutorProfile,
     applySignatoryProfile,
   } = usePackageProfileDirectoryHandlers({
@@ -843,6 +844,7 @@ export function usePackageDocumentEditorController({
         workPeriodFieldHelp,
         linkedCrmCustomerId,
         onCrmCustomerApplied: handleCrmCustomerApplied,
+        onCrmCustomerLinkOnly: handleCrmCustomerLinkOnly,
         onCrmCustomerClear: handleCrmCustomerClear,
         onCrmError: setError,
         productContractCostBreakdown,

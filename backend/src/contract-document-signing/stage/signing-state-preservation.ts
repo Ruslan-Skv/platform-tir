@@ -34,7 +34,7 @@ const ACT_SIGNS: Array<{
 ];
 
 /** Поля блока contract, которые пересчитываются вместе с осн. сметой (зеркало estimateFreeze на фронтенде). */
-const FROZEN_ESTIMATE_CONTRACT_FIELDS = [
+export const FROZEN_ESTIMATE_CONTRACT_FIELDS = [
   'totalAmount',
   'totalAmountWords',
   'recommendedPrepayment',

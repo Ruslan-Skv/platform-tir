@@ -44,6 +44,8 @@ export type UsePackageDocumentEditorTabPropsOptions = {
   workPeriodFieldHelp: FieldHelp;
   linkedCrmCustomerId: string | null;
   onCrmCustomerApplied: (detail: CrmCustomerDetail) => void;
+  /** Привязать карточку, не перезаписывая данные договора (флажок «Только привязать»). */
+  onCrmCustomerLinkOnly?: (detail: CrmCustomerDetail) => void;
   onCrmCustomerClear: () => void;
   onCrmError: (text: string) => void;
   productContractCostBreakdown: ProductContractCostBreakdown | null;
@@ -116,6 +118,7 @@ export function usePackageDocumentEditorTabProps({
   workPeriodFieldHelp,
   linkedCrmCustomerId,
   onCrmCustomerApplied,
+  onCrmCustomerLinkOnly,
   onCrmCustomerClear,
   onCrmError,
   productContractCostBreakdown,
@@ -177,6 +180,7 @@ export function usePackageDocumentEditorTabProps({
       workPeriodFieldHelp,
       linkedCrmCustomerId,
       onCrmCustomerApplied,
+      onCrmCustomerLinkOnly,
       onCrmCustomerClear,
       onCrmError,
       productContractCostBreakdown,
@@ -211,6 +215,7 @@ export function usePackageDocumentEditorTabProps({
       workPeriodFieldHelp,
       linkedCrmCustomerId,
       onCrmCustomerApplied,
+      onCrmCustomerLinkOnly,
       onCrmCustomerClear,
       onCrmError,
       productContractCostBreakdown,

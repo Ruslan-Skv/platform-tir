@@ -9,6 +9,7 @@ import {
 
 import { isProductDirectionPackageKind } from '../../config/productDirectionPackageKind';
 import { buildPersistedFormData, mergeFormDataFromStorage } from '../form/formDataTemplateStorage';
+import { parseLinkedCrmCustomerIdFromFormData } from '../questionnaires/crmManagerQuestionnaire1';
 import {
   applyEstimatePresetIdsToAddendumSlot,
   applyEstimatePresetIdsToPackageForm,
@@ -76,7 +77,11 @@ export async function persistPackageAfterRemovingEstimatePreset(
       true
     );
   }
-  const formData = buildPersistedFormData(nextForm, templateOverrides, templatePresetIds);
+  // Привязка к карточке клиента — служебный ключ: без него сохранение её затирает.
+  const linkedCrmCustomerId = parseLinkedCrmCustomerIdFromFormData(row.formData);
+  const formData = buildPersistedFormData(nextForm, templateOverrides, templatePresetIds, {
+    linkedCrmCustomerId,
+  });
   await updateContractDocumentPackage(packageId, {
     title: row.title?.trim() || null,
     formData,

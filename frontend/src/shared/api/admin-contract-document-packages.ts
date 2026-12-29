@@ -791,6 +791,20 @@ export async function revertContractDocumentPackageSigning(
 }
 
 /**
+ * Супер-админ: повторное подписание после отмены — договор снова «Подписан» с прежними
+ * датой заключения, суммами и подписанными Д/с. Правки после отмены сохраняются;
+ * FormData пересчитывается на сервере из хранимой формы и снимка подписанного состояния.
+ */
+export async function reSignContractDocumentPackage(id: string): Promise<ContractDocumentPackage> {
+  const res = await apiFetch(`${getApiBaseUrl()}/admin/contract-document-packages/${id}/re-sign`, {
+    method: 'POST',
+    headers: getAdminAuthHeaders(),
+  });
+  if (!res.ok) throw new Error(await readAdminContractPackagesError(res));
+  return res.json();
+}
+
+/**
  * Супер-админ: отмена подписания доп. соглашения №ordinal вне 5-секундного
  * окна хаба. FormData пересчитывается на сервере из хранимых данных.
  */

@@ -71,6 +71,16 @@ export function usePackageProfileDirectoryHandlers({
     touchPackageData();
   }, [signedDocsLocked, setForm, setLinkedCrmCustomerId, touchPackageData]);
 
+  /** «Только привязать»: карточка связывается с договором, блок «Заказчик» и адрес не перезаписываются. */
+  const handleCrmCustomerLinkOnly = useCallback(
+    (detail: CrmCustomerDetail) => {
+      if (signedDocsLocked) return;
+      setLinkedCrmCustomerId(detail.id);
+      touchPackageData();
+    },
+    [signedDocsLocked, setLinkedCrmCustomerId, touchPackageData]
+  );
+
   const applyExecutorProfile = useCallback(
     (title: string) => {
       if (signedDocsLocked) return;
@@ -181,6 +191,7 @@ export function usePackageProfileDirectoryHandlers({
     customerPhonesReadonlyDisplay,
     handleCrmCustomerApplied,
     handleCrmCustomerClear,
+    handleCrmCustomerLinkOnly,
     applyExecutorProfile,
     applySignatoryProfile,
   };

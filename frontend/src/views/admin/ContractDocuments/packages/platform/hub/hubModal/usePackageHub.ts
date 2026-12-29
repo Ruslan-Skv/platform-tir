@@ -9,12 +9,15 @@ import {
   type ContractDocumentPackageKind,
   type ContractDocumentPackagePayment,
   type ContractDocumentPackageStatus,
+  type ContractDocumentPackageVersionListItem,
   type ContractTemplatePreset,
   getContractDocumentExecutorProfiles,
   getContractDocumentPackage,
   getContractDocumentPackageEffectiveSettings,
   getContractDocumentPackagePayments,
+  getContractDocumentPackageVersions,
   getContractDocumentTemplatePresets,
+  reSignContractDocumentPackage,
   revertContractDocumentPackageAddendumSigning,
   updateContractDocumentPackage,
   uploadRepairPackageContractCloseActPhoto,
@@ -70,6 +73,10 @@ import {
   packageAttachedActPhotos,
 } from './actReplacement';
 import { revertContractConclusionForm } from './contractConclusionRevert';
+import {
+  canReSignContract as computeCanReSignContract,
+  contractReSignConfirmMessage,
+} from './contractReSign';
 import { collectContractSignRequirements } from './contractSignRequirements';
 import { CONTRACT_SIGNED_REVERT_WINDOW_MS } from './packageHubConstants';
 import { formatContractConcludedDateForHeader, isWithinMsSinceIso } from './packageHubUtils';
@@ -190,6 +197,11 @@ export function usePackageHub({
     null
   );
   const [revertAddendumBusy, setRevertAddendumBusy] = useState(false);
+  /** Договор ранее был подписан (в журнале версий есть состояние «Подписан») — после отмены его можно подписать повторно. */
+  const [hasConcludedVersion, setHasConcludedVersion] = useState(false);
+  /** Супер-админ: открыто подтверждение повторного подписания. */
+  const [reSignConfirmOpen, setReSignConfirmOpen] = useState(false);
+  const [reSignBusy, setReSignBusy] = useState(false);
   const [contractTemplatePresets, setContractTemplatePresets] = useState<ContractTemplatePreset[]>(
     []
   );
@@ -252,7 +264,7 @@ export function usePackageHub({
       const row = await getContractDocumentPackage(packageId);
       setActReplacementGrants(packageActReplacementGrants(row.actReplacementGrants));
       const presetsKind = packageTemplatePresetsKind(row.kind);
-      const [paymentsRes, presetsRes, executorProfilesRes, effectiveSettingsRes] =
+      const [paymentsRes, presetsRes, executorProfilesRes, effectiveSettingsRes, versionsRes] =
         await Promise.all([
           getContractDocumentPackagePayments(packageId).catch(
             () => [] as ContractDocumentPackagePayment[]
@@ -266,8 +278,15 @@ export function usePackageHub({
             items: [],
           })),
           getContractDocumentPackageEffectiveSettings(packageId).catch(() => null),
+          // Было ли подписание до отмены — от этого зависит кнопка повторного подписания.
+          getContractDocumentPackageVersions(packageId).catch(
+            () => [] as ContractDocumentPackageVersionListItem[]
+          ),
         ]);
       setPackageWorkStartMinPayPct(effectiveSettingsRes?.repairWorkStartMinPayPercent ?? null);
+      setHasConcludedVersion(
+        (versionsRes ?? []).some((version) => version.status === 'CONTRACT_CONCLUDED')
+      );
       let templateItems = presetsRes.items ?? [];
       if (row.kind === 'CEILINGS') {
         const ensured = await ensureCeilingsContractTemplatePresets(templateItems);
@@ -972,6 +991,45 @@ export function usePackageHub({
 
   const revertAddendumConfirmMessage = `Д/с №${revertAddendumPendingOrdinal ?? ''} вернётся в статус «Не подписано»: дата подписания сбросится, ссылка ЭП отзовётся — в том числе подписанная. Отметка оплаты Д/с и записи в журнале оплат не изменятся; подписанный договор останется без изменений.`;
 
+  /**
+   * Супер-админ: повторное подписание после отмены — только если договор ранее был подписан
+   * (в журнале версий есть состояние «Подписан») и сейчас «В работе».
+   */
+  const canReSignContract = computeCanReSignContract({
+    isSuperAdmin,
+    status: packageFlowStatus,
+    hasConcludedVersion,
+  });
+
+  const requestContractReSign = useCallback(() => {
+    if (!canReSignContract) return;
+    setReSignConfirmOpen(true);
+  }, [canReSignContract]);
+
+  /**
+   * Признаки подписания восстанавливает сервер из снимка подписанного состояния. Правки
+   * редактора сначала уходят обычным сохранением — повторное подписание работает
+   * с хранимой формой.
+   */
+  const confirmContractReSign = useCallback(async () => {
+    if (!canReSignContract) return;
+    setReSignBusy(true);
+    setError(null);
+    try {
+      await persistForm(hubFormBase());
+      await reSignContractDocumentPackage(packageId);
+      setReSignConfirmOpen(false);
+      notifyUpdated();
+      await reloadHubFromServer();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось подписать договор повторно');
+    } finally {
+      setReSignBusy(false);
+    }
+  }, [canReSignContract, packageId, persistForm, hubFormBase, notifyUpdated, reloadHubFromServer]);
+
+  const reSignConfirmMessage = contractReSignConfirmMessage(form.contract.date);
+
   const headerConcludedDateLabel =
     packageFlowStatus === 'CONTRACT_CONCLUDED'
       ? formatContractConcludedDateForHeader(form.contractConcludedAt)
@@ -1001,6 +1059,13 @@ export function usePackageHub({
     revertAddendumConfirmMessage,
     requestAddendumSigningRevert,
     confirmAddendumSigningRevert,
+    canReSignContract,
+    reSignConfirmOpen,
+    setReSignConfirmOpen,
+    reSignBusy,
+    reSignConfirmMessage,
+    requestContractReSign,
+    confirmContractReSign,
     workStartModalOpen,
     setWorkStartModalOpen,
     workStartModalDate,

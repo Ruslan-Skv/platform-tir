@@ -293,6 +293,18 @@ export function PackageHubModalView({
         cancelText="Оставить подписанным"
       />
 
+      <ConfirmModal
+        isOpen={hub.reSignConfirmOpen}
+        onClose={() => {
+          if (hub.reSignBusy) return;
+          hub.setReSignConfirmOpen(false);
+        }}
+        onConfirm={() => void hub.confirmContractReSign()}
+        title="Подписать договор повторно?"
+        message={hub.reSignConfirmMessage}
+        confirmText={hub.reSignBusy ? 'Подписание…' : 'Подписать повторно'}
+      />
+
       <PackageHubWorkStartModal
         hub={hub}
         workStartFileInputRef={workStartFileInputRef}

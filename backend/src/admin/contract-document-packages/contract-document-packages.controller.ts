@@ -1492,6 +1492,13 @@ export class ContractDocumentPackagesController {
     return this.service.revertSigning(id, req.user?.id);
   }
 
+  /** Супер-админ: повторное подписание после отмены — с прежней датой заключения и суммами. */
+  @Post(':id/re-sign')
+  @Roles('SUPER_ADMIN')
+  reSign(@Param('id') id: string, @Req() req: RequestWithUser) {
+    return this.service.reSign(id, req.user?.id);
+  }
+
   /** Супер-админ: отмена подписания доп. соглашения вне 5-секундного окна хаба. */
   @Post(':id/revert-addendum-signing')
   @Roles('SUPER_ADMIN')

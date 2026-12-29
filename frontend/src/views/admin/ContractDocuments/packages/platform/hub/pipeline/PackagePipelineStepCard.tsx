@@ -85,6 +85,18 @@ export function PackagePipelineStepCard({
                 </button>
               );
             })()}
+            {hub.canReSignContract ? (
+              <button
+                data-admin-mutation
+                type="button"
+                className={HUB_BTN_SECONDARY}
+                disabled={actionsDisabled}
+                title="Подписать с прежней датой заключения и прежними суммами (только супер-админ)"
+                onClick={() => hub.requestContractReSign()}
+              >
+                Повторное подписание
+              </button>
+            ) : null}
           </div>
         ) : null}
 

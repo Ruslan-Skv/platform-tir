@@ -154,6 +154,12 @@ export class ContractDocumentPackageCrudService {
     actorRole?: string | null,
     /** Записать тем же UPDATE, атомарно с formData (снять разрешение на замену акта). */
     extraData?: Pick<Prisma.ContractDocumentPackageUpdateInput, 'actReplacementGrants'>,
+    /**
+     * Только внутренний вызов повторного подписания: даты документов приходят из снимка
+     * подписанного договора, правило «подписание только сегодняшней датой» не применяется.
+     * Через HTTP-PATCH флаг передать нельзя.
+     */
+    options?: { skipSigningDateRule?: boolean },
   ) {
     const row = await this.findOne(id);
     if (dto.formData !== undefined) {
@@ -202,12 +208,14 @@ export class ContractDocumentPackageCrudService {
      * с датой заключения «сегодня», Д/с — с датой документа «сегодня».
      * Проверяется только переход статуса — ранее подписанные не затрагиваются.
      */
-    assertSigningDatesAreToday({
-      storedStatus: row.status,
-      incomingStatus: statusToUpdate,
-      storedFormData: row.formData,
-      incomingFormData: formToUpdate !== undefined ? formToUpdate : (row.formData ?? {}),
-    });
+    if (!options?.skipSigningDateRule) {
+      assertSigningDatesAreToday({
+        storedStatus: row.status,
+        incomingStatus: statusToUpdate,
+        storedFormData: row.formData,
+        incomingFormData: formToUpdate !== undefined ? formToUpdate : (row.formData ?? {}),
+      });
+    }
 
     if (becomingConcluded && row.kind === ContractDocumentPackageKind.REPAIR) {
       const effectiveForm = formToUpdate !== undefined ? formToUpdate : (row.formData ?? {});

@@ -70,6 +70,16 @@ export class ContractDocumentPackageSigningRevertService {
       );
     }
     const fresh = await this.crud.findOne(id);
+    // Снимок «как было подписано» — до отмены: по нему работает повторное подписание.
+    await this.crud.appendPackageVersion(
+      id,
+      {
+        title: fresh.title,
+        formData: fresh.formData as Prisma.InputJsonValue,
+        status: ContractDocumentPackageStatus.CONTRACT_CONCLUDED,
+      },
+      actorUserId ?? null,
+    );
     const formDataToSave = revertContractConclusionForm(fresh.formData) as Prisma.InputJsonValue;
     await this.contractNumbering.syncNumberAssignmentsForPackage(id, formDataToSave);
     const updated = await this.prisma.contractDocumentPackage.update({

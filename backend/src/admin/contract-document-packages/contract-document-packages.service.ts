@@ -25,6 +25,7 @@ import {
 import { ContractDocumentPackageKindSettingsService } from './contract-document-package-kind-settings.service';
 import { ContractDocumentPackageCrudService } from './contract-document-package-crud.service';
 import { ContractDocumentPackageSigningRevertService } from './signing/contract-document-package-signing-revert.service';
+import { ContractDocumentPackageSigningReSignService } from './signing/contract-document-package-signing-resign.service';
 import { ContractDocumentPackageActReplacementService } from './acts/contract-document-package-act-replacement.service';
 import type { ContractActKind } from './form/act-replacement';
 import {
@@ -39,6 +40,7 @@ export class ContractDocumentPackagesService {
   constructor(
     private readonly crud: ContractDocumentPackageCrudService,
     private readonly signingRevert: ContractDocumentPackageSigningRevertService,
+    private readonly signingReSign: ContractDocumentPackageSigningReSignService,
     private readonly actReplacement: ContractDocumentPackageActReplacementService,
     private readonly list: ContractDocumentPackageListService,
     private readonly globalLibrary: ContractDocumentPackageGlobalLibraryService,
@@ -79,6 +81,11 @@ export class ContractDocumentPackagesService {
   /** Супер-админ: отмена подписания договора и возврат в работу (без окна хаба). */
   revertSigning(id: string, actorUserId?: string | null) {
     return this.signingRevert.revertSigning(id, actorUserId);
+  }
+
+  /** Супер-админ: повторное подписание после отмены — с прежней датой заключения и суммами. */
+  reSign(id: string, actorUserId?: string | null) {
+    return this.signingReSign.reSign(id, actorUserId);
   }
 
   /** Супер-админ: отмена подписания доп. соглашения (без окна хаба). */

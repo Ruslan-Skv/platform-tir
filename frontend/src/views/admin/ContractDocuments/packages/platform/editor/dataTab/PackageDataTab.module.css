@@ -32,6 +32,22 @@
   opacity: 0.96;
 }
 
+/* «Только привязать карточку, не меняя данные договора»: флажок под поиском заказчика. */
+.customerLinkOnly {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--admin-space-xs);
+  font-size: var(--admin-font-size-xs);
+  line-height: var(--admin-line-height-sm);
+  color: var(--admin-text-secondary);
+  cursor: pointer;
+}
+
+.customerLinkOnly input {
+  margin-top: calc((var(--admin-line-height-sm) * var(--admin-font-size-xs) - 14px) / 2);
+  flex-shrink: 0;
+}
+
 /* Ряд полей раздела: по колонке на поле (2–3), не уже 9rem; не помещаясь — складываются. */
 .dataFieldRow {
   display: grid;

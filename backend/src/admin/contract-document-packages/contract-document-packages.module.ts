@@ -15,6 +15,7 @@ import { ContractDocumentPackagesController } from './contract-document-packages
 import { ContractDocumentPackagesService } from './contract-document-packages.service';
 import { ContractDocumentPackageCrudService } from './contract-document-package-crud.service';
 import { ContractDocumentPackageSigningRevertService } from './signing/contract-document-package-signing-revert.service';
+import { ContractDocumentPackageSigningReSignService } from './signing/contract-document-package-signing-resign.service';
 import { ContractDocumentPackageActReplacementService } from './acts/contract-document-package-act-replacement.service';
 import { ContractDocumentPackageListService } from './list-pipeline/contract-document-package-list.service';
 import { ContractDocumentPackageGlobalLibraryService } from './contract-document-package-global-library.service';
@@ -39,6 +40,7 @@ import { ContractDocumentPackageCeilingsPriceListService } from './contract-docu
     ContractDocumentPackagesService,
     ContractDocumentPackageCrudService,
     ContractDocumentPackageSigningRevertService,
+    ContractDocumentPackageSigningReSignService,
     ContractDocumentPackageActReplacementService,
     ContractDocumentPackageListService,
     ContractDocumentPackageGlobalLibraryService,
