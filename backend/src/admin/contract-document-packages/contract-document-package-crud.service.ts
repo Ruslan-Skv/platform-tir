@@ -22,6 +22,10 @@ import { CreateContractDocumentPackageDto } from './dto/create-contract-document
 import { UpdateContractDocumentPackageDto } from './dto/update-contract-document-package.dto';
 import { injectDefaultWorkPeriodIntoFormData } from './repair-contract-work-period';
 import { buildPackageVersionKeyMoments } from './package-version-key-moments';
+import {
+  buildVersionSnapshotSignature,
+  resolveVersionAction,
+} from './shared/package-version-snapshot';
 import { ContractDocumentPackageEstimatePresetsService } from './contract-document-package-estimate-presets.service';
 import { ContractDocumentPackageKindSettingsService } from './contract-document-package-kind-settings.service';
 import { ContractDocumentNumberingService } from '../../contract-document-numbering/contract-document-numbering.service';
@@ -353,7 +357,7 @@ export class ContractDocumentPackageCrudService {
     });
     return versions.map(({ formData, ...compactVersion }, index) => {
       const previous = versions[index + 1] ?? null;
-      const action = this.resolveVersionAction({ index, versions });
+      const action = resolveVersionAction({ index, versions });
       const keyMoments = buildPackageVersionKeyMoments({
         previous: previous
           ? {
@@ -550,7 +554,7 @@ export class ContractDocumentPackageCrudService {
       });
       if (
         latest &&
-        this.buildVersionSnapshotSignature(latest) === this.buildVersionSnapshotSignature(snapshot)
+        buildVersionSnapshotSignature(latest) === buildVersionSnapshotSignature(snapshot)
       ) {
         return;
       }
@@ -570,37 +574,5 @@ export class ContractDocumentPackageCrudService {
         },
       });
     });
-  }
-
-  private buildVersionSnapshotSignature(snapshot: {
-    title: string | null;
-    status: ContractDocumentPackageStatus;
-    formData: unknown;
-  }): string {
-    return JSON.stringify({
-      title: snapshot.title ?? null,
-      status: snapshot.status,
-      formData: snapshot.formData ?? {},
-    });
-  }
-
-  private resolveVersionAction(args: {
-    index: number;
-    versions: Array<{
-      title: string | null;
-      status: ContractDocumentPackageStatus;
-      formData: unknown;
-    }>;
-  }): 'CREATE' | 'UPDATE' | 'ROLLBACK' {
-    const { index, versions } = args;
-    if (index === versions.length - 1) return 'CREATE';
-    const current = versions[index];
-    const currentSignature = this.buildVersionSnapshotSignature(current);
-    for (let i = index + 2; i < versions.length; i += 1) {
-      if (this.buildVersionSnapshotSignature(versions[i]) === currentSignature) {
-        return 'ROLLBACK';
-      }
-    }
-    return 'UPDATE';
   }
 }
