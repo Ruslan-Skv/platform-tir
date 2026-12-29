@@ -1,14 +1,20 @@
-/** Поле «Помещение» модалки создания/правки расчёта из пакета (см. usePackageEstimateCreateModal). */
+/** Поле «Помещение» модалки создания/правки расчёта из пакета и создание расчёта из Д/с (см. usePackageEstimateCreateModal). */
 import { act, renderHook } from '@testing-library/react';
 
-import type { ContractEstimatePreset } from '@/shared/api/admin-contract-document-packages';
+import type {
+  ContractEstimateGroup,
+  ContractEstimatePreset,
+} from '@/shared/api/admin-contract-document-packages';
 
 import {
   type QuickEstimateCategoryInput,
   buildQuickEstimatePreset,
 } from '../../estimates/packageEstimateQuickCreate';
 import { mergePackageFormData } from '../../form/normalize';
-import { usePackageEstimateCreateModal } from './usePackageEstimateCreateModal';
+import {
+  type PackageEstimateCreateTarget,
+  usePackageEstimateCreateModal,
+} from './usePackageEstimateCreateModal';
 
 jest.mock('@/features/auth/context/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'user_1' } }),
@@ -40,9 +46,27 @@ jest.mock(
 );
 
 /** Что модалка отдала пакету после сохранения. */
-type SavedEstimates = { presetId: string; presets: ContractEstimatePreset[] };
+type SavedEstimates = {
+  presetId: string;
+  presets: ContractEstimatePreset[];
+  /** Раздел Д/с, в который прикреплён созданный расчёт. */
+  addendumMode?: 'additional' | 'excluded';
+};
 
-function mountModal(estimatePresets: ContractEstimatePreset[] = []) {
+type MountModalOptions = {
+  target?: PackageEstimateCreateTarget;
+  contractEstimateObjectKey?: string;
+  estimateGroups?: ContractEstimateGroup[];
+};
+
+function mountModal(
+  estimatePresets: ContractEstimatePreset[] = [],
+  {
+    target = { kind: 'package', locked: false },
+    contractEstimateObjectKey = '',
+    estimateGroups = [],
+  }: MountModalOptions = {}
+) {
   /** Созданные расчёты (ушли в `attachCreatedPreset`). */
   const created: SavedEstimates[] = [];
   /** Сохранённые правки (ушли в `presetUpdated`). */
@@ -51,7 +75,7 @@ function mountModal(estimatePresets: ContractEstimatePreset[] = []) {
   const { result } = renderHook(() =>
     usePackageEstimateCreateModal({
       packageKind: 'REPAIR',
-      signedDocsLocked: false,
+      target,
       form: {
         ...base,
         customer: { ...base.customer, fullName: 'Иванов Иван' },
@@ -59,13 +83,13 @@ function mountModal(estimatePresets: ContractEstimatePreset[] = []) {
       },
       linkedCrmCustomerId: null,
       estimatePresets,
-      estimateGroups: [],
-      contractEstimateObjectKey: '',
+      estimateGroups,
+      contractEstimateObjectKey,
       lockedEstimatePresetIds: new Set<string>(),
       setEstimatePresets: jest.fn(),
       setEstimateGroups: jest.fn(),
-      attachCreatedPreset: (presetId, presets) => {
-        created.push({ presetId, presets });
+      attachCreatedPreset: (presetId, presets, _groups, addendumMode) => {
+        created.push({ presetId, presets, addendumMode });
       },
       presetUpdated: (presetId, presets) => {
         updated.push({ presetId, presets });
@@ -197,5 +221,104 @@ describe('usePackageEstimateCreateModal: поле «Помещение»', () =>
     act(() => filled.result.current.setRoomDraft('Санузел'));
     await save(filled.result);
     expect(roomNames(editedPreset(filled.updated[0]!, preset.id)!)).toEqual(['Санузел', 'Санузел']);
+  });
+});
+
+describe('usePackageEstimateCreateModal: цель — доп. соглашение', () => {
+  const groups: ContractEstimateGroup[] = [
+    { id: 'g1', title: 'Москва, ул. Ленина, 1', updatedAt: '2026-01-01T00:00:00.000Z' },
+  ];
+  const addendum = { target: { kind: 'addendum', locked: false } as const };
+
+  it('адрес расчёта — заголовок объекта договора; прикрепляется в выбранный раздел Д/с', async () => {
+    const additional = mountModal([], {
+      ...addendum,
+      contractEstimateObjectKey: 'g1',
+      estimateGroups: groups,
+    });
+    act(() => additional.result.current.open('additional'));
+    addCustomWork(additional.result, 'steny', 'Шпаклёвка');
+    act(() => additional.result.current.setTitleDraft('Доп. работы, Д/с №1'));
+    await save(additional.result);
+
+    expect(additional.result.current.error).toBeNull();
+    const created = additional.created[0]!;
+    expect(created.addendumMode).toBe('additional');
+    expect(created.presets[0]!.objectAddress).toBe('Москва, ул. Ленина, 1');
+
+    const excluded = mountModal([], {
+      ...addendum,
+      contractEstimateObjectKey: 'g1',
+      estimateGroups: groups,
+    });
+    act(() => excluded.result.current.open('excluded'));
+    addCustomWork(excluded.result, 'steny', 'Шпаклёвка');
+    act(() => excluded.result.current.setTitleDraft('Непроводимые работы'));
+    await save(excluded.result);
+    expect(excluded.created[0]!.addendumMode).toBe('excluded');
+  });
+
+  it('«Вне объекта»: расчёт создаётся без адреса и прикрепляется', async () => {
+    const { result, created } = mountModal([], {
+      ...addendum,
+      contractEstimateObjectKey: '__ungrouped__',
+    });
+    act(() => result.current.open());
+    addCustomWork(result, 'steny', 'Шпаклёвка');
+    act(() => result.current.setTitleDraft('Без адреса'));
+
+    await save(result);
+    expect(result.current.error).toBeNull();
+    expect(created[0]!.presets[0]!.objectAddress).toBe('');
+    // Правка такого расчёта тоже сохраняется — адрес остаётся пустым.
+    const preset = created[0]!.presets[0]!;
+    const editing = mountModal([preset], {
+      ...addendum,
+      contractEstimateObjectKey: '__ungrouped__',
+    });
+    act(() => editing.result.current.openEdit(preset));
+    act(() => editing.result.current.setQuantity('steny', 'est-custom:1', '3'));
+    await save(editing.result);
+    expect(editing.result.current.error).toBeNull();
+    expect(editedPreset(editing.updated[0]!, preset.id)?.objectAddress).toBe('');
+  });
+
+  it('объект договора не найден среди объектов расчётов — ошибка, ничего не прикрепляется', async () => {
+    const { result, created } = mountModal([], {
+      ...addendum,
+      contractEstimateObjectKey: 'g_lost',
+      estimateGroups: groups,
+    });
+    act(() => result.current.open());
+    addCustomWork(result, 'steny', 'Шпаклёвка');
+    act(() => result.current.setTitleDraft('Доп. работы'));
+
+    await save(result);
+    expect(result.current.error).toContain('Не удалось определить объект');
+    expect(created).toHaveLength(0);
+  });
+
+  it('кнопка «+ Создать расчёт»: заблокирована для подписанного Д/с и без объекта договора', () => {
+    const locked = mountModal([], {
+      target: { kind: 'addendum', locked: true },
+      contractEstimateObjectKey: 'g1',
+      estimateGroups: groups,
+    });
+    expect(locked.result.current.createBlockedReason).toContain('Д/с подписано');
+    expect(
+      locked.result.current.editBlockReason({ id: 'est_1' } as ContractEstimatePreset)
+    ).toContain('Д/с подписано');
+
+    const noObject = mountModal([], { ...addendum, contractEstimateObjectKey: '' });
+    expect(noObject.result.current.createBlockedReason).toContain(
+      'Сначала определите объект договора'
+    );
+
+    const ready = mountModal([], {
+      ...addendum,
+      contractEstimateObjectKey: 'g1',
+      estimateGroups: groups,
+    });
+    expect(ready.result.current.createBlockedReason).toBeNull();
   });
 });

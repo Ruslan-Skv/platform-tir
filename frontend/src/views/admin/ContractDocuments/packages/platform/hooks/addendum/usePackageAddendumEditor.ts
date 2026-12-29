@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { useCallback, useMemo } from 'react';
 
 import type {
+  ContractDocumentPackageKind,
   ContractEstimateGroup,
   ContractEstimatePreset,
 } from '@/shared/api/admin-contract-document-packages';
@@ -11,7 +12,10 @@ import type {
 import { ProductAddendumTab } from '../../../families/product-like/addendum/ProductAddendumTab';
 import type { ProductAddendumSpecificationLine } from '../../../families/product-like/addendum/addendumSpecification';
 import { PackageAddendumEstimateBlock } from '../../editor/addendum/PackageAddendumEstimateBlock';
-import { applyEstimatePresetIdsToAddendumSlot } from '../../estimates/applyEstimatePresetIds';
+import {
+  type AddendumEstimateSectionMode,
+  applyEstimatePresetIdsToAddendumSlot,
+} from '../../estimates/applyEstimatePresetIds';
 import {
   addendumSlotDiscountHint,
   formatDiscountPercentShort,
@@ -25,6 +29,7 @@ import {
   PACKAGE_HUB_MODAL_TITLE,
 } from '../../hub/hubModal/packageHubConstants';
 import type { AddendumObjectMismatchItem } from '../estimate/addendumObjectMismatch';
+import { usePackageEstimateCreateModal } from '../estimate/usePackageEstimateCreateModal';
 
 const STATUS_REVERT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -40,6 +45,15 @@ function isWithinMsSinceIso(iso: string | null | undefined, windowMs: number): b
   const ts = Date.parse(iso.trim());
   if (!Number.isFinite(ts)) return false;
   return Date.now() - ts <= windowMs;
+}
+
+/** Список расчётов слота Д/с по разделу: смета доп. работ или непроводимые работы. */
+function addendumSlotPresetIds(
+  slot: PackageFormData['addendumSlots'][number] | undefined,
+  mode: AddendumEstimateSectionMode
+): string[] {
+  const ids = mode === 'excluded' ? slot?.excludedSelectedPresetIds : slot?.selectedPresetIds;
+  return [...(ids ?? [])];
 }
 
 type EstimateUsageRow = {
@@ -81,6 +95,25 @@ export type UsePackageAddendumEditorOptions = {
   setDirty: React.Dispatch<React.SetStateAction<boolean>>;
   schedulePersistDebounced: () => void;
   touchPackageData: () => void;
+  /** Направление договора — направление расчётов, создаваемых прямо в Д/с. */
+  packageKind: ContractDocumentPackageKind;
+  /** Карточка CRM заказчика договора — в расчёты, создаваемые прямо в Д/с. */
+  linkedCrmCustomerId: string | null;
+  /** Расчёты, прикреплённые к подписанным договорам/Д/с — правка закрыта (как в «Расчётах»). */
+  lockedEstimatePresetIds: Set<string>;
+  setEstimatePresets: React.Dispatch<React.SetStateAction<ContractEstimatePreset[]>>;
+  setEstimateGroups: React.Dispatch<React.SetStateAction<ContractEstimateGroup[]>>;
+  /**
+   * Сохранение расчёта, отредактированного модалкой Д/с: пересчёт снимков открытых Д/с,
+   * затронутых этим расчётом, и отложенное сохранение пакета.
+   */
+  onPresetEdited: (
+    presetId: string,
+    presets: ContractEstimatePreset[],
+    groups: ContractEstimateGroup[]
+  ) => void;
+  /** Расчёт «только в договоре» уходит в корзину каталога расчётов (после открепления от Д/с). */
+  onTrashEmbeddedPreset: (presetId: string) => void;
 };
 
 export function usePackageAddendumEditor({
@@ -109,6 +142,13 @@ export function usePackageAddendumEditor({
   setDirty,
   schedulePersistDebounced,
   touchPackageData,
+  packageKind,
+  linkedCrmCustomerId,
+  lockedEstimatePresetIds,
+  setEstimatePresets,
+  setEstimateGroups,
+  onPresetEdited,
+  onTrashEmbeddedPreset,
 }: UsePackageAddendumEditorOptions) {
   const contractEstimateObjectLabel = useMemo(
     () =>
@@ -120,6 +160,12 @@ export function usePackageAddendumEditor({
         : '',
     [contractEstimateObjectKey, estimateGroups]
   );
+
+  /** Активное Д/с: подписанное или оплаченное не редактируется (расчёты в том числе). */
+  const activeSlotIndex0 = activeAddendumSlot === null ? null : activeAddendumSlot - 1;
+  const activeSlot = activeSlotIndex0 === null ? undefined : form.addendumSlots[activeSlotIndex0];
+  const activeSlotReadOnly =
+    !activeSlot || activeSlot.status === 'SIGNED' || activeSlot.status === 'PAID';
 
   const patchAddendumSlotField = useCallback(
     (slotIndex0: number, patch: Partial<PackageFormData['addendumSlots'][number]>) => {
@@ -144,15 +190,24 @@ export function usePackageAddendumEditor({
     [formRef, schedulePersistDebounced, setDirty, setForm]
   );
 
+  /**
+   * `override` — свежие списки пресетов/объектов для прикрепления только что созданного
+   * модалкой расчёта: state контроллера обновлён в том же тике, замыкание ещё его не видит.
+   */
   const applyAddendumPresetIds = useCallback(
-    (slotIndex0: number, presetIds: string[], mode: 'additional' | 'excluded') => {
+    (
+      slotIndex0: number,
+      presetIds: string[],
+      mode: AddendumEstimateSectionMode,
+      override?: { presets: ContractEstimatePreset[]; groups: ContractEstimateGroup[] }
+    ) => {
       setForm((p) => {
         const next = applyEstimatePresetIdsToAddendumSlot(
           p,
           slotIndex0,
           presetIds,
-          estimatePresets,
-          estimateGroups,
+          override?.presets ?? estimatePresets,
+          override?.groups ?? estimateGroups,
           mode,
           false,
           contractEstimateObjectKey
@@ -173,6 +228,65 @@ export function usePackageAddendumEditor({
       setForm,
     ]
   );
+
+  /** Прикрепление расчёта, созданного модалкой Д/с, в конец списка раздела активного Д/с. */
+  const attachCreatedPreset = useCallback(
+    (
+      presetId: string,
+      presets: ContractEstimatePreset[],
+      groups: ContractEstimateGroup[],
+      mode: AddendumEstimateSectionMode
+    ) => {
+      if (activeSlotIndex0 === null) return;
+      const current = addendumSlotPresetIds(formRef.current.addendumSlots[activeSlotIndex0], mode);
+      applyAddendumPresetIds(activeSlotIndex0, [...current, presetId], mode, { presets, groups });
+    },
+    [activeSlotIndex0, applyAddendumPresetIds, formRef]
+  );
+
+  /**
+   * Удаление расчёта «только в договоре» (создан из модалки Д/с): убирается из раздела
+   * активного Д/с и уходит в корзину каталога расчётов. Открепление для таких расчётов
+   * не имеет смысла — вне договора они нигде не отображаются.
+   */
+  const deleteEmbeddedPreset = useCallback(
+    (presetId: string, mode: AddendumEstimateSectionMode) => {
+      if (activeSlotIndex0 === null || activeSlotReadOnly) return;
+      const preset = estimatePresets.find((it) => it.id === presetId);
+      if (!preset?.embeddedInPackage) return;
+      const current = addendumSlotPresetIds(formRef.current.addendumSlots[activeSlotIndex0], mode);
+      applyAddendumPresetIds(
+        activeSlotIndex0,
+        current.filter((id) => id !== presetId),
+        mode
+      );
+      onTrashEmbeddedPreset(presetId);
+    },
+    [
+      activeSlotIndex0,
+      activeSlotReadOnly,
+      applyAddendumPresetIds,
+      estimatePresets,
+      formRef,
+      onTrashEmbeddedPreset,
+    ]
+  );
+
+  /** Модалка создания/правки небольшого расчёта прямо из разделов активного Д/с. */
+  const estimateCreate = usePackageEstimateCreateModal({
+    packageKind,
+    target: { kind: 'addendum', locked: activeSlotReadOnly },
+    form,
+    linkedCrmCustomerId,
+    estimatePresets,
+    estimateGroups,
+    contractEstimateObjectKey,
+    lockedEstimatePresetIds,
+    setEstimatePresets,
+    setEstimateGroups,
+    attachCreatedPreset,
+    presetUpdated: onPresetEdited,
+  });
 
   const unmarkAddendumSlotSigned = useCallback(
     (slotIndex0: number) => {
@@ -301,6 +415,8 @@ export function usePackageAddendumEditor({
       onUnmarkSigned: () => unmarkAddendumSlotSigned(slotIndex0),
       canUnmarkPaid: isWithinRevertWindow(slot.paidAt),
       onUnmarkPaid: () => unmarkAddendumSlotPaid(slotIndex0),
+      estimateCreate,
+      onDeleteEmbeddedPreset: deleteEmbeddedPreset,
     };
   }, [
     activeAddendumSlot,
@@ -311,8 +427,10 @@ export function usePackageAddendumEditor({
     attachableAddendumExcludedEstimatePresets,
     addendumPresetsBlockedByObject,
     contractEstimateObjectLabel,
+    deleteEmbeddedPreset,
     draggingAddendumEstimatePresetId,
     draggingAddendumExcludedEstimatePresetId,
+    estimateCreate,
     estimatePresets,
     estimateUsageById,
     form,

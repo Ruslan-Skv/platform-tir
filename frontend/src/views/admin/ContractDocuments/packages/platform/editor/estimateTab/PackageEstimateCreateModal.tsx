@@ -23,17 +23,20 @@ function pluralWorks(count: number): string {
 }
 
 /**
- * Модалка создания/правки небольшого расчёта прямо из вкладки «Счёт-заказ»/«Смета»:
- * заказчик/адрес/направление берутся из договора, новый расчёт сразу прикрепляется к нему,
- * правка — пересчитывает смету и суммы договора. Для расчётов со связанными экземплярами
- * и несколькими помещениями — раздел «Расчёты».
+ * Модалка создания/правки небольшого расчёта прямо из вкладки «Счёт-заказ»/«Смета» договора
+ * или из разделов Д/с: заказчик/адрес/направление берутся из договора, новый расчёт сразу
+ * прикрепляется к этой вкладке, правка — пересчитывает её суммы. Для расчётов со связанными
+ * экземплярами и несколькими помещениями — раздел «Расчёты».
  */
 export function PackageEstimateCreateModal({
   model,
   isProductDirectionPackage,
+  addendumSlotOrdinal,
 }: {
   model: PackageEstimateCreateModalModel;
   isProductDirectionPackage: boolean;
+  /** Модалка открыта с вкладки Д/с — номер этого Д/с (иначе — со вкладки «Счёт-заказ»/«Смета»). */
+  addendumSlotOrdinal?: number;
 }) {
   const {
     isOpen,
@@ -71,6 +74,19 @@ export function PackageEstimateCreateModal({
     saving,
     save,
   } = model;
+
+  /** Тексты вкладки: «Смета»/«Счёт-заказ» договора или разделы доп. соглашения. */
+  const isAddendum = addendumSlotOrdinal !== undefined;
+  const editHint = isAddendum
+    ? `Изменения сохраняются в этот расчёт и сразу пересчитывают суммы этого доп. соглашения №${addendumSlotOrdinal}. Заказчик, адрес объекта и направление — из договора.`
+    : 'Изменения сохраняются в этот расчёт и сразу пересчитывают смету и суммы этого договора. Заказчик, адрес объекта и направление — из договора.';
+  const createHint = isAddendum
+    ? `Небольшой расчёт: создаётся здесь и сразу прикрепляется к этому доп. соглашению №${addendumSlotOrdinal}. Заказчик, объект и направление — из договора (объект — как у сметы договора). Для больших смет и связанных экземпляров используйте раздел «Расчёты».`
+    : 'Небольшой расчёт: создаётся здесь и сразу прикрепляется к этому договору. Заказчик, адрес объекта и направление — из договора. Для больших смет и связанных экземпляров используйте раздел «Расчёты».';
+  /** Где живут работы расчёта: помещение и порядок категорий — в смете (счёт-заказе) или в смете Д/с. */
+  const sheetLabel = isAddendum ? 'смете Д/с' : isProductDirectionPackage ? 'счёт-заказе' : 'смете';
+  /** Скидка в итогах: у Д/с своя («Скидка по Д/с»), иначе — договорная. */
+  const discountNote = isAddendum ? 'скидки Д/с' : 'скидки договора';
 
   /** Чипы категорий сворачиваются после выбора — чтобы списки работ были ближе (как «Настройки списка»). */
   const [categoriesCollapsed, setCategoriesCollapsed] = useState(false);
@@ -127,9 +143,11 @@ export function PackageEstimateCreateModal({
       title={
         isEditing
           ? 'Редактирование расчёта'
-          : isProductDirectionPackage
-            ? 'Новый расчёт (счёт-заказ)'
-            : 'Новый расчёт (смета договора)'
+          : isAddendum
+            ? `Новый расчёт (Д/с №${addendumSlotOrdinal})`
+            : isProductDirectionPackage
+              ? 'Новый расчёт (счёт-заказ)'
+              : 'Новый расчёт (смета договора)'
       }
       size="lg"
       alignTop
@@ -137,9 +155,7 @@ export function PackageEstimateCreateModal({
     >
       <div className={cdHubModals.neutralFormShell} data-modal-form data-modal-density="compact">
         <p data-modal-form-hint style={{ marginTop: 0 }}>
-          {isEditing
-            ? 'Изменения сохраняются в этот расчёт и сразу пересчитывают смету и суммы этого договора. Заказчик, адрес объекта и направление — из договора.'
-            : 'Небольшой расчёт: создаётся здесь и сразу прикрепляется к этому договору. Заказчик, адрес объекта и направление — из договора. Для больших смет и связанных экземпляров используйте раздел «Расчёты».'}
+          {isEditing ? editHint : createHint}
         </p>
 
         <div data-modal-form-grid className={styles.topFieldsGrid}>
@@ -160,7 +176,7 @@ export function PackageEstimateCreateModal({
               type="text"
               value={roomDraft}
               placeholder="Например: Кухня"
-              title="Помещение в смете (счёт-заказе) для всех работ расчёта. Оставьте пустым — будет «Работы»"
+              title={`Помещение в ${sheetLabel} для всех работ расчёта. Оставьте пустым — будет «Работы»`}
               onChange={(e) => setRoomDraft(e.target.value)}
             />
           </div>
@@ -332,7 +348,7 @@ export function PackageEstimateCreateModal({
                     className={styles.categoryMoveBtn}
                     disabled={categoryIndex === 0}
                     aria-label={`Переместить категорию «${categoryName}» выше`}
-                    title="Переместить выше — порядок категорий здесь задаёт порядок работ в смете (счёт-заказе)"
+                    title={`Переместить выше — порядок категорий здесь задаёт порядок работ в ${sheetLabel}`}
                     onClick={() => moveCategory(slug, -1)}
                   >
                     ↑
@@ -342,7 +358,7 @@ export function PackageEstimateCreateModal({
                     className={styles.categoryMoveBtn}
                     disabled={categoryIndex === selectedSlugs.length - 1}
                     aria-label={`Переместить категорию «${categoryName}» ниже`}
-                    title="Переместить ниже — порядок категорий здесь задаёт порядок работ в смете (счёт-заказе)"
+                    title={`Переместить ниже — порядок категорий здесь задаёт порядок работ в ${sheetLabel}`}
                     onClick={() => moveCategory(slug, 1)}
                   >
                     ↓
@@ -481,7 +497,7 @@ export function PackageEstimateCreateModal({
           <span className={styles.footerTotal}>
             Стоимость расчёта: <strong className={styles.footerTotalValue}>{totalLabel}</strong>
             {previewTotal !== null && selectedSlugs.length > 0 ? (
-              <span className={styles.footerTotalNote}>без наценки и скидки договора</span>
+              <span className={styles.footerTotalNote}>без наценки и {discountNote}</span>
             ) : null}
             {previewTotal !== null &&
             previewTotalWithMarkup !== null &&
@@ -492,7 +508,7 @@ export function PackageEstimateCreateModal({
                 <strong className={styles.footerTotalWithMarkupValue}>
                   {formatRub(previewTotalWithMarkup)}
                 </strong>
-                <span className={styles.footerTotalNote}>без скидки договора</span>
+                <span className={styles.footerTotalNote}>без {discountNote}</span>
               </span>
             ) : null}
           </span>

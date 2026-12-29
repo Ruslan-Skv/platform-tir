@@ -1,6 +1,8 @@
 'use client';
 
 import { AdminTableIconButton } from '@/shared/ui/admin/AdminTableIconButton';
+import { DeleteIcon } from '@/shared/ui/icons/DeleteIcon';
+import { EditIcon } from '@/shared/ui/icons/EditIcon';
 
 import cdEstimateTab from '../../../../styles/estimate-tab.module.css';
 import cdProduct from '../../../../styles/product-package.module.css';
@@ -8,6 +10,7 @@ import { formatWindowsAddendumMoney } from '../../../families/product-like/adden
 import {
   PACKAGE_TAB_BTN,
   PACKAGE_TAB_BTN_PRIMARY,
+  PACKAGE_TAB_BTN_SECONDARY,
   PACKAGE_TAB_CAPTION,
   PACKAGE_TAB_FIELD,
   PACKAGE_TAB_FIELD_HINT,
@@ -30,6 +33,8 @@ type PackageAddendumExcludedWorksSectionProps = Pick<
   | 'onAttachExcludedPreset'
   | 'onRemoveExcludedPreset'
   | 'onReorderExcludedPresets'
+  | 'estimateCreate'
+  | 'onDeleteEmbeddedPreset'
   | 'estimatePresets'
   | 'estimateUsageById'
   | 'draggingExcludedPresetId'
@@ -47,6 +52,8 @@ export function PackageAddendumExcludedWorksSection({
   onAttachExcludedPreset,
   onRemoveExcludedPreset,
   onReorderExcludedPresets,
+  estimateCreate,
+  onDeleteEmbeddedPreset,
   estimatePresets,
   estimateUsageById,
   draggingExcludedPresetId,
@@ -101,10 +108,23 @@ export function PackageAddendumExcludedWorksSection({
             >
               {attachExcludedLabel}
             </button>
+            <button
+              type="button"
+              className={`${PACKAGE_TAB_BTN} ${PACKAGE_TAB_BTN_SECONDARY}`}
+              disabled={Boolean(estimateCreate.createBlockedReason)}
+              title={
+                estimateCreate.createBlockedReason ??
+                'Создать новый расчёт, не уходя из Д/с: откроется окно, готовый расчёт сразу прикрепится к разделу «Непроводимые работы» этого Д/с.'
+              }
+              onClick={() => estimateCreate.open('excluded')}
+            >
+              + Создать расчёт
+            </button>
           </div>
           {addendumExcludedAttachablePresets.length === 0 && contractEstimateObjectLabel ? (
             <p className={PACKAGE_TAB_FIELD_HINT}>
-              Нет свободных расчётов этого объекта для раздела непроводимых работ.
+              Нет свободных расчётов этого объекта для раздела непроводимых работ — можно создать
+              новый кнопкой «+ Создать расчёт».
             </p>
           ) : null}
         </div>
@@ -118,6 +138,8 @@ export function PackageAddendumExcludedWorksSection({
             {(slot.excludedSelectedPresetIds ?? []).map((presetId) => {
               const preset = estimatePresets.find((x) => x.id === presetId);
               const usageCount = estimateUsageById.get(presetId)?.length ?? 0;
+              /** Правка расчёта прямо здесь (модалка Д/с); null — можно. */
+              const editBlockReason = preset ? estimateCreate.editBlockReason(preset) : null;
               return (
                 <div
                   key={presetId}
@@ -149,13 +171,37 @@ export function PackageAddendumExcludedWorksSection({
                     </span>
                   </div>
                   <AdminTableIconButton
-                    aria-label="Убрать расчёт из раздела непроводимых работ"
-                    title="Убрать"
-                    disabled={readOnly}
-                    onClick={() => onRemoveExcludedPreset(presetId)}
+                    aria-label={`Редактировать расчёт «${preset?.title ?? presetId}»`}
+                    title={editBlockReason ?? 'Редактировать расчёт здесь'}
+                    disabled={readOnly || Boolean(editBlockReason)}
+                    onClick={() => {
+                      if (!preset) return;
+                      estimateCreate.openEdit(preset);
+                    }}
                   >
-                    <DetachEstimateIcon />
+                    <EditIcon />
                   </AdminTableIconButton>
+                  {preset?.embeddedInPackage ? (
+                    /* Расчёт «только в договоре»: открепление оставило бы его «нигде» —
+                       удаляем целиком (из Д/с и в корзину каталога расчётов). */
+                    <AdminTableIconButton
+                      aria-label={`Удалить расчёт «${preset.title}»`}
+                      title="Удалить расчёт: он создан для этого договора и хранится только в нём — уйдёт в корзину раздела «Расчёты» (восстановить можно оттуда в течение 30 дней)"
+                      disabled={readOnly}
+                      onClick={() => onDeleteEmbeddedPreset(presetId, 'excluded')}
+                    >
+                      <DeleteIcon />
+                    </AdminTableIconButton>
+                  ) : (
+                    <AdminTableIconButton
+                      aria-label="Убрать расчёт из раздела непроводимых работ"
+                      title="Убрать"
+                      disabled={readOnly}
+                      onClick={() => onRemoveExcludedPreset(presetId)}
+                    >
+                      <DetachEstimateIcon />
+                    </AdminTableIconButton>
+                  )}
                 </div>
               );
             })}

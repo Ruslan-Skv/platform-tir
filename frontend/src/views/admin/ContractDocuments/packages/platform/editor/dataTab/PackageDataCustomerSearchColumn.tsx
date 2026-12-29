@@ -61,8 +61,8 @@ export function PackageDataCustomerSearchColumn({
   return (
     <div className={styles.dataTopBlock}>
       <div
-        className={`${CUSTOMER_SEARCH_SLOT} ${
-          signedDocsLocked ? styles.customerSearchSlotLocked : ''
+        className={`${CUSTOMER_SEARCH_SLOT} ${signedDocsLocked ? styles.customerSearchSlotLocked : ''} ${
+          canLinkOnly ? styles.customerSearchSlotLinkOnly : ''
         }`}
       >
         <CrmCustomerSearchPanel

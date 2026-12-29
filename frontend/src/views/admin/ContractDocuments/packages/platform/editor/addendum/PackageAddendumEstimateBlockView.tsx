@@ -14,6 +14,7 @@ import {
   PACKAGE_TAB_INPUT_WRAP,
   PACKAGE_TAB_TITLE,
 } from '../../ui/packageTabClassNames';
+import { PackageEstimateCreateModal } from '../estimateTab/PackageEstimateCreateModal';
 import {
   PackageAddendumSlotDiscountControls,
   PackageDiscountHint,
@@ -47,6 +48,7 @@ export function PackageAddendumEstimateBlockView({
   slotDiscountHint,
   contractEstimateObjectLabel,
   addendumPresetsBlockedByObject,
+  estimateCreate,
   ...sectionProps
 }: PackageAddendumEstimateBlockProps) {
   const readOnly = slot.status === 'SIGNED' || slot.status === 'PAID';
@@ -69,13 +71,23 @@ export function PackageAddendumEstimateBlockView({
     </PackageLockNotice>
   ) : null;
 
+  /** Модалка создания/правки расчёта этого Д/с (рендерится в портал — место в дереве не важно). */
+  const estimateCreateModal = (
+    <PackageEstimateCreateModal
+      model={estimateCreate}
+      isProductDirectionPackage={isWindowsPackage}
+      addendumSlotOrdinal={slotOrdinal}
+    />
+  );
+
   const estimateBody = (
     <>
       {!isWindowsPackage && !accountOrderOnly ? (
         <div className={PACKAGE_TAB_HINT_STACK}>
           <p className={PACKAGE_TAB_FIELD_HINT}>
             Объект задаётся только на вкладке «Смета». Здесь доступны свободные расчёты того же
-            объекта, что и у договорной сметы.
+            объекта, что и у договорной сметы, — или создайте расчёт прямо здесь кнопкой «+ Создать
+            расчёт».
           </p>
           {contractEstimateObjectLabel ? (
             <p className={PACKAGE_TAB_FIELD_HINT}>
@@ -99,6 +111,7 @@ export function PackageAddendumEstimateBlockView({
           slot={slot}
           isWindowsPackage={isWindowsPackage}
           contractEstimateObjectLabel={contractEstimateObjectLabel}
+          estimateCreate={estimateCreate}
           {...sectionProps}
         />
         <PackageAddendumExcludedWorksSection
@@ -106,6 +119,7 @@ export function PackageAddendumEstimateBlockView({
           slot={slot}
           isWindowsPackage={isWindowsPackage}
           contractEstimateObjectLabel={contractEstimateObjectLabel}
+          estimateCreate={estimateCreate}
           {...sectionProps}
         />
       </div>
@@ -113,7 +127,12 @@ export function PackageAddendumEstimateBlockView({
   );
 
   if (accountOrderOnly) {
-    return estimateBody;
+    return (
+      <>
+        {estimateBody}
+        {estimateCreateModal}
+      </>
+    );
   }
 
   return (
@@ -180,6 +199,7 @@ export function PackageAddendumEstimateBlockView({
           {estimateBody}
         </div>
       </div>
+      {estimateCreateModal}
     </div>
   );
 }

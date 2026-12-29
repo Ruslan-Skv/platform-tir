@@ -9,6 +9,7 @@ import {
   quickEstimateCategoryHasLines,
   quickEstimateEditBlockReason,
   quickEstimateResultingGroupKey,
+  resolveAddendumQuickEstimateObjectAddress,
   resolveQuickEstimateCalcName,
   resolveQuickEstimateObjectAddress,
   resolveQuickEstimateRoomDraft,
@@ -52,6 +53,21 @@ describe('validateQuickEstimateInput', () => {
     expect(validateQuickEstimateInput({ ...base, objectAddress: '', categories: [] })?.field).toBe(
       'address'
     );
+  });
+
+  it('для Д/с «Вне объекта» пустой адрес допустим (addressRequired: false)', () => {
+    const filled = category('okna', { lines: [{ itemId: 'item_1', quantity: 2 }] });
+    const noAddress = validateQuickEstimateInput({
+      ...base,
+      objectAddress: ' ',
+      categories: [filled],
+      addressRequired: false,
+    });
+    expect(noAddress).toBeNull();
+    // Без флага тот же ввод отклоняется — адрес обязателен.
+    expect(
+      validateQuickEstimateInput({ ...base, objectAddress: ' ', categories: [filled] })?.field
+    ).toBe('address');
   });
 
   it('требует позиции с количеством', () => {
@@ -188,6 +204,36 @@ describe('resolveQuickEstimateObjectAddress', () => {
         packageObjectAddress: 'Москва, ул. Ленина, 2',
       })
     ).toBe('Москва, ул. Ленина, 2');
+  });
+});
+
+describe('resolveAddendumQuickEstimateObjectAddress', () => {
+  const groups = [
+    { id: 'g1', title: ' Москва, ул. Ленина, 1 ', updatedAt: '2026-01-01T00:00:00.000Z' },
+  ];
+
+  it('адрес = заголовок объекта договора (обрезанный), чтобы расчёт попал в тот же объект', () => {
+    expect(
+      resolveAddendumQuickEstimateObjectAddress({ addendumObjectKey: 'g1', estimateGroups: groups })
+    ).toBe('Москва, ул. Ленина, 1');
+  });
+
+  it('«Вне объекта», пустой или устаревший ключ — пустой адрес', () => {
+    expect(
+      resolveAddendumQuickEstimateObjectAddress({
+        addendumObjectKey: '__ungrouped__',
+        estimateGroups: groups,
+      })
+    ).toBe('');
+    expect(
+      resolveAddendumQuickEstimateObjectAddress({ addendumObjectKey: '', estimateGroups: groups })
+    ).toBe('');
+    expect(
+      resolveAddendumQuickEstimateObjectAddress({
+        addendumObjectKey: 'g_lost',
+        estimateGroups: groups,
+      })
+    ).toBe('');
   });
 });
 

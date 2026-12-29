@@ -1,10 +1,12 @@
 import type { ContractEstimatePreset } from '@/shared/api/admin-contract-document-packages';
 
+import type { AddendumEstimateSectionMode } from '../../estimates/applyEstimatePresetIds';
 import type {
   PackageAddendumSlotDiscountType,
   PackageAddendumSlotEstimateBlock,
 } from '../../form/types';
 import type { AddendumObjectMismatchItem } from '../../hooks/estimate/addendumObjectMismatch';
+import type { PackageEstimateCreateModalModel } from '../../hooks/estimate/usePackageEstimateCreateModal';
 
 export type EstimateUsageRow = {
   packageId: string;
@@ -50,6 +52,13 @@ export type PackageAddendumEstimateBlockProps = {
   onRemoveExcludedPreset: (presetId: string) => void;
   onReorderPresets: (sourceId: string, targetId: string) => void;
   onReorderExcludedPresets: (sourceId: string, targetId: string) => void;
+  /** Модалка создания/правки небольшого расчёта с автоприкреплением к разделу этого Д/с. */
+  estimateCreate: PackageEstimateCreateModalModel;
+  /**
+   * Удаление расчёта «только в договоре» (создан из модалки Д/с): убирается из раздела
+   * этого Д/с и уходит в корзину каталога расчётов.
+   */
+  onDeleteEmbeddedPreset: (presetId: string, mode: AddendumEstimateSectionMode) => void;
   estimateUsageById: Map<string, EstimateUsageRow[]>;
   draggingPresetId: string | null;
   setDraggingPresetId: (v: string | null) => void;

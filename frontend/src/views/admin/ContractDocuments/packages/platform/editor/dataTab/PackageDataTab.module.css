@@ -32,11 +32,20 @@
   opacity: 0.96;
 }
 
+/* Под слотом с флажком «Только привязать» панель поиска не растягивается на весь слот:
+   height: 100% (data-tab.module.css) выталкивал флажок за нижнюю границу слота — под следующий
+   блок колонки. С авто-высотой слот включает и панель, и флажок. Специфичность выше базового
+   правила .packageCustomerSearchSlot > article. */
+.dataTopBlock .customerSearchSlotLinkOnly > :global(article) {
+  height: auto;
+}
+
 /* «Только привязать карточку, не меняя данные договора»: флажок под поиском заказчика. */
 .customerLinkOnly {
   display: flex;
   align-items: flex-start;
   gap: var(--admin-space-xs);
+  margin-top: var(--admin-space-xs);
   font-size: var(--admin-font-size-xs);
   line-height: var(--admin-line-height-sm);
   color: var(--admin-text-secondary);

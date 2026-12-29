@@ -16,9 +16,11 @@ import {
   useServiceCatalog,
 } from '@/shared/lib/hooks/useServiceCatalog';
 import { packageKindCreatesEmbeddedEstimates } from '@/views/admin/ContractDocuments/packages/config/packageDirectionRegistry';
+import { isProductDirectionPackageKind } from '@/views/admin/ContractDocuments/packages/config/productDirectionPackageKind';
 import { persistEstimateWorkspacePresets } from '@/views/admin/ContractDocuments/packages/pages/estimates/workspace/estimateWorkspacePersist';
 
 import {
+  type AddendumEstimateSectionMode,
   clampEstimateAdditionalMarkupPercent,
   getGroupEstimateAdditionalMarkupPercent,
   parseOptionalPercentInput,
@@ -36,6 +38,7 @@ import {
   quickEstimateDraftsByCategory,
   quickEstimateEditBlockReason,
   quickEstimateResultingGroupKey,
+  resolveAddendumQuickEstimateObjectAddress,
   resolveQuickEstimateCalcName,
   resolveQuickEstimateObjectAddress,
   resolveQuickEstimateRoomDraft,
@@ -150,23 +153,46 @@ export function quickEstimateFormStateKey(input: QuickEstimateFormStateKeyInput)
   });
 }
 
+/**
+ * Куда прикрепляется расчёт, созданный модалкой вкладки договора:
+ * - `package` — смета/счёт-заказ договора (вкладка «Смета»/«Счёт-заказ»);
+ * - `addendum` — раздел активного Д/с («Смета дополнительных работ» или «Непроводимые работы»).
+ */
+export type PackageEstimateCreateTarget = {
+  kind: 'package' | 'addendum';
+  /**
+   * Вкладка только для просмотра: договор подписан (или отказ) — для `package`;
+   * Д/с подписано или оплачено — для `addendum`.
+   */
+  locked: boolean;
+};
+
 export type UsePackageEstimateCreateModalOptions = {
   packageKind: ContractDocumentPackageKind;
-  signedDocsLocked: boolean;
+  target: PackageEstimateCreateTarget;
   form: PackageFormData;
   linkedCrmCustomerId: string | null;
   estimatePresets: ContractEstimatePreset[];
   estimateGroups: ContractEstimateGroup[];
+  /**
+   * Объект вкладки: для `package` — выбранный/зафиксированный объект сметы; для `addendum` —
+   * объект Д/с, заданный сметой (счёт-заказом) договора (`__ungrouped__` — «Вне объекта»,
+   * пусто — объект договора ещё не определён).
+   */
   contractEstimateObjectKey: string;
   /** Расчёты, прикреплённые к подписанным договорам/Д/с — правка закрыта (как в «Расчётах»). */
   lockedEstimatePresetIds: Set<string>;
   setEstimatePresets: React.Dispatch<React.SetStateAction<ContractEstimatePreset[]>>;
   setEstimateGroups: React.Dispatch<React.SetStateAction<ContractEstimateGroup[]>>;
-  /** Прикрепление свежесозданного расчёта к форме пакета (со свежим списком пресетов). */
+  /**
+   * Прикрепление свежесозданного расчёта к форме пакета (со свежим списком пресетов);
+   * `addendumMode` — раздел Д/с, в который прикрепить (для цели `addendum`).
+   */
   attachCreatedPreset: (
     presetId: string,
     presets: ContractEstimatePreset[],
-    groups: ContractEstimateGroup[]
+    groups: ContractEstimateGroup[],
+    addendumMode: AddendumEstimateSectionMode
   ) => void;
   /** Сохранение отредактированного здесь расчёта: пересчёт сметы пакета + отложенное сохранение. */
   presetUpdated: (
@@ -178,7 +204,7 @@ export type UsePackageEstimateCreateModalOptions = {
 
 export function usePackageEstimateCreateModal({
   packageKind,
-  signedDocsLocked,
+  target,
   form,
   linkedCrmCustomerId,
   estimatePresets,
@@ -192,9 +218,14 @@ export function usePackageEstimateCreateModal({
 }: UsePackageEstimateCreateModalOptions) {
   const { user } = useAuth();
   const catalog = useServiceCatalog();
+  const targetKind = target.kind;
+  const targetLocked = target.locked;
   const [isOpen, setIsOpen] = useState(false);
   /** Правка существующего расчёта (иначе — создание нового). */
   const [editingPresetId, setEditingPresetId] = useState<string | null>(null);
+  /** Раздел Д/с, в который прикрепится новый расчёт (задаётся при открытии — цель `addendum`). */
+  const [createAddendumMode, setCreateAddendumMode] =
+    useState<AddendumEstimateSectionMode>('additional');
   const [titleDraft, setTitleDraft] = useState('');
   /** Поле «Помещение»: помещение расчёта в смете/счёт-заказе (одно на все категории). */
   const [roomDraft, setRoomDraft] = useState('');
@@ -274,20 +305,30 @@ export function usePackageEstimateCreateModal({
     setError(null);
   }, []);
 
-  const open = useCallback(() => {
-    resetForm();
-    setIsOpen(true);
-  }, [resetForm]);
+  /** Открытие создания: для цели `addendum` — раздел Д/с, в который прикрепится новый расчёт. */
+  const open = useCallback(
+    (addendumMode: AddendumEstimateSectionMode = 'additional') => {
+      setCreateAddendumMode(addendumMode);
+      resetForm();
+      setIsOpen(true);
+    },
+    [resetForm]
+  );
 
   /** Почему расчёт нельзя править в модалке вкладки (null — можно). */
   const editBlockReason = useCallback(
     (preset: ContractEstimatePreset): string | null => {
+      if (targetLocked) {
+        return targetKind === 'addendum'
+          ? 'Д/с подписано или оплачено: расчёты этого Д/с не меняются.'
+          : 'Договор подписан: вкладка только для просмотра.';
+      }
       if (lockedEstimatePresetIds.has(preset.id)) {
         return 'Расчёт закрыт для изменений: прикреплён к пакету со статусом «Договор подписан» или к подписанному Д/с.';
       }
       return quickEstimateEditBlockReason(preset);
     },
-    [lockedEstimatePresetIds]
+    [targetLocked, targetKind, lockedEstimatePresetIds]
   );
 
   /** Правка прикреплённого расчёта прямо здесь: черновики по категориям → поля модалки. */
@@ -507,15 +548,29 @@ export function usePackageEstimateCreateModal({
 
   const previewTotal = previewTotals?.total ?? null;
 
+  /**
+   * Адрес объекта расчёта. Для Д/с объект фиксирован сметой договора — адрес = заголовок
+   * объекта (для «Вне объекта» — пусто); для сметы/счёт-заказа — заголовок выбранного
+   * объекта вкладки, иначе адрес из «Данных».
+   */
   const objectAddress = useMemo(
     () =>
-      resolveQuickEstimateObjectAddress({
-        contractEstimateObjectKey,
-        estimateGroups,
-        packageObjectAddress: form.object?.objectAddress ?? '',
-      }),
-    [contractEstimateObjectKey, estimateGroups, form.object?.objectAddress]
+      targetKind === 'addendum'
+        ? resolveAddendumQuickEstimateObjectAddress({
+            addendumObjectKey: contractEstimateObjectKey,
+            estimateGroups,
+          })
+        : resolveQuickEstimateObjectAddress({
+            contractEstimateObjectKey,
+            estimateGroups,
+            packageObjectAddress: form.object?.objectAddress ?? '',
+          }),
+    [targetKind, contractEstimateObjectKey, estimateGroups, form.object?.objectAddress]
   );
+
+  /** Адрес не обязателен только для Д/с «Вне объекта»: его расчёты, как и расчёты договора, без адреса. */
+  const addressRequired =
+    targetKind !== 'addendum' || contractEstimateObjectKey !== '__ungrouped__';
 
   /**
    * Наценка расчёта, %, для итога «с наценкой» в модалке: поле «Наценка, %», иначе —
@@ -575,12 +630,28 @@ export function usePackageEstimateCreateModal({
       customItems: customItemsBySlug[slug] ?? {},
       customItemsNoMarkup: customNoMarkupBySlug[slug] ?? false,
     }));
+    /**
+     * Объект Д/с фиксирован сметой договора: новый расчёт должен попасть в тот же объект,
+     * иначе прикрепление молча его отбросит. Адрес для него выводится из объекта вкладки
+     * и в модалке не редактируется — проверяем до полей, с понятной причиной.
+     */
+    if (!existing && targetKind === 'addendum') {
+      const resultingKey = quickEstimateResultingGroupKey({ objectAddress, estimateGroups });
+      if (resultingKey !== contractEstimateObjectKey) {
+        setError(
+          'Не удалось определить объект создаваемого расчёта: объект Д/с задаётся сметой (счёт-заказом) договора. Обновите страницу; если ошибка повторится — создайте расчёт в разделе «Расчёты» с адресом объекта договора.'
+        );
+        return;
+      }
+    }
+
     const validation = validateQuickEstimateInput({
       title: titleDraft,
       customerBlockFilled: packageCustomerBlockHasContent(form.customer),
       objectAddress,
       categories: categoryInputs,
       isEditingExisting: Boolean(existing),
+      addressRequired,
     });
     if (validation) {
       setError(validation.message);
@@ -588,11 +659,13 @@ export function usePackageEstimateCreateModal({
     }
 
     /**
-     * Объект вкладки зафиксирован прикреплёнными расчётами: новый расчёт по адресу
-     * попадёт в другой объект — прикрепление молча отбросит его. Блокируем заранее.
+     * Объект вкладки «Смета»/«Счёт-заказ» зафиксирован прикреплёнными расчётами, а новый
+     * расчёт по своему адресу попадёт в другой объект — прикрепление молча отбросит его.
+     * Блокируем заранее.
      */
     if (
       !existing &&
+      targetKind === 'package' &&
       (form.estimate.selectedPresetIds?.length ?? 0) > 0 &&
       contractEstimateObjectKey
     ) {
@@ -633,7 +706,7 @@ export function usePackageEstimateCreateModal({
       if (existing) {
         presetUpdated(preset.id, synced.items, synced.groups);
       } else {
-        attachCreatedPreset(preset.id, synced.items, synced.groups);
+        attachCreatedPreset(preset.id, synced.items, synced.groups, createAddendumMode);
       }
       setIsOpen(false);
       resetForm();
@@ -664,6 +737,8 @@ export function usePackageEstimateCreateModal({
     form.customer,
     customerName,
     objectAddress,
+    addressRequired,
+    targetKind,
     form.estimate.selectedPresetIds,
     contractEstimateObjectKey,
     estimateGroups,
@@ -673,20 +748,28 @@ export function usePackageEstimateCreateModal({
     setEstimatePresets,
     setEstimateGroups,
     attachCreatedPreset,
+    createAddendumMode,
     presetUpdated,
     resetForm,
   ]);
 
   /**
-   * Кнопка «+ Создать расчёт»: после подписания или с пустым блоком «Заказчик» на вкладке
-   * «Данные» — нельзя. Карточка CRM в «Поиске заказчика в базе» не обязательна: заказчик
-   * может быть заполнен и без неё (например, договор из анкеты).
+   * Кнопка «+ Создать расчёт» недоступна: вкладка только для просмотра, у Д/с не определён
+   * объект (задаётся сметой договора) или пуст блок «Заказчик» на вкладке «Данные». Карточка
+   * CRM в «Поиске заказчика в базе» не обязательна: заказчик может быть заполнен и без неё
+   * (например, договор из анкеты).
    */
-  const createBlockedReason = signedDocsLocked
-    ? 'Договор подписан: вкладка только для просмотра.'
-    : !packageCustomerBlockHasContent(form.customer)
-      ? 'Сначала укажите заказчика в блоке «Заказчик» на вкладке «Данные».'
-      : null;
+  const createBlockedReason = targetLocked
+    ? targetKind === 'addendum'
+      ? 'Д/с подписано или оплачено: расчёты этого Д/с не меняются.'
+      : 'Договор подписан: вкладка только для просмотра.'
+    : targetKind === 'addendum' && !contractEstimateObjectKey.trim()
+      ? `Сначала определите объект договора: выберите объект и прикрепите расчёты на вкладке «${
+          isProductDirectionPackageKind(packageKind) ? 'Счёт-заказ' : 'Смета'
+        }» — объект доп. соглашения задаётся сметой договора.`
+      : !packageCustomerBlockHasContent(form.customer)
+        ? 'Сначала укажите заказчика в блоке «Заказчик» на вкладке «Данные».'
+        : null;
 
   return {
     isOpen,

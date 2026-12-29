@@ -180,7 +180,7 @@ export function PackageEstimateAttachPanel({
                   estimateCreate.createBlockedReason ??
                   'Создать новый расчёт, не уходя из договора: откроется окно, готовый расчёт сразу прикрепится к этому договору.'
                 }
-                onClick={estimateCreate.open}
+                onClick={() => estimateCreate.open()}
               >
                 + Создать расчёт
               </button>

@@ -653,16 +653,12 @@ export function usePackageDocumentEditorController({
   );
 
   /**
-   * Удаление расчёта «только в договоре» (создан из модалки вкладки): убирается из
-   * сметы/счёт-заказа пакета и уходит в корзину каталога расчётов. Открепление для
-   * таких расчётов не имеет смысла — вне договора они нигде не отображаются.
+   * Расчёт «только в договоре» (создан из модалки вкладки «Счёт-заказ»/«Смета» или Д/с)
+   * убирается из пакета и уходит в корзину каталога расчётов. Открепление для таких расчётов
+   * не имеет смысла — вне договора они нигде не отображаются.
    */
-  const deleteEmbeddedEstimatePreset = useCallback(
+  const trashEmbeddedEstimatePreset = useCallback(
     (presetId: string) => {
-      if (signedDocsLocked) return;
-      const preset = estimatePresets.find((it) => it.id === presetId);
-      if (!preset?.embeddedInPackage) return;
-      removeEstimatePresetFromForm(presetId);
       setEstimatePresets((prev) => prev.filter((it) => it.id !== presetId));
       void trashContractEstimatePreset(presetId).catch((e) => {
         setError(
@@ -672,12 +668,23 @@ export function usePackageDocumentEditorController({
         );
       });
     },
-    [signedDocsLocked, estimatePresets, removeEstimatePresetFromForm, setEstimatePresets, setError]
+    [setEstimatePresets, setError]
+  );
+
+  const deleteEmbeddedEstimatePreset = useCallback(
+    (presetId: string) => {
+      if (signedDocsLocked) return;
+      const preset = estimatePresets.find((it) => it.id === presetId);
+      if (!preset?.embeddedInPackage) return;
+      removeEstimatePresetFromForm(presetId);
+      trashEmbeddedEstimatePreset(presetId);
+    },
+    [signedDocsLocked, estimatePresets, removeEstimatePresetFromForm, trashEmbeddedEstimatePreset]
   );
 
   const estimateCreate = usePackageEstimateCreateModal({
     packageKind,
-    signedDocsLocked,
+    target: { kind: 'package', locked: signedDocsLocked },
     form,
     linkedCrmCustomerId,
     estimatePresets,
@@ -723,6 +730,13 @@ export function usePackageDocumentEditorController({
     setDirty,
     schedulePersistDebounced: schedulePersistPackageDebounced,
     touchPackageData,
+    packageKind,
+    linkedCrmCustomerId,
+    lockedEstimatePresetIds,
+    setEstimatePresets,
+    setEstimateGroups,
+    onPresetEdited: estimatePresetEdited,
+    onTrashEmbeddedPreset: trashEmbeddedEstimatePreset,
   });
 
   const renderedDoc = usePackageRenderedDocument({

@@ -551,6 +551,9 @@ export function refreshPackageEstimateSnapshotsForRead(
   );
 }
 
+/** Раздел Д/с, к которому прикрепляются расчёты: смета доп. работ или непроводимые работы. */
+export type AddendumEstimateSectionMode = 'additional' | 'excluded';
+
 /** Прикрепление расчётов к слоту Д/с №1…5 (без изменения сумм основного договора). */
 export function applyEstimatePresetIdsToAddendumSlot(
   previous: PackageFormData,
@@ -558,7 +561,7 @@ export function applyEstimatePresetIdsToAddendumSlot(
   presetIds: string[],
   presets: ContractEstimatePreset[],
   estimateGroups: ContractEstimateGroup[] = [],
-  target: 'additional' | 'excluded' = 'additional',
+  target: AddendumEstimateSectionMode = 'additional',
   /** Снятие расчёта из списка «Расчёты» и т.п.: разрешает менять слот даже при статусе SIGNED. */
   force = false,
   /**

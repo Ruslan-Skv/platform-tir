@@ -106,6 +106,11 @@ export function validateQuickEstimateInput(params: {
   categories: QuickEstimateCategoryInput[];
   /** Правка существующего: позиции можно очистить (как в воркспейсе). */
   isEditingExisting?: boolean;
+  /**
+   * Адрес объекта обязателен (как в воркспейсе расчёта). Для Д/с с объектом «Вне объекта» —
+   * нет: новый расчёт создаётся без адреса, иначе он не попадёт в это Д/с.
+   */
+  addressRequired?: boolean;
 }): QuickEstimateValidationError | null {
   if (!params.title.trim()) {
     return { field: 'title', message: 'Укажите название расчёта — без него сохранить нельзя.' };
@@ -116,7 +121,7 @@ export function validateQuickEstimateInput(params: {
       message: 'Сначала укажите заказчика в блоке «Заказчик» на вкладке «Данные».',
     };
   }
-  if (!params.objectAddress.trim()) {
+  if ((params.addressRequired ?? true) && !params.objectAddress.trim()) {
     return {
       field: 'address',
       message: 'Укажите адрес объекта в карточке заказчика или на вкладке «Данные».',
@@ -282,6 +287,22 @@ export function resolveQuickEstimateObjectAddress(params: {
     if (title) return title;
   }
   return params.packageObjectAddress.trim();
+}
+
+/**
+ * Адрес объекта расчёта, создаваемого из вкладки Д/с. Объект Д/с фиксирован сметой
+ * (счёт-заказом) договора, поэтому новый расчёт получает адрес = заголовок этого объекта —
+ * тогда после адресной синхронизации он попадёт в тот же объект. Для «Вне объекта» — пусто:
+ * как и расчёты договора, расчёт создаётся без адреса, иначе прикрепление к Д/с его отбросит.
+ */
+export function resolveAddendumQuickEstimateObjectAddress(params: {
+  /** Объект Д/с: id группы, `__ungrouped__` или пусто (объект договора ещё не определён). */
+  addendumObjectKey: string;
+  estimateGroups: ContractEstimateGroup[];
+}): string {
+  const key = params.addendumObjectKey.trim();
+  if (!key || key === '__ungrouped__') return '';
+  return params.estimateGroups.find((g) => g.id === key)?.title?.trim() ?? '';
 }
 
 /**
