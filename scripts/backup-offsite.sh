@@ -2,7 +2,7 @@
 # Выгрузка локальных бэкапов в S3 (Selectel) с шифрованием на сервере (rclone crypt)
 # Обычно вызывается из scripts/backup.sh. Вручную — повтор после сбоя:
 #   ./scripts/backup-offsite.sh backups/postgres_20261217_0200.sql backups/uploads_20261217_0200.tar.gz backups/config_20261217_0200.tar.gz
-# Проверка rclone, ключей и доступа к бакету:
+# Проверка rclone, ключей, доступа к бакету и права удаления:
 #   ./scripts/backup-offsite.sh --check
 #
 # Настройка — в .env (окружение имеет приоритет), см. DEPLOYMENT.md, «Резервное копирование»:
@@ -38,6 +38,10 @@ REASON=""
 FILES="$*"
 STAGE=""
 NOTIFY=1
+CHECK_PROBE=".check-delete-permission"  # файл, которым --check проверяет право удалять
+COPIED=""  # дата дневной копии, когда она уже в S3 и проверена
+FAILED=""  # что не завершено после этого
+HINT=""
 
 # Сбой любой команды — уведомление администратору (scripts/notify.sh) и ненулевой код выхода
 trap 'REASON="строка $LINENO: $BASH_COMMAND"' ERR
@@ -45,9 +49,17 @@ on_exit() {
   rc=$?
   [ -n "$STAGE" ] && rm -rf "$STAGE" "$STAGE.check.log"
   if [ "$rc" -ne 0 ] && [ "$NOTIFY" = 1 ]; then
-    scripts/notify.sh "Внешняя копия platform-tir не создана" "Причина: $REASON (код $rc).
+    if [ -n "$COPIED" ]; then
+      # Копия за сегодня уже в S3 и проверена: сбой дальше (месячная копия, удаление старых) её не отменяет
+      scripts/notify.sh "Внешняя копия platform-tir за $COPIED создана, но $FAILED" "Причина: $REASON (код $rc).
+Копия за $COPIED в S3 и проверена. $HINT
+После устранения причины повторить:
+  ./scripts/backup-offsite.sh $FILES" || true
+    else
+      scripts/notify.sh "Внешняя копия platform-tir не создана" "Причина: $REASON (код $rc).
 Локальные копии в backups/ не затронуты. Повторить выгрузку:
   ./scripts/backup-offsite.sh $FILES" || true
+    fi
   fi
   exit "$rc"
 }
@@ -134,7 +146,16 @@ if [ "${1:-}" = "--check" ]; then
     || { printf '%s\n' "$DIRS" >&2; die "нет доступа к бакету — проверьте ключи, имя бакета и пул (BACKUP_S3_REGION)"; }
   printf '%s' "$DIRS" | grep -qi 'undecryptable' \
     && die "имена копий в S3 не расшифровываются: BACKUP_S3_PASSWORD не совпадает с паролем, которым созданы копии"
-  echo "OK — доступ есть, ключи и пароль шифрования подходят."
+  # Право удалять: без него запись и чтение работают, а удаление старых копий падает с 403 — и лишь через неделю,
+  # когда появится что удалять. S3 не сообщает об отсутствии права иначе, чем самим удалением, поэтому
+  # проверка — настоящий DELETE крошечного проверочного файла
+  echo "Проверка права удалять объекты..."
+  # (--size-only: иначе rclone сверяет контрольную сумму с уже лежащим файлом и печатает предупреждение)
+  echo ok | rclone "${RCLONE_FLAGS[@]}" --size-only rcat "CRYPT:$CHECK_PROBE" \
+    || die "не удалось записать проверочный файл в бакет (нужно право s3:PutObject)"
+  rclone "${RCLONE_FLAGS[@]}" deletefile "CRYPT:$CHECK_PROBE" \
+    || die "нет права удалять объекты — добавьте s3:DeleteObject в политику бакета (DEPLOYMENT.md, «Настройка внешней копии»)"
+  echo "OK — доступ есть, ключи и пароль шифрования подходят, удаление разрешено."
   echo "Каталоги в бакете:"
   printf '%s\n' "$DIRS" | sed 's/^/  /'
   exit 0
@@ -193,14 +214,19 @@ for gz in "$STAGE"/*.sql.gz; do
   [ "$local_sha" = "$remote_sha" ] || die "дамп в S3 отличается от локального: $(basename "$gz")"
   log "Проверка восстановления: $(basename "$gz") скачан из S3, расшифрован, sha256 совпадает"
 done
+COPIED="$DAY"
 
 # Месячная копия — первым запуском каждого месяца
+FAILED="месячная копия не создана"
+HINT="Повтор запуска создаст месячную копию за $MONTH."
 list_dirs CRYPT:monthly/
 if ! printf '%s\n' "$DIRS" | grep -qx "$MONTH"; then
   upload "monthly/$MONTH"
 fi
 
 # Удаление старых копий (запросы DELETE в Selectel не тарифицируются)
+FAILED="старые копии в S3 не удалены"
+HINT="Если в журнале 403 AccessDenied — в политике бакета нет права s3:DeleteObject (DEPLOYMENT.md, «Настройка внешней копии»)."
 log "Удаление копий старше ${BACKUP_S3_KEEP_DAYS} дн. (daily) и ${BACKUP_S3_KEEP_MONTHS} мес. (monthly)..."
 rclone "${RCLONE_FLAGS[@]}" delete CRYPT:daily --min-age "${BACKUP_S3_KEEP_DAYS}d"
 rclone "${RCLONE_FLAGS[@]}" delete CRYPT:monthly --min-age "${BACKUP_S3_KEEP_MONTHS}M"

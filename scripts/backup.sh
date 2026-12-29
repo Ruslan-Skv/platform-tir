@@ -117,7 +117,8 @@ find "$BACKUP_DIR" -maxdepth 1 -name 'config_*.tar.gz' -mtime +$RETENTION_DAYS -
 # Внешняя копия. О её сбое уведомляет сам backup-offsite.sh
 log "  → Внешняя копия (S3)..."
 if ! scripts/backup-offsite.sh "$PG_FILE" "$UPLOADS_FILE" "$CONFIG_FILE"; then
-  log "Внешняя копия не создана — локальные копии готовы."
+  # По коду выхода не видно, создана ли копия (сбой возможен и после выгрузки) — причина выше и в уведомлении
+  log "Внешняя копия не завершена — подробности выше и в уведомлении. Локальные копии готовы."
   NOTIFY=0
   exit 1
 fi

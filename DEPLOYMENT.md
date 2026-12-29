@@ -597,6 +597,7 @@ docker compose ... exec backend node prisma/migrate-service-catalog-images-to-up
 1. **В панели Selectel.**
    - Создайте бакет: класс хранения — **«Ледяное»**, пул — `ru-3` (Санкт-Петербург) или `ru-7` (Москва), только в них есть этот класс. Класс уже созданного бакета сменить нельзя. Включите **Virtual-Hosted адресацию** — так требует инструкция Selectel по rclone.
    - Создайте сервисного пользователя с доступом к S3 и выпустите для него S3-ключ (Access key и Secret key).
+   - Проверьте **политику доступа** бакета (вкладка «Политика доступа»): если политика создана, запрещено всё, что в ней не разрешено явно. Скрипту нужны `s3:GetObject`, `s3:PutObject`, `s3:ListBucket`, `s3:DeleteObject` (удаление копий старше `BACKUP_S3_KEEP_DAYS`) и `s3:AbortMultipartUpload` (убрать части оборванной загрузки). Без права на удаление выгрузка работает, а первый запуск, которому уже есть что удалять, падает с `403 AccessDenied` — `backup-offsite.sh --check` проверяет это заранее настоящим удалением крошечного файла.
    - Включите уведомления о балансе и автопополнение: при нулевом балансе доступ к данным блокируется, а через 30 дней они удаляются безвосстановно.
 2. **На сервере — rclone не ниже 1.69** (в репозитории Ubuntu версия старее и с Selectel не работает):
    ```bash
@@ -616,7 +617,7 @@ docker compose ... exec backend node prisma/migrate-service-catalog-images-to-up
 6. **Проверьте и запустите вручную:**
    ```bash
    chmod +x scripts/backup-offsite.sh scripts/restore-from-s3.sh scripts/notify.sh
-   ./scripts/backup-offsite.sh --check     # rclone, ключи, доступ к бакету и пароль шифрования
+   ./scripts/backup-offsite.sh --check     # rclone, ключи, доступ к бакету, пароль шифрования и право удаления
    ./scripts/notify.sh "Проверка" "Уведомления о сбоях бэкапа работают"   # придёт адресатам из админки
    ./scripts/backup.sh                     # первый раз выгрузит весь архив загрузок
    ./scripts/restore-from-s3.sh --list
