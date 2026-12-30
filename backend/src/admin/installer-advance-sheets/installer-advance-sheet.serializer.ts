@@ -10,20 +10,25 @@ const KIND_TO_DIRECTION_NAME = Object.fromEntries(
   PACKAGE_DIRECTION_REGISTRY.map((d) => [d.kind, d.name]),
 ) as Record<ContractDocumentPackageKind, string>;
 
+/** Поля сотрудника, из которых складывается подпись (имя, иначе e-mail). */
+const USER_NAME_SELECT = { id: true, email: true, firstName: true, lastName: true } as const;
+
 /** Include ведомости для списка: агрегаты по строкам без тяжёлых связей. */
 export const SHEET_INCLUDE = {
   installer: { select: { id: true, fullName: true, grade: true } },
-  createdBy: { select: { id: true, email: true, firstName: true, lastName: true } },
+  createdBy: { select: USER_NAME_SELECT },
+  deletedBy: { select: USER_NAME_SELECT },
   items: { select: { amount: true, status: true } },
 } as const satisfies Prisma.InstallerAdvanceSheetInclude;
 
 /** Include ведомости для карточки: строки с договорами, выплатами и перепиской. */
 export const DETAIL_INCLUDE = {
   installer: { select: { id: true, fullName: true, grade: true } },
-  createdBy: { select: { id: true, email: true, firstName: true, lastName: true } },
+  createdBy: { select: USER_NAME_SELECT },
+  deletedBy: { select: USER_NAME_SELECT },
   items: {
     include: {
-      paidBy: { select: { id: true, email: true, firstName: true, lastName: true } },
+      paidBy: { select: USER_NAME_SELECT },
       comments: {
         include: {
           author: {
@@ -33,7 +38,20 @@ export const DETAIL_INCLUDE = {
         orderBy: { createdAt: 'asc' as const },
       },
       package: {
-        select: { id: true, kind: true, status: true, formData: true },
+        select: {
+          id: true,
+          kind: true,
+          status: true,
+          formData: true,
+          // Статус договора в план-графике ремонта: основной (самый ранний) проект
+          // не из корзины — как в синхронизации план-графика.
+          repairScheduleProjects: {
+            where: { deletedAt: null },
+            select: { status: true },
+            orderBy: { createdAt: 'asc' as const },
+            take: 1,
+          },
+        },
       },
       advance: { select: { id: true } },
     },
@@ -56,11 +74,13 @@ export function isoDate(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
-function userLabel(user: {
+type SheetUser = {
   email: string;
   firstName: string | null;
   lastName: string | null;
-}): string {
+};
+
+function userLabel(user: SheetUser): string {
   return [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email || '—';
 }
 
@@ -80,8 +100,15 @@ function packageSummaryFromFormData(formData: Prisma.JsonValue | undefined | nul
   };
 }
 
-/** Статус ведомости по строкам: всё выдано → PAID; есть вопрос → QUESTION; иначе PENDING. */
-function deriveSheetStatus(items: Array<{ status: string }>): 'PENDING' | 'QUESTION' | 'PAID' {
+/** Статус ведомости: производный от статусов строк; DELETED — ведомость мягко удалена. */
+export type InstallerAdvanceSheetStatus = 'PENDING' | 'QUESTION' | 'PAID' | 'DELETED';
+
+/** Статус ведомости: удалена → DELETED; всё выдано → PAID; есть вопрос → QUESTION; иначе PENDING. */
+function deriveSheetStatus(
+  deleted: boolean,
+  items: Array<{ status: string }>,
+): InstallerAdvanceSheetStatus {
+  if (deleted) return 'DELETED';
   if (
     items.length > 0 &&
     items.every((item) => item.status === InstallerAdvanceSheetItemStatus.PAID)
@@ -92,6 +119,19 @@ function deriveSheetStatus(items: Array<{ status: string }>): 'PENDING' | 'QUEST
     return 'QUESTION';
   }
   return 'PENDING';
+}
+
+/** След мягкого удаления: когда и кто удалил ошибочную ведомость; null — ведомость действующая. */
+function deletedMeta(sheet: {
+  deletedAt: Date | null;
+  deletedBy: (SheetUser & { id: string }) | null;
+}) {
+  return {
+    deletedAt: sheet.deletedAt ? sheet.deletedAt.toISOString() : null,
+    deletedBy: sheet.deletedBy
+      ? { id: sheet.deletedBy.id, name: userLabel(sheet.deletedBy) }
+      : null,
+  };
 }
 
 /** Ведомость для списка: агрегаты по строкам (количества, суммы, статус). */
@@ -110,7 +150,8 @@ export function serializeSummary(sheet: SheetWithItems) {
     createdBy: sheet.createdBy
       ? { id: sheet.createdBy.id, name: userLabel(sheet.createdBy) }
       : null,
-    status: deriveSheetStatus(items),
+    ...deletedMeta(sheet),
+    status: deriveSheetStatus(sheet.deletedAt !== null, items),
     itemsCount: items.length,
     paidCount: items.filter((i) => i.status === InstallerAdvanceSheetItemStatus.PAID).length,
     questionCount: items.filter((i) => i.status === InstallerAdvanceSheetItemStatus.QUESTION)
@@ -142,6 +183,8 @@ export function serializeDetail(sheet: SheetDetail) {
       : null,
     packageStatus: item.package ? String(item.package.status) : null,
     ...packageSummaryFromFormData(item.package?.formData),
+    /** Статус договора в план-графике ремонта (NEW / IN_PROGRESS / CLOSED); null — договора там нет. */
+    repairStatus: item.package?.repairScheduleProjects[0]?.status ?? null,
     /** Запись журнала авансов, созданная выплатой этой строки. */
     advanceId: item.advance?.id ?? null,
     comments: item.comments.map((comment) => ({
@@ -174,7 +217,8 @@ export function serializeDetail(sheet: SheetDetail) {
     createdBy: sheet.createdBy
       ? { id: sheet.createdBy.id, name: userLabel(sheet.createdBy) }
       : null,
-    status: deriveSheetStatus(numericItems),
+    ...deletedMeta(sheet),
+    status: deriveSheetStatus(sheet.deletedAt !== null, numericItems),
     itemsCount: numericItems.length,
     paidCount: numericItems.filter((i) => i.status === InstallerAdvanceSheetItemStatus.PAID).length,
     questionCount: numericItems.filter((i) => i.status === InstallerAdvanceSheetItemStatus.QUESTION)

@@ -6,8 +6,9 @@ import { useAuth } from '@/features/auth/context/AuthContext';
 import type { InstallerMaster } from '@/shared/api/admin-crm';
 import { getInstallers } from '@/shared/api/admin-crm';
 import {
-  type InstallerAdvanceSheetStatus,
+  type InstallerAdvanceSheetListStatus,
   type InstallerAdvanceSheetSummary,
+  getInstallerAdvanceSheetTrashCount,
   getInstallerAdvanceSheets,
 } from '@/shared/api/crm/admin-installer-advance-sheets';
 
@@ -21,11 +22,11 @@ const SEARCH_DEBOUNCE_MS = 400;
 
 export function useInstallerAdvanceSheetsPage() {
   const { user } = useAuth();
-  /** Ведомости создают ВС / бригадиры (+ супер-админ); выплаты — только супер-админ. */
+  /** Ведомости создают ВС / бригадиры (+ супер-админ); выплаты, удаление и корзина — только супер-админ. */
   const canCreateSheets = isIasSheetAuthor(user?.role);
   const canManagePayments = user?.role === 'SUPER_ADMIN';
 
-  const [status, setStatus] = useState<InstallerAdvanceSheetStatus | ''>('');
+  const [status, setStatus] = useState<InstallerAdvanceSheetListStatus | ''>('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [installerId, setInstallerId] = useState('');
@@ -104,6 +105,22 @@ export function useInstallerAdvanceSheetsPage() {
     setPage(totalPages);
   }, [loading, totalPages, page]);
 
+  /** Корзина удалённых ведомостей — только супер-админ (только он их и удаляет). */
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [trashCount, setTrashCount] = useState(0);
+  const refreshTrashCount = useCallback(async () => {
+    if (!canManagePayments) return;
+    try {
+      setTrashCount(await getInstallerAdvanceSheetTrashCount());
+    } catch {
+      setTrashCount(0);
+    }
+  }, [canManagePayments]);
+
+  useEffect(() => {
+    void refreshTrashCount();
+  }, [refreshTrashCount]);
+
   const resetFilters = useCallback(() => {
     setStatus('');
     setDateFrom('');
@@ -116,7 +133,7 @@ export function useInstallerAdvanceSheetsPage() {
 
   return {
     status,
-    setStatus: (value: InstallerAdvanceSheetStatus | '') => {
+    setStatus: (value: InstallerAdvanceSheetListStatus | '') => {
       setStatus(value);
       setPage(1);
     },
@@ -155,6 +172,10 @@ export function useInstallerAdvanceSheetsPage() {
     resetFilters,
     canCreateSheets,
     canManagePayments,
+    trashOpen,
+    setTrashOpen,
+    trashCount,
+    refreshTrashCount,
   };
 }
 

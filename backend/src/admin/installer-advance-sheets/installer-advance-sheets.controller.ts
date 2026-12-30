@@ -22,7 +22,9 @@ import { CreateInstallerAdvanceSheetItemCommentDto } from './dto/create-installe
 import { PayInstallerAdvanceSheetDto } from './dto/pay-installer-advance-sheet.dto';
 import { QueryInstallerAdvanceSheetPackageBalanceDto } from './dto/query-installer-advance-sheet-package-balance.dto';
 import { QueryInstallerAdvanceSheetsDto } from './dto/query-installer-advance-sheets.dto';
+import { QueryInstallerAdvanceSheetTrashDto } from './dto/query-installer-advance-sheet-trash.dto';
 import { UpdateInstallerAdvanceSheetDto } from './dto/update-installer-advance-sheet.dto';
+import { InstallerAdvanceSheetDeletionService } from './installer-advance-sheet-deletion.service';
 import { InstallerAdvanceSheetsService } from './installer-advance-sheets.service';
 
 const CRM_ROLES = [
@@ -54,12 +56,16 @@ const SHEET_AUTHOR_ROLES = [
  * отмечает выплаты (построчно или всей ведомостью). Каждая отметка создаёт
  * запись журнала авансов (ContractDocumentPackageInstallerAdvance) — она видна
  * в модалке «Заказ-наряды» договора и в разделе «Расчёт мастеров».
+ * Ошибочные ведомости супер-админ убирает в корзину и может вернуть оттуда.
  */
 @Controller('admin/installer-advance-sheets')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...CRM_ROLES)
 export class InstallerAdvanceSheetsController {
-  constructor(private readonly installerAdvanceSheets: InstallerAdvanceSheetsService) {}
+  constructor(
+    private readonly installerAdvanceSheets: InstallerAdvanceSheetsService,
+    private readonly deletion: InstallerAdvanceSheetDeletionService,
+  ) {}
 
   @Get()
   findAll(@Query() query: QueryInstallerAdvanceSheetsDto) {
@@ -95,6 +101,19 @@ export class InstallerAdvanceSheetsController {
     );
   }
 
+  // Корзина — до @Get(':id'), чтобы не перехватывалась параметром id.
+  @Get('trash/count')
+  @Roles('SUPER_ADMIN')
+  trashCount() {
+    return this.deletion.trashCount().then((count) => ({ count }));
+  }
+
+  @Get('trash')
+  @Roles('SUPER_ADMIN')
+  findTrash(@Query() query: QueryInstallerAdvanceSheetTrashDto) {
+    return this.deletion.findTrash(query);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.installerAdvanceSheets.findOne(id);
@@ -110,10 +129,18 @@ export class InstallerAdvanceSheetsController {
     return this.installerAdvanceSheets.update(id, dto, req.user);
   }
 
+  /** В корзину — ошибочную ведомость без выданных строк; только супер-админ. */
   @Delete(':id')
-  @Roles(...SHEET_AUTHOR_ROLES)
-  remove(@Param('id') id: string) {
-    return this.installerAdvanceSheets.remove(id);
+  @Roles('SUPER_ADMIN')
+  remove(@Param('id') id: string, @Req() req: RequestWithUser) {
+    return this.installerAdvanceSheets.remove(id, req.user?.id);
+  }
+
+  /** Вернуть ведомость из корзины в список (супер-админ). */
+  @Post(':id/restore')
+  @Roles('SUPER_ADMIN')
+  restore(@Param('id') id: string) {
+    return this.deletion.restore(id);
   }
 
   /** Выплатить всю ведомость разом (все невыданные строки одной датой). */

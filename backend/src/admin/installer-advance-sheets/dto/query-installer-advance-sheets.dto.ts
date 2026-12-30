@@ -1,7 +1,7 @@
 import { ContractDocumentPackageKind } from '@prisma/client';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
-/** Статус ведомости (производный от статусов строк). */
+/** Статус ведомости (производный от статусов строк). Удалённые ведомости — в корзине, не в списке. */
 export const INSTALLER_ADVANCE_SHEET_STATUSES = ['PENDING', 'QUESTION', 'PAID'] as const;
 
 export type InstallerAdvanceSheetStatusFilter = (typeof INSTALLER_ADVANCE_SHEET_STATUSES)[number];

@@ -3,6 +3,7 @@
 import { apiFetch } from '@/shared/lib/api-fetch';
 
 import type { ContractDocumentPackageInstallerAdvancePaymentMethod } from '../admin-contract-document-packages';
+import type { RepairScheduleProjectStatus } from './admin-repair-schedules';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
@@ -22,8 +23,14 @@ async function throwApiError(res: Response, fallback: string): Promise<never> {
 /** Статус строки ведомости: ожидает / вопрос супер-админа / выплачено. */
 export type InstallerAdvanceSheetItemStatus = 'PENDING' | 'QUESTION' | 'PAID';
 
-/** Статус ведомости (производный): PAID — всё выдано, QUESTION — есть вопрос. */
-export type InstallerAdvanceSheetStatus = 'PENDING' | 'QUESTION' | 'PAID';
+/**
+ * Статус ведомости (производный от статусов строк): PAID — всё выдано, QUESTION — есть вопрос,
+ * DELETED — ошибочная ведомость убрана в корзину (в списке не показывается).
+ */
+export type InstallerAdvanceSheetStatus = 'PENDING' | 'QUESTION' | 'PAID' | 'DELETED';
+
+/** Статусы фильтра списка: удалённые ведомости живут в корзине, а не в списке. */
+export type InstallerAdvanceSheetListStatus = Exclude<InstallerAdvanceSheetStatus, 'DELETED'>;
 
 export type InstallerAdvanceSheetItemComment = {
   id: string;
@@ -49,6 +56,11 @@ export type InstallerAdvanceSheetItem = {
   packageKind: string | null;
   direction: string | null;
   packageStatus: string | null;
+  /**
+   * Статус договора в план-графике ремонта (Новый / В работе / Закрыт) — по действующему
+   * проекту план-графика; null — договора в план-графике нет или направление не «Ремонт».
+   */
+  repairStatus: RepairScheduleProjectStatus | null;
   contractNumber: string | null;
   customerName: string | null;
   objectAddress: string | null;
@@ -66,6 +78,9 @@ export type InstallerAdvanceSheetSummary = {
   installer: { id: string; name: string; grade: string | null };
   createdBy: { id: string; name: string } | null;
   status: InstallerAdvanceSheetStatus;
+  /** След мягкого удаления ошибочной ведомости; null — ведомость действующая. */
+  deletedAt: string | null;
+  deletedBy: { id: string; name: string } | null;
   itemsCount: number;
   paidCount: number;
   questionCount: number;
@@ -79,6 +94,7 @@ export type InstallerAdvanceSheetDetail = InstallerAdvanceSheetSummary & {
   items: InstallerAdvanceSheetItem[];
 };
 
+/** Ответ списка ведомостей — и корзины (тот же формат строки). */
 export type InstallerAdvanceSheetsListResponse = {
   data: InstallerAdvanceSheetSummary[];
   total: number;
@@ -88,7 +104,7 @@ export type InstallerAdvanceSheetsListResponse = {
 };
 
 export async function getInstallerAdvanceSheets(params?: {
-  status?: InstallerAdvanceSheetStatus;
+  status?: InstallerAdvanceSheetListStatus;
   installerId?: string;
   dateFrom?: string;
   dateTo?: string;
@@ -204,12 +220,60 @@ export async function updateInstallerAdvanceSheet(
   return res.json();
 }
 
-export async function deleteInstallerAdvanceSheet(id: string): Promise<{ ok: true }> {
+/**
+ * Убрать ошибочную ведомость в корзину (только супер-админ; без выданных строк):
+ * из списка и из невыплаченных (чипы план-графика) она пропадает, строки и
+ * переписка сохраняются.
+ */
+export async function deleteInstallerAdvanceSheet(
+  id: string
+): Promise<InstallerAdvanceSheetDetail> {
   const res = await apiFetch(`${API_URL}/admin/installer-advance-sheets/${id}`, {
     method: 'DELETE',
     headers: getAdminAuthHeaders(),
   });
   if (!res.ok) await throwApiError(res, 'Не удалось удалить ведомость');
+  return res.json();
+}
+
+/** Сколько ведомостей в корзине (супер-админ). */
+export async function getInstallerAdvanceSheetTrashCount(): Promise<number> {
+  const res = await apiFetch(`${API_URL}/admin/installer-advance-sheets/trash/count`, {
+    headers: getAdminAuthHeaders(),
+  });
+  if (!res.ok) await throwApiError(res, 'Не удалось загрузить счётчик корзины');
+  const data = (await res.json()) as { count: number };
+  return data.count;
+}
+
+/** Корзина ведомостей: недавно удалённые сверху; поиск — как в списке (супер-админ). */
+export async function getInstallerAdvanceSheetTrash(params?: {
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<InstallerAdvanceSheetsListResponse> {
+  const search = new URLSearchParams();
+  if (params?.search?.trim()) search.set('search', params.search.trim());
+  search.set('page', String(params?.page ?? 1));
+  search.set('limit', String(Math.min(params?.limit ?? 20, 100)));
+  const query = search.toString();
+  const res = await apiFetch(
+    `${API_URL}/admin/installer-advance-sheets/trash${query ? `?${query}` : ''}`,
+    { headers: getAdminAuthHeaders() }
+  );
+  if (!res.ok) await throwApiError(res, 'Не удалось загрузить корзину');
+  return res.json();
+}
+
+/** Вернуть ведомость из корзины в список (супер-админ). */
+export async function restoreInstallerAdvanceSheet(
+  id: string
+): Promise<InstallerAdvanceSheetSummary> {
+  const res = await apiFetch(`${API_URL}/admin/installer-advance-sheets/${id}/restore`, {
+    method: 'POST',
+    headers: getAdminAuthHeaders(),
+  });
+  if (!res.ok) await throwApiError(res, 'Не удалось восстановить ведомость');
   return res.json();
 }
 

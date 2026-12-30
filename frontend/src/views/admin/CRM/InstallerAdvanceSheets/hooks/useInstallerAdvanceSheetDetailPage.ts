@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 
 import { useAuth } from '@/features/auth/context/AuthContext';
 import type { InstallerMaster } from '@/shared/api/admin-crm';
@@ -37,12 +37,9 @@ type PayTarget = { kind: 'item'; itemId: string } | { kind: 'all' } | null;
 export function useInstallerAdvanceSheetDetailPage(options?: {
   /** id ведомости из вызова (модалка); по умолчанию — параметр маршрута [id]. */
   sheetId?: string;
-  /** Вместо перехода к списку после удаления ведомости (модалка закрывается сама). */
-  onDeleted?: () => void;
   /** false — модалка закрыта: не грузим и не обновляем данные (модалка смонтирована ради анимации). */
   active?: boolean;
 }) {
-  const router = useRouter();
   const params = useParams<{ id: string }>();
   const routeSheetId = typeof params?.id === 'string' ? params.id : '';
   const sheetId = options?.sheetId !== undefined ? options.sheetId : routeSheetId;
@@ -187,22 +184,28 @@ export function useInstallerAdvanceSheetDetailPage(options?: {
     }
   }, [sheet, unpayTarget, runAction]);
 
+  /**
+   * Ведомость уходит в корзину (супер-админ): карточка остаётся открытой уже со статусом
+   * «Удалена» — видно, что из невыплаченных она пропала, а строки и переписка сохранены.
+   * Список, значок корзины и чипы план-графика обновятся при закрытии модалки.
+   */
   const submitDelete = useCallback(async () => {
     if (!sheet) return;
     setDeleteSubmitting(true);
     try {
-      await deleteInstallerAdvanceSheet(sheet.id);
-      if (options?.onDeleted) {
-        options.onDeleted();
-      } else {
-        router.push('/admin/installer-advance-sheets');
-      }
+      const detail = await deleteInstallerAdvanceSheet(sheet.id);
+      setSheet(detail);
+      setDeleteOpen(false);
+      setEditMode(false);
+      setPayTarget(null);
+      setNotice('Ведомость перемещена в корзину — из невыплаченных она пропала');
+      window.setTimeout(() => setNotice(null), 6000);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Не удалось удалить ведомость');
+      setMessage(error instanceof Error ? error.message : 'Не удалось убрать ведомость в корзину');
     } finally {
       setDeleteSubmitting(false);
     }
-  }, [sheet, router, options]);
+  }, [sheet]);
 
   const submitEdit = useCallback(
     async (values: {
@@ -296,7 +299,7 @@ export function useInstallerAdvanceSheetDetailPage(options?: {
     setUnpayTarget,
     unpaySubmitting,
     submitUnpay,
-    /** Удаление ведомости (ВС/бригадир, без выданных строк). */
+    /** В корзину — ошибочную ведомость без выданных строк; только супер-админ. */
     deleteOpen,
     setDeleteOpen,
     deleteSubmitting,

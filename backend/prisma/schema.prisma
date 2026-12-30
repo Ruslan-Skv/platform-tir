@@ -130,6 +130,7 @@ model User {
   contractDocumentPackagePaymentsRecorded ContractDocumentPackagePayment[]          @relation("ContractDocumentPackagePaymentRecordedBy")
   contractInstallerAdvancesCreated        ContractDocumentPackageInstallerAdvance[] @relation("ContractDocumentPackageInstallerAdvanceCreatedBy")
   installerAdvanceSheetsCreated           InstallerAdvanceSheet[]                   @relation("InstallerAdvanceSheetCreatedBy")
+  installerAdvanceSheetsDeleted           InstallerAdvanceSheet[]                   @relation("InstallerAdvanceSheetDeletedBy")
   installerAdvanceSheetItemsPaid          InstallerAdvanceSheetItem[]               @relation("InstallerAdvanceSheetItemPaidBy")
   installerAdvanceSheetComments           InstallerAdvanceSheetItemComment[]        @relation("InstallerAdvanceSheetItemCommentAuthor")
   moneyMovementsConducted                 MoneyMovement[]                           @relation("MoneyMovementManager")
@@ -4446,22 +4447,28 @@ enum InstallerAdvanceSheetItemStatus {
 /// ведомостью — каждая отметка создаёт запись журнала авансов
 /// (ContractDocumentPackageInstallerAdvance), доступную и в «Расчёте мастеров».
 model InstallerAdvanceSheet {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   /// Человекочитаемый номер ведомости («Ведомость № 42 от 16.10.2026»).
-  number      Int      @unique @default(autoincrement())
+  number      Int       @unique @default(autoincrement())
   installerId String
-  note        String?  @db.Text
+  note        String?   @db.Text
   createdById String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  /// Мягкое удаление ошибочной ведомости (без выданных строк): в списке помечается
+  /// «Удалена», из невыплаченных (чипы план-графика) пропадает. Строки и переписка остаются.
+  deletedAt   DateTime?
+  deletedById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   installer  InstallerMaster                  @relation(fields: [installerId], references: [id], onDelete: Restrict)
   createdBy  User?                            @relation("InstallerAdvanceSheetCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedBy  User?                            @relation("InstallerAdvanceSheetDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
   items      InstallerAdvanceSheetItem[]
   bellEvents InstallerAdvanceSheetBellEvent[]
 
   @@index([installerId])
   @@index([createdAt])
+  @@index([deletedAt])
   @@map("installer_advance_sheets")
 }
 

@@ -78,7 +78,7 @@ function sheetDateKey(installerId: string, packageId: string): string {
 /**
  * Самые ранние ведомости мастеров по договорам: «installerId|packageId» → дата создания
  * («ГГГГ-ММ-ДД», Москва). Берутся только ведомости по указанным договорам — иначе расчёт
- * списка тянул бы все ведомости базы.
+ * списка тянул бы все ведомости базы. Удалённые ошибочные ведомости не считаются.
  */
 export async function loadInstallerSheetDates(
   prisma: PrismaService,
@@ -86,7 +86,10 @@ export async function loadInstallerSheetDates(
 ): Promise<Map<string, string>> {
   const wanted = packageIds ? new Set(packageIds) : null;
   const sheets = await prisma.installerAdvanceSheet.findMany({
-    ...(packageIds ? { where: { items: { some: { packageId: { in: [...packageIds] } } } } } : {}),
+    where: {
+      deletedAt: null,
+      ...(packageIds ? { items: { some: { packageId: { in: [...packageIds] } } } } : {}),
+    },
     select: { installerId: true, createdAt: true, items: { select: { packageId: true } } },
   });
   const result = new Map<string, string>();

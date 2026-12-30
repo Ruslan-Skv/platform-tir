@@ -1,7 +1,10 @@
 import type {
+  InstallerAdvanceSheetItem,
   InstallerAdvanceSheetItemStatus,
+  InstallerAdvanceSheetListStatus,
   InstallerAdvanceSheetStatus,
 } from '@/shared/api/crm/admin-installer-advance-sheets';
+import { REPAIR_STATUS_LABELS } from '@/views/admin/CRM/RepairSchedules/shared/repair-schedules';
 
 /** Опции пагинации списка ведомостей — как в «Расчёте мастеров». */
 export const IAS_PAGE_LIMIT_OPTIONS = [20, 50, 100, 200] as const;
@@ -10,9 +13,9 @@ export type IasPageLimit = (typeof IAS_PAGE_LIMIT_OPTIONS)[number];
 /** Записей на странице по умолчанию. */
 export const IAS_DEFAULT_PAGE_LIMIT: IasPageLimit = 50;
 
-/** Фильтр списка по статусу ведомости. */
+/** Фильтр списка по статусу ведомости; удалённые — в корзине, не в списке. */
 export const IAS_STATUS_OPTIONS: {
-  value: InstallerAdvanceSheetStatus;
+  value: InstallerAdvanceSheetListStatus;
   label: string;
 }[] = [
   { value: 'PENDING', label: 'Ожидают выплаты' },
@@ -20,12 +23,45 @@ export const IAS_STATUS_OPTIONS: {
   { value: 'PAID', label: 'Выплачены' },
 ];
 
-/** Стадия договора (снимок на момент проводки). */
-export const IAS_PACKAGE_STATUS_LABELS: Record<string, string> = {
-  IN_PROGRESS: 'В работе',
-  CONTRACT_CONCLUDED: 'Договор заключён',
+/** Стадии пакета документов, которые говорят о договоре сами по себе: не подписан или отказ. */
+const IAS_PACKAGE_STAGE_LABELS: Record<string, string> = {
+  IN_PROGRESS: 'В проекте',
   REFUSED: 'Отказ',
 };
+
+/**
+ * Подпись статуса договора под номером в карточке ведомости. Подписанный договор
+ * «Ремонта» — статус план-графика ремонта (тот же, что на /admin/crm/repair-schedules);
+ * стадия пакета «Договор заключён» не показывается — после подписания она не меняется
+ * и ни о чём не говорит.
+ */
+export function formatIasContractStatus(
+  item: Pick<InstallerAdvanceSheetItem, 'packageKind' | 'packageStatus' | 'repairStatus'>
+): string | null {
+  const stageLabel = IAS_PACKAGE_STAGE_LABELS[item.packageStatus ?? ''];
+  if (stageLabel) return stageLabel;
+  if (item.packageKind === 'REPAIR') {
+    return item.repairStatus ? REPAIR_STATUS_LABELS[item.repairStatus] : 'Нет в план-графике';
+  }
+  return null;
+}
+
+/** Строки в удалённой ведомости не «ждут» выплаты — они отменены вместе с ней. */
+export const IAS_DELETED_SHEET_ITEM_STATUS_LABEL = 'Отменено';
+
+export type IasSheetStatusTone = 'pending' | 'partial' | 'question' | 'paid' | 'deleted';
+
+/** Подпись и тон бейджа статуса ведомости (с учётом частичной выплаты) — для списка, карточки и модалки. */
+export function getIasSheetStatusBadge(
+  status: InstallerAdvanceSheetStatus,
+  paidCount: number
+): { label: string; tone: IasSheetStatusTone } {
+  if (status === 'DELETED') return { label: 'Удалена', tone: 'deleted' };
+  if (status === 'PAID') return { label: 'Выплачена', tone: 'paid' };
+  if (status === 'QUESTION') return { label: 'Есть вопросы', tone: 'question' };
+  if (paidCount > 0) return { label: 'Выдано частично', tone: 'partial' };
+  return { label: 'Ожидает выплаты', tone: 'pending' };
+}
 
 export const IAS_ITEM_STATUS_LABELS: Record<InstallerAdvanceSheetItemStatus, string> = {
   PENDING: 'Ожидает выплаты',

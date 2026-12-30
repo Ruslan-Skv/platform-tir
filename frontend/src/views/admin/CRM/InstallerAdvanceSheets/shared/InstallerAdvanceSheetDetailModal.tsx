@@ -33,23 +33,24 @@ export function InstallerAdvanceSheetDetailModal({
   sheetId: string;
   onClose: () => void;
 }) {
-  const model = useInstallerAdvanceSheetDetailPage({
-    sheetId,
-    onDeleted: onClose,
-    active: isOpen,
-  });
+  const model = useInstallerAdvanceSheetDetailPage({ sheetId, active: isOpen });
   const sheet = model.sheet;
 
+  /** Ведомость в корзине — только просмотр, печать и PDF. */
+  const isDeleted = sheet?.status === 'DELETED';
   /** Выплаченная ведомость — «замороженный» документ: правит только супер-админ. */
   const isFullyPaid = sheet?.status === 'PAID';
   const editLockedByPayment = Boolean(isFullyPaid && !model.canManagePayments);
-  const canDelete = Boolean(sheet && model.canEditSheets && sheet.paidCount === 0);
+  /** В корзину убирает только супер-админ, и только ведомость без выданных строк. */
+  const canDelete = Boolean(
+    sheet && model.canManagePayments && sheet.paidCount === 0 && !isDeleted
+  );
 
   /** Шапка: статус ведомости + сервисные кнопки «Печать»/«PDF»/«Обновить». */
   const headerAside = sheet ? (
     <span className={styles.detailHeaderAside}>
       <SheetStatusBadge status={sheet.status} paidCount={sheet.paidCount} />
-      {model.canEditSheets ? (
+      {model.canEditSheets && !isDeleted ? (
         <button
           type="button"
           className={styles.detailHeaderBtn}
@@ -70,7 +71,7 @@ export function InstallerAdvanceSheetDetailModal({
         <button
           type="button"
           className={`${styles.detailHeaderBtn} ${styles.detailHeaderBtnDanger}`}
-          title="Удалить ведомость — доступно, пока нет выданных строк"
+          title="Убрать ведомость в корзину — супер-админ, пока нет выданных строк"
           onClick={() => model.setDeleteOpen(true)}
         >
           Удалить

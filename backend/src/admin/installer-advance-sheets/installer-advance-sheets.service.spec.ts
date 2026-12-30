@@ -118,6 +118,7 @@ function makeService(
     prisma as unknown as PrismaService,
     {} as never,
     {} as never,
+    {} as never,
   );
   return { service };
 }

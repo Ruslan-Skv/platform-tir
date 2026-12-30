@@ -5,7 +5,10 @@ import { useId, useState } from 'react';
 import Link from 'next/link';
 
 import type { InstallerAdvanceSheetSummary } from '@/shared/api/crm/admin-installer-advance-sheets';
-import { AdminListRefreshButton } from '@/shared/ui/admin/AdminToolbarIconButton';
+import {
+  AdminListRefreshButton,
+  AdminToolbarTrashButton,
+} from '@/shared/ui/admin/AdminToolbarIconButton';
 import { DataTable } from '@/shared/ui/admin/DataTable';
 import isStyles from '@/views/admin/CRM/InstallerSettlements/InstallerSettlements.module.css';
 import cdBase from '@/views/admin/ContractDocuments/styles/base.module.css';
@@ -16,6 +19,7 @@ import cdWorkspace from '@/views/admin/ContractDocuments/styles/estimates-worksp
 import type { InstallerAdvanceSheetsPageModel } from '../hooks/useInstallerAdvanceSheetsPage';
 import { InstallerAdvanceSheetCreateModal } from '../shared/InstallerAdvanceSheetCreateModal';
 import { InstallerAdvanceSheetDetailModal } from '../shared/InstallerAdvanceSheetDetailModal';
+import { InstallerAdvanceSheetTrashModal } from '../shared/InstallerAdvanceSheetTrashModal';
 import styles from '../shared/InstallerAdvanceSheets.module.css';
 import {
   IAS_PAGE_LIMIT_OPTIONS,
@@ -26,6 +30,7 @@ import {
   formatIasDate,
   formatIasGradeShort,
   formatIasMoney,
+  getIasSheetStatusBadge,
 } from '../shared/installer-advance-sheets-page.constants';
 
 function chipClass(active: boolean): string {
@@ -36,25 +41,12 @@ function filterFieldClass(base: string, active: boolean): string {
   return active ? `${base} ${cdHub.contractsListFilterActive}` : base;
 }
 
-/** Статус ведомости с учётом частичной выплаты. */
-function sheetStatusLabel(item: InstallerAdvanceSheetSummary): string {
-  if (item.status === 'PAID') return 'Выплачена';
-  if (item.status === 'QUESTION') return 'Есть вопросы';
-  if (item.paidCount > 0) return 'Выдано частично';
-  return 'Ожидает выплаты';
-}
-
+/** Статус ведомости с учётом частичной выплаты (удалённые ведомости — в корзине, не в списке). */
 function StatusBadge({ item }: { item: InstallerAdvanceSheetSummary }) {
-  const label = sheetStatusLabel(item);
-  const tone =
-    item.status === 'PAID'
-      ? 'paid'
-      : item.status === 'QUESTION'
-        ? 'question'
-        : item.paidCount > 0
-          ? 'partial'
-          : 'pending';
-  return <span className={`${styles.statusBadge} ${styles[`status_${tone}`]}`}>{label}</span>;
+  const badge = getIasSheetStatusBadge(item.status, item.paidCount);
+  return (
+    <span className={`${styles.statusBadge} ${styles[`status_${badge.tone}`]}`}>{badge.label}</span>
+  );
 }
 
 export function InstallerAdvanceSheetsPageView({
@@ -86,6 +78,11 @@ export function InstallerAdvanceSheetsPageView({
     refresh,
     resetFilters,
     canCreateSheets,
+    canManagePayments,
+    trashOpen,
+    setTrashOpen,
+    trashCount,
+    refreshTrashCount,
   } = model;
 
   const filtersContentId = useId();
@@ -208,6 +205,15 @@ export function InstallerAdvanceSheetsPageView({
               </span>
             </div>
             <div className={cdHub.contractsHeaderIconActionsMobile}>
+              {canManagePayments ? (
+                <AdminToolbarTrashButton
+                  trashCount={trashCount}
+                  disabled={loading}
+                  title="Корзина"
+                  aria-label="Корзина"
+                  onClick={() => setTrashOpen(true)}
+                />
+              ) : null}
               <AdminListRefreshButton
                 disabled={loading}
                 busy={loading}
@@ -230,6 +236,15 @@ export function InstallerAdvanceSheetsPageView({
             </button>
           ) : null}
           <div className={cdHub.contractsHeaderIconActionsDesktop}>
+            {canManagePayments ? (
+              <AdminToolbarTrashButton
+                trashCount={trashCount}
+                disabled={loading}
+                title="Корзина"
+                aria-label="Корзина"
+                onClick={() => setTrashOpen(true)}
+              />
+            ) : null}
             <AdminListRefreshButton
               disabled={loading}
               busy={loading}
@@ -422,6 +437,18 @@ export function InstallerAdvanceSheetsPageView({
         onClose={() => {
           setDetailSheet((current) => (current ? { ...current, open: false } : current));
           void refresh();
+          // В модалке ведомость могли убрать в корзину — значок корзины обновляем тоже.
+          void refreshTrashCount();
+        }}
+      />
+
+      <InstallerAdvanceSheetTrashModal
+        isOpen={trashOpen}
+        onClose={() => setTrashOpen(false)}
+        onRestored={(sheet) => {
+          setMessage(`Ведомость № ${sheet.number} восстановлена из корзины`);
+          void refresh();
+          void refreshTrashCount();
         }}
       />
     </div>

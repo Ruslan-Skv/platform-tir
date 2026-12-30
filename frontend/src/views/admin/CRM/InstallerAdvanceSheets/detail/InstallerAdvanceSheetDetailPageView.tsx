@@ -2,7 +2,10 @@
 
 import Link from 'next/link';
 
-import type { InstallerAdvanceSheetItem } from '@/shared/api/crm/admin-installer-advance-sheets';
+import type {
+  InstallerAdvanceSheetItem,
+  InstallerAdvanceSheetStatus,
+} from '@/shared/api/crm/admin-installer-advance-sheets';
 import { formatInstallerAdvancePaymentMethod } from '@/shared/constants/installerAdvancePaymentMethod';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { Modal } from '@/shared/ui/Modal';
@@ -22,12 +25,14 @@ import { InstallerAdvanceSheetForm } from '../shared/InstallerAdvanceSheetForm';
 import styles from '../shared/InstallerAdvanceSheets.module.css';
 import {
   IAS_DEDUCTION_ITEM_STATUS_LABELS,
+  IAS_DELETED_SHEET_ITEM_STATUS_LABEL,
   IAS_ITEM_STATUS_LABELS,
-  IAS_PACKAGE_STATUS_LABELS,
+  formatIasContractStatus,
   formatIasDate,
   formatIasDateTime,
   formatIasGradeShort,
   formatIasMoney,
+  getIasSheetStatusBadge,
   isIasDeduction,
 } from '../shared/installer-advance-sheets-page.constants';
 
@@ -38,24 +43,17 @@ function itemStatusTone(status: InstallerAdvanceSheetItem['status']): string {
 }
 
 /** Бейдж статуса ведомости — в заголовке страницы и в titleAside модалки. */
-export function SheetStatusBadge({ status, paidCount }: { status: string; paidCount: number }) {
-  const label =
-    status === 'PAID'
-      ? 'Выплачена'
-      : status === 'QUESTION'
-        ? 'Есть вопросы'
-        : paidCount > 0
-          ? 'Выдано частично'
-          : 'Ожидает выплаты';
-  const tone =
-    status === 'PAID'
-      ? 'paid'
-      : status === 'QUESTION'
-        ? 'question'
-        : paidCount > 0
-          ? 'partial'
-          : 'pending';
-  return <span className={`${styles.statusBadge} ${styles[`status_${tone}`]}`}>{label}</span>;
+export function SheetStatusBadge({
+  status,
+  paidCount,
+}: {
+  status: InstallerAdvanceSheetStatus;
+  paidCount: number;
+}) {
+  const badge = getIasSheetStatusBadge(status, paidCount);
+  return (
+    <span className={`${styles.statusBadge} ${styles[`status_${badge.tone}`]}`}>{badge.label}</span>
+  );
 }
 
 export function InstallerAdvanceSheetDetailPageView({
@@ -141,7 +139,10 @@ export function InstallerAdvanceSheetDetailPageView({
   }
 
   const pendingCount = sheet.itemsCount - sheet.paidCount;
-  const canDelete = canEditSheets && sheet.paidCount === 0;
+  /** Ведомость в корзине — «замороженный» документ: только просмотр, печать и PDF. */
+  const isDeleted = sheet.status === 'DELETED';
+  /** В корзину убирает только супер-админ, и только ведомость без выданных строк. */
+  const canDelete = canManagePayments && sheet.paidCount === 0 && !isDeleted;
   /** Строка выплаты в модалке — подсказка зависит от наличия договора и знака суммы. */
   const payTargetItem =
     payTarget?.kind === 'item' ? sheet.items.find((item) => item.id === payTarget.itemId) : null;
@@ -173,6 +174,15 @@ export function InstallerAdvanceSheetDetailPageView({
   const noteBlock = sheet.note?.trim() ? (
     <p className={styles.detailNote}>Примечание: {sheet.note}</p>
   ) : null;
+  /** Ведомость в корзине: когда и кто её туда убрал. */
+  const deletedBlock = sheet.deletedAt ? (
+    <p className={styles.deletedNotice} role="status">
+      Ведомость в корзине с {formatIasDateTime(sheet.deletedAt)}
+      {sheet.deletedBy ? ` — убрал ${sheet.deletedBy.name}` : ''}. Она не ждёт выплаты и скрыта из
+      списка расчётников и план-графика; строки и переписка сохранены. Вернуть её можно из корзины
+      раздела «Расчётники мастеров».
+    </p>
+  ) : null;
   const alerts = (
     <>
       {message ? (
@@ -193,7 +203,7 @@ export function InstallerAdvanceSheetDetailPageView({
 
   /** Режим правки — форма со своими кнопками (сама рисует бланк data-modal-form). */
   const editForm =
-    editMode && canEditSheets ? (
+    editMode && canEditSheets && !isDeleted ? (
       <InstallerAdvanceSheetForm
         mode="edit"
         installers={model.installers}
@@ -233,8 +243,9 @@ export function InstallerAdvanceSheetDetailPageView({
                 key={item.id}
                 item={item}
                 index={index}
+                sheetDeleted={isDeleted}
                 canManagePayments={canManagePayments}
-                canComment={canComment}
+                canComment={canComment && !isDeleted}
                 commentsOpen={openCommentsItemId === item.id}
                 commentDraft={commentDrafts[item.id] ?? ''}
                 commentBusy={commentBusyItemId === item.id}
@@ -379,8 +390,8 @@ export function InstallerAdvanceSheetDetailPageView({
           isOpen
           onClose={() => setDeleteOpen(false)}
           onConfirm={() => void submitDelete()}
-          title="Удалить ведомость"
-          message={`Удалить ведомость № ${sheet.number}? Действие необратимо.`}
+          title="Убрать ведомость в корзину?"
+          message={`Ведомость № ${sheet.number} уйдёт в корзину: она пропадёт из списка расчётников и из невыплаченных (в том числе из чипов план-графика ремонта), строки и переписка сохранятся. Вернуть её можно будет из корзины. Выданных строк в ведомости нет — журнал авансов не изменится.`}
           confirmText="Удалить"
           variant="danger"
           closeOnConfirm={false}
@@ -419,10 +430,11 @@ export function InstallerAdvanceSheetDetailPageView({
 
           {metaRow}
           {noteBlock}
+          {deletedBlock}
 
           {itemsSection}
 
-          {pendingCount > 0 ? (
+          {pendingCount > 0 && !isDeleted ? (
             <div data-modal-form-actions>
               <button
                 type="button"
@@ -461,6 +473,7 @@ export function InstallerAdvanceSheetDetailPageView({
           </div>
           {metaRow}
           {noteBlock}
+          {deletedBlock}
         </div>
         <div className={`${cdChrome.headerButtonsRow} ${cdHub.contractsListHeaderActions}`}>
           <button
@@ -477,7 +490,7 @@ export function InstallerAdvanceSheetDetailPageView({
           >
             PDF
           </button>
-          {canManagePayments && pendingCount > 0 ? (
+          {canManagePayments && pendingCount > 0 && !isDeleted ? (
             <button
               type="button"
               data-admin-mutation
@@ -487,7 +500,7 @@ export function InstallerAdvanceSheetDetailPageView({
               Выплатить все ({pendingCount})
             </button>
           ) : null}
-          {canEditSheets && !editMode ? (
+          {canEditSheets && !editMode && !isDeleted ? (
             <button
               type="button"
               data-admin-mutation
@@ -535,6 +548,7 @@ export function InstallerAdvanceSheetDetailPageView({
 function ItemRow({
   item,
   index,
+  sheetDeleted,
   canManagePayments,
   canComment,
   commentsOpen,
@@ -549,6 +563,8 @@ function ItemRow({
 }: {
   item: InstallerAdvanceSheetItem;
   index: number;
+  /** Ведомость удалена: строки «Отменено», действий по ним нет. */
+  sheetDeleted: boolean;
   canManagePayments: boolean;
   canComment: boolean;
   commentsOpen: boolean;
@@ -563,6 +579,12 @@ function ItemRow({
 }) {
   /** Отрицательная сумма — удержание: не выдаём, а проводим (кнопки и статус — свои). */
   const deduction = isIasDeduction(item.amount);
+  /** Под номером договора — направление и статус: договор «Ремонта» по план-графику. */
+  const contractStatus = item.packageId ? formatIasContractStatus(item) : null;
+  /** В удалённой ведомости невыплаченные строки не «ждут», а отменены вместе с ней. */
+  const statusLabel = sheetDeleted
+    ? IAS_DELETED_SHEET_ITEM_STATUS_LABEL
+    : (deduction ? IAS_DEDUCTION_ITEM_STATUS_LABELS : IAS_ITEM_STATUS_LABELS)[item.status];
   return (
     <>
       <tr>
@@ -571,11 +593,11 @@ function ItemRow({
           {item.packageId ? (
             <>
               <strong>{item.contractNumber || '—'}</strong>
-              <span className={isStyles.cellSubline}>
-                {item.direction}
-                {item.packageStatus && IAS_PACKAGE_STATUS_LABELS[item.packageStatus]
-                  ? ` · ${IAS_PACKAGE_STATUS_LABELS[item.packageStatus]}`
-                  : ''}
+              <span
+                className={isStyles.cellSubline}
+                title={item.repairStatus ? 'Статус договора в план-графике ремонта' : undefined}
+              >
+                {contractStatus ? `${item.direction} · ${contractStatus}` : item.direction}
               </span>
             </>
           ) : (
@@ -599,9 +621,11 @@ function ItemRow({
         </td>
         <td>
           <span
-            className={`${styles.statusBadge} ${styles[`status_${itemStatusTone(item.status)}`]}`}
+            className={`${styles.statusBadge} ${
+              styles[`status_${sheetDeleted ? 'deleted' : itemStatusTone(item.status)}`]
+            }`}
           >
-            {(deduction ? IAS_DEDUCTION_ITEM_STATUS_LABELS : IAS_ITEM_STATUS_LABELS)[item.status]}
+            {statusLabel}
           </span>
           {item.status === 'PAID' ? (
             <span className={isStyles.cellSubline}>
@@ -613,7 +637,7 @@ function ItemRow({
         </td>
         <td>
           <div className={styles.itemActions}>
-            {canManagePayments && item.status !== 'PAID' ? (
+            {!sheetDeleted && canManagePayments && item.status !== 'PAID' ? (
               <button
                 type="button"
                 data-admin-mutation
@@ -623,7 +647,7 @@ function ItemRow({
                 {deduction ? 'Удержать' : 'Выдать'}
               </button>
             ) : null}
-            {canManagePayments && item.status === 'PAID' ? (
+            {!sheetDeleted && canManagePayments && item.status === 'PAID' ? (
               <button
                 type="button"
                 data-admin-mutation
@@ -633,11 +657,12 @@ function ItemRow({
                 {deduction ? 'Отменить удержание' : 'Отменить выплату'}
               </button>
             ) : null}
-            {canManagePayments && item.status === 'QUESTION' ? (
+            {!sheetDeleted && canManagePayments && item.status === 'QUESTION' ? (
               <button type="button" className={styles.itemActionBtn} onClick={onResolveQuestion}>
                 Снять вопрос
               </button>
             ) : null}
+            {/* Переписку в удалённой ведомости можно читать — отвечать нельзя (canComment = false). */}
             <button
               type="button"
               className={styles.itemActionBtn}
@@ -655,8 +680,9 @@ function ItemRow({
             <div className={styles.commentsBlock}>
               {item.comments.length === 0 ? (
                 <p className={styles.commentsEmpty}>
-                  Сообщений пока нет. Супер-админ может задать вопрос по авансу, ведущий специалист
-                  — ответить.
+                  {sheetDeleted
+                    ? 'Сообщений нет.'
+                    : 'Сообщений пока нет. Супер-админ может задать вопрос по авансу, ведущий специалист — ответить.'}
                 </p>
               ) : (
                 <div className={styles.commentsList}>

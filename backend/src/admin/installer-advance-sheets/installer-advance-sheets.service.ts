@@ -7,6 +7,10 @@ import {
 
 import { PrismaService } from '../../database/prisma.service';
 import { loadContractCalcSettingsResolver } from '../contract-document-packages/calc-settings/contract-calc-settings.service';
+import {
+  INSTALLER_ADVANCE_SHEET_DELETED_MESSAGE,
+  InstallerAdvanceSheetDeletionService,
+} from './installer-advance-sheet-deletion.service';
 import { InstallerAdvanceSheetNotifyService } from './installer-advance-sheet-notify.service';
 import { InstallerAdvanceSheetPaymentsService } from './installer-advance-sheet-payments.service';
 import {
@@ -16,7 +20,9 @@ import {
 import { loadInstallerGradeResolver } from '../installer-settlements/installer-grade-resolver';
 import { CreateInstallerAdvanceSheetDto } from './dto/create-installer-advance-sheet.dto';
 import { normalizeInstallerAdvanceSheetItems } from './installer-advance-sheet-items.util';
+import { installerAdvanceSheetSearchWhere } from './installer-advance-sheet-search.util';
 import { PayInstallerAdvanceSheetDto } from './dto/pay-installer-advance-sheet.dto';
+import type { InstallerAdvanceSheetStatusFilter } from './dto/query-installer-advance-sheets.dto';
 import { UpdateInstallerAdvanceSheetDto } from './dto/update-installer-advance-sheet.dto';
 import {
   DETAIL_INCLUDE,
@@ -35,10 +41,11 @@ export class InstallerAdvanceSheetsService {
     private readonly prisma: PrismaService,
     private readonly notify: InstallerAdvanceSheetNotifyService,
     private readonly payments: InstallerAdvanceSheetPaymentsService,
+    private readonly deletion: InstallerAdvanceSheetDeletionService,
   ) {}
 
   async findAll(params?: {
-    status?: 'PENDING' | 'QUESTION' | 'PAID';
+    status?: InstallerAdvanceSheetStatusFilter;
     unpaid?: boolean;
     packageKind?: ContractDocumentPackageKind;
     installerId?: string;
@@ -62,7 +69,10 @@ export class InstallerAdvanceSheetsService {
     const take = Math.min(Math.max(limit, 1), 200);
     const skip = (page - 1) * take;
 
+    // Удалённые ведомости живут в корзине (см. deletion-сервис) — в список не попадают
+    // ни при каком фильтре: иначе ошибочные «висят» ожиданием выплаты.
     const where: Prisma.InstallerAdvanceSheetWhereInput = {
+      deletedAt: null,
       ...(installerId ? { installerId } : {}),
       ...(status === 'PENDING'
         ? { items: { some: { status: InstallerAdvanceSheetItemStatus.PENDING } } }
@@ -103,29 +113,7 @@ export class InstallerAdvanceSheetsService {
       where.AND = andConditions;
     }
 
-    const q = search?.trim();
-    if (q) {
-      const number = Number.parseInt(q, 10);
-      where.OR = [
-        // Номер ведомости («42» или «Ведомость № 42»)
-        ...(Number.isFinite(number) && String(number) === q.trim() ? [{ number }] : []),
-        { installer: { fullName: { contains: q, mode: 'insensitive' } } },
-        {
-          items: {
-            some: { package: { formData: { path: ['contract', 'number'], string_contains: q } } },
-          },
-        },
-        {
-          items: {
-            some: {
-              package: { formData: { path: ['customer', 'fullName'], string_contains: q } },
-            },
-          },
-        },
-        // Назначение выдачи строк без договора
-        { items: { some: { purpose: { contains: q, mode: 'insensitive' } } } },
-      ];
-    }
+    Object.assign(where, installerAdvanceSheetSearchWhere(search));
 
     const [rows, total] = await this.prisma.$transaction([
       this.prisma.installerAdvanceSheet.findMany({
@@ -252,6 +240,8 @@ export class InstallerAdvanceSheetsService {
         where: {
           installerId: installer.id,
           createdAt: this.todayBounds(),
+          // Удалённая ошибочная ведомость не «оживает» — строки в неё не подмешиваем.
+          deletedAt: null,
           items: { every: { status: { not: InstallerAdvanceSheetItemStatus.PAID } } },
         },
         select: { id: true, number: true, note: true, items: { select: { packageId: true } } },
@@ -366,12 +356,16 @@ export class InstallerAdvanceSheetsService {
       where: { id },
       select: {
         id: true,
+        deletedAt: true,
         installerId: true,
         items: { select: { id: true, packageId: true, status: true } },
       },
     });
     if (!sheet) {
       throw new NotFoundException('Ведомость не найдена');
+    }
+    if (sheet.deletedAt) {
+      throw new BadRequestException(INSTALLER_ADVANCE_SHEET_DELETED_MESSAGE);
     }
     const hasPaid = sheet.items.some(
       (item) => item.status === InstallerAdvanceSheetItemStatus.PAID,
@@ -455,21 +449,10 @@ export class InstallerAdvanceSheetsService {
     return this.findOne(id);
   }
 
-  async remove(id: string) {
-    const sheet = await this.prisma.installerAdvanceSheet.findUnique({
-      where: { id },
-      select: { id: true, items: { select: { status: true } } },
-    });
-    if (!sheet) {
-      throw new NotFoundException('Ведомость не найдена');
-    }
-    if (sheet.items.some((item) => item.status === InstallerAdvanceSheetItemStatus.PAID)) {
-      throw new BadRequestException(
-        'Нельзя удалить ведомость с выданными строками — сначала отмените выплаты',
-      );
-    }
-    await this.prisma.installerAdvanceSheet.delete({ where: { id } });
-    return { ok: true };
+  /** Удалить ошибочную ведомость (мягкое удаление); условия и сама запись — deletion-сервис. */
+  async remove(id: string, deletedById?: string) {
+    await this.deletion.softDelete(id, deletedById);
+    return this.findOne(id);
   }
 
   /** Выплатить одну строку (супер-админ); журнал авансов ведёт payments-сервис. */
@@ -479,18 +462,21 @@ export class InstallerAdvanceSheetsService {
     dto: PayInstallerAdvanceSheetDto,
     paidById?: string,
   ) {
+    await this.deletion.assertNotDeleted(sheetId);
     await this.payments.payItem(sheetId, itemId, dto, paidById);
     return this.findOne(sheetId);
   }
 
   /** Выплатить все оставшиеся строки ведомости одной датой и способом. */
   async payAll(sheetId: string, dto: PayInstallerAdvanceSheetDto, paidById?: string) {
+    await this.deletion.assertNotDeleted(sheetId);
     await this.payments.payAll(sheetId, dto, paidById);
     return this.findOne(sheetId);
   }
 
   /** Отменить выплату: запись уйдёт из журнала авансов, строка снова ожидает. */
   async unpayItem(sheetId: string, itemId: string) {
+    await this.deletion.assertNotDeleted(sheetId);
     await this.payments.unpayItem(sheetId, itemId);
     return this.findOne(sheetId);
   }
@@ -551,6 +537,9 @@ export class InstallerAdvanceSheetsService {
     });
     if (!sheet) {
       throw new NotFoundException('Ведомость не найдена');
+    }
+    if (sheet.deletedAt) {
+      throw new BadRequestException(INSTALLER_ADVANCE_SHEET_DELETED_MESSAGE);
     }
     const item = sheet.items[0];
     if (!item) {
