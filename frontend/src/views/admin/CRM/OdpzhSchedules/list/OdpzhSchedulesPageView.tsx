@@ -18,8 +18,12 @@ import { AdminListRefreshButton } from '@/shared/ui/admin/AdminToolbarIconButton
 import dataTableStyles from '@/shared/ui/admin/DataTable/DataTable.module.css';
 import { AdvanceSheetInstallerPickerModal } from '@/views/admin/CRM/InstallerAdvanceSheets/shared/AdvanceSheetInstallerPickerModal';
 import { InstallerAdvanceSheetCreateModal } from '@/views/admin/CRM/InstallerAdvanceSheets/shared/InstallerAdvanceSheetCreateModal';
+import { InstallerAdvanceSheetDetailModal } from '@/views/admin/CRM/InstallerAdvanceSheets/shared/InstallerAdvanceSheetDetailModal';
 import {
   formatIasCreatedMessage,
+  formatIasDate,
+  formatIasMoney,
+  formatIasShortName,
   isIasSheetAuthor,
 } from '@/views/admin/CRM/InstallerAdvanceSheets/shared/installer-advance-sheets-page.constants';
 import { CollapsibleFiltersPanel } from '@/views/admin/CRM/shared/CollapsibleFiltersPanel';
@@ -330,6 +334,8 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
     setMessage,
     statusCounts,
     refresh,
+    unpaidAdvanceSheets,
+    refreshUnpaidAdvanceSheets,
   } = model;
 
   const { user } = useAuth();
@@ -353,6 +359,11 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
   /** Договор с несколькими прикреплёнными мастерами — ждёт выбора в мини-модалке. */
   const [advanceSheetPickItem, setAdvanceSheetPickItem] = useState<OdpzhScheduleRow | null>(null);
   const [installerPickerOpen, setInstallerPickerOpen] = useState(false);
+  /**
+   * Ведомость из чипа у переключателя вида. id держим и после закрытия — модалка
+   * смонтирована постоянно, чтобы успевала проигрываться анимация закрытия.
+   */
+  const [advanceSheet, setAdvanceSheet] = useState<{ id: string; open: boolean } | null>(null);
 
   const flashSuccess = (text: string) => {
     setSuccessText(text);
@@ -508,21 +519,42 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
         </div>
       </div>
 
-      <div className={styles.viewModeRow} role="group" aria-label="Режим отображения">
-        <button
-          type="button"
-          className={`${styles.viewModeBtn}${viewMode === 'list' ? ` ${styles.viewModeBtnActive}` : ''}`}
-          onClick={() => setViewMode('list')}
-        >
-          Список
-        </button>
-        <button
-          type="button"
-          className={`${styles.viewModeBtn}${viewMode === 'timeline' ? ` ${styles.viewModeBtnActive}` : ''}`}
-          onClick={() => setViewMode('timeline')}
-        >
-          Таймлайн
-        </button>
+      <div className={styles.viewModeBar}>
+        <div className={styles.viewModeRow} role="group" aria-label="Режим отображения">
+          <button
+            type="button"
+            className={`${styles.viewModeBtn}${viewMode === 'list' ? ` ${styles.viewModeBtnActive}` : ''}`}
+            onClick={() => setViewMode('list')}
+          >
+            Список
+          </button>
+          <button
+            type="button"
+            className={`${styles.viewModeBtn}${viewMode === 'timeline' ? ` ${styles.viewModeBtnActive}` : ''}`}
+            onClick={() => setViewMode('timeline')}
+          >
+            Таймлайн
+          </button>
+        </div>
+        {unpaidAdvanceSheets.length > 0 ? (
+          <div className={styles.unpaidSheetsRow} aria-label="Невыплаченные ведомости авансов">
+            {unpaidAdvanceSheets.map((sheet) => (
+              <button
+                key={sheet.id}
+                type="button"
+                className={
+                  sheet.status === 'QUESTION'
+                    ? `${styles.unpaidSheetChip} ${styles.unpaidSheetChipQuestion}`
+                    : styles.unpaidSheetChip
+                }
+                title={`Ведомость № ${sheet.number} от ${formatIasDate(sheet.createdAt)} — ${sheet.installer.name}: выдано ${sheet.paidCount} из ${sheet.itemsCount}`}
+                onClick={() => setAdvanceSheet({ id: sheet.id, open: true })}
+              >
+                {formatIasShortName(sheet.installer.name)} · {formatIasMoney(sheet.totalAmount)}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {message ? (
@@ -804,6 +836,15 @@ export function OdpzhSchedulesPageView({ model }: { model: OdpzhSchedulesPageMod
         onCreated={(sheet) => {
           flashSuccess(formatIasCreatedMessage(sheet));
           void refresh();
+        }}
+      />
+
+      <InstallerAdvanceSheetDetailModal
+        isOpen={Boolean(advanceSheet?.open)}
+        sheetId={advanceSheet?.id ?? ''}
+        onClose={() => {
+          setAdvanceSheet((current) => (current ? { ...current, open: false } : current));
+          void refreshUnpaidAdvanceSheets();
         }}
       />
     </div>

@@ -1,6 +1,8 @@
-/** Логика пагинации списка план-графика ОДПЖ (см. useOdpzhSchedulesPage). */
+/** Логика пагинации списка план-графика ОДПЖ и чипов ведомостей (см. useOdpzhSchedulesPage). */
 import { act, renderHook, waitFor } from '@testing-library/react';
 
+import type { InstallerAdvanceSheetSummary } from '@/shared/api/crm/admin-installer-advance-sheets';
+import { getInstallerAdvanceSheets } from '@/shared/api/crm/admin-installer-advance-sheets';
 import type { OdpzhScheduleRow } from '@/shared/api/crm/admin-odpzh-schedules';
 import { getOdpzhSchedules } from '@/shared/api/crm/admin-odpzh-schedules';
 
@@ -9,8 +11,35 @@ import { useOdpzhSchedulesPage } from './useOdpzhSchedulesPage';
 jest.mock('@/shared/api/crm/admin-odpzh-schedules', () => ({
   getOdpzhSchedules: jest.fn(),
 }));
+jest.mock('@/shared/api/crm/admin-installer-advance-sheets', () => ({
+  getInstallerAdvanceSheets: jest.fn(),
+}));
 
 const mockedGet = getOdpzhSchedules as jest.MockedFunction<typeof getOdpzhSchedules>;
+const mockedGetSheets = getInstallerAdvanceSheets as jest.MockedFunction<
+  typeof getInstallerAdvanceSheets
+>;
+
+/** Невыплаченная ведомость мастера (как в списке расчётников). */
+function makeSheet(number: number, overrides: Partial<InstallerAdvanceSheetSummary> = {}) {
+  return {
+    id: `sheet-${number}`,
+    number,
+    createdAt: '2026-12-30T10:00:00.000Z',
+    note: null,
+    installer: { id: 'inst-1', name: 'Иванов Иван', grade: '6' },
+    createdBy: null,
+    deletedAt: null,
+    deletedBy: null,
+    status: 'PENDING',
+    itemsCount: 2,
+    paidCount: 0,
+    questionCount: 0,
+    totalAmount: 45_000,
+    paidAmount: 0,
+    ...overrides,
+  } satisfies InstallerAdvanceSheetSummary;
+}
 
 function makeRow(index: number, overrides: Partial<OdpzhScheduleRow> = {}): OdpzhScheduleRow {
   return {
@@ -60,6 +89,14 @@ async function renderPage() {
 
 beforeEach(() => {
   mockedGet.mockReset();
+  mockedGetSheets.mockReset();
+  mockedGetSheets.mockResolvedValue({
+    data: [],
+    total: 0,
+    page: 1,
+    limit: 20,
+    totalPages: 1,
+  });
   window.localStorage.clear();
 });
 
@@ -172,5 +209,46 @@ describe('поиск в списке ОДПЖ', () => {
     expect(result.current.search).toBe('7751p');
     expect(result.current.items.map((row) => row.id)).toEqual(['row-2']);
     expect(result.current.loading).toBe(false);
+  });
+});
+
+describe('чипы ведомостей план-графика ОДПЖ', () => {
+  it('грузит невылаченные ведомости по всем четырём направлениям ОДПЖ', async () => {
+    seedResponse([]);
+    mockedGetSheets.mockResolvedValue({
+      data: [makeSheet(7), makeSheet(9, { status: 'QUESTION' })],
+      total: 2,
+      page: 1,
+      limit: 20,
+      totalPages: 1,
+    });
+    const { result } = await renderPage();
+
+    expect(mockedGetSheets).toHaveBeenCalledWith({
+      unpaid: true,
+      packageKind: 'WINDOWS,DOORS,CEILINGS,BLINDS',
+      limit: 20,
+    });
+    expect(result.current.unpaidAdvanceSheets.map((sheet) => sheet.number)).toEqual([7, 9]);
+  });
+
+  it('общее обновление списка обновляет и чипы', async () => {
+    seedResponse([]);
+    const { result } = await renderPage();
+    // При открытии страницы ведомости грузятся дважды: отдельным эффектом и внутри refresh() списка.
+    expect(mockedGetSheets).toHaveBeenCalledTimes(2);
+
+    act(() => void result.current.refresh());
+    await waitFor(() => expect(mockedGetSheets).toHaveBeenCalledTimes(3));
+  });
+
+  it('ошибка загрузки ведомостей не мешает списку — чипов нет', async () => {
+    mockedGetSheets.mockRejectedValue(new Error('network'));
+    seedResponse([makeRow(1)]);
+    const { result } = await renderPage();
+
+    expect(result.current.items).toHaveLength(1);
+    expect(result.current.unpaidAdvanceSheets).toEqual([]);
+    expect(result.current.message).toBeNull();
   });
 });

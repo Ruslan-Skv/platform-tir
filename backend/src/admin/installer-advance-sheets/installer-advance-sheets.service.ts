@@ -1,9 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  ContractDocumentPackageKind,
-  InstallerAdvanceSheetItemStatus,
-  Prisma,
-} from '@prisma/client';
+import { InstallerAdvanceSheetItemStatus, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { loadContractCalcSettingsResolver } from '../contract-document-packages/calc-settings/contract-calc-settings.service';
@@ -20,7 +16,10 @@ import {
 import { loadInstallerGradeResolver } from '../installer-settlements/installer-grade-resolver';
 import { CreateInstallerAdvanceSheetDto } from './dto/create-installer-advance-sheet.dto';
 import { normalizeInstallerAdvanceSheetItems } from './installer-advance-sheet-items.util';
-import { installerAdvanceSheetSearchWhere } from './installer-advance-sheet-search.util';
+import {
+  installerAdvanceSheetSearchWhere,
+  parseInstallerAdvanceSheetPackageKinds,
+} from './installer-advance-sheet-search.util';
 import { PayInstallerAdvanceSheetDto } from './dto/pay-installer-advance-sheet.dto';
 import type { InstallerAdvanceSheetStatusFilter } from './dto/query-installer-advance-sheets.dto';
 import { UpdateInstallerAdvanceSheetDto } from './dto/update-installer-advance-sheet.dto';
@@ -47,7 +46,8 @@ export class InstallerAdvanceSheetsService {
   async findAll(params?: {
     status?: InstallerAdvanceSheetStatusFilter;
     unpaid?: boolean;
-    packageKind?: ContractDocumentPackageKind;
+    /** Направления договоров в строках: одно или несколько через запятую. */
+    packageKind?: string;
     installerId?: string;
     dateFrom?: string;
     dateTo?: string;
@@ -107,7 +107,11 @@ export class InstallerAdvanceSheetsService {
       });
     }
     if (packageKind) {
-      andConditions.push({ items: { some: { package: { kind: packageKind } } } });
+      andConditions.push({
+        items: {
+          some: { package: { kind: { in: parseInstallerAdvanceSheetPackageKinds(packageKind) } } },
+        },
+      });
     }
     if (andConditions.length > 0) {
       where.AND = andConditions;

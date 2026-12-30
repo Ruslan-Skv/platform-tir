@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  type InstallerAdvanceSheetSummary,
+  getInstallerAdvanceSheets,
+} from '@/shared/api/crm/admin-installer-advance-sheets';
+import {
   type OdpzhScheduleDirection,
   type OdpzhScheduleRow,
   type OdpzhScheduleStatus,
@@ -13,6 +17,12 @@ import { useAdminListPagination } from '@/views/admin/CRM/shared/list-pagination
 const FILTERS_STORAGE_KEY = 'admin_odpzh_schedules_filters';
 const VIEW_MODE_STORAGE_KEY = 'admin_odpzh_schedules_view_mode';
 const PAGINATION_STORAGE_KEY = 'admin_odpzh_schedules_pagination';
+
+/** Направления договоров графика ОДПЖ: по ним отбираются ведомости для чипов у переключателя вида. */
+const ODPZH_ADVANCE_SHEET_PACKAGE_KINDS = ['WINDOWS', 'DOORS', 'CEILINGS', 'BLINDS'] as const;
+
+/** Чипов ведомостей у переключателя вида — как в план-графике ремонта. */
+const UNPAID_SHEETS_LIMIT = 20;
 
 export type OdpzhSchedulesViewMode = 'list' | 'timeline';
 
@@ -63,9 +73,32 @@ export function useOdpzhSchedulesPage() {
    */
   const refreshSeq = useRef(0);
 
+  /** Невыплаченные ведомости авансов по договорам ОДПЖ — чипы у переключателя вида. */
+  const [unpaidAdvanceSheets, setUnpaidAdvanceSheets] = useState<InstallerAdvanceSheetSummary[]>(
+    []
+  );
+  const refreshUnpaidAdvanceSheets = useCallback(async () => {
+    try {
+      const res = await getInstallerAdvanceSheets({
+        unpaid: true,
+        packageKind: ODPZH_ADVANCE_SHEET_PACKAGE_KINDS.join(','),
+        limit: UNPAID_SHEETS_LIMIT,
+      });
+      setUnpaidAdvanceSheets(res.data);
+    } catch {
+      setUnpaidAdvanceSheets([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshUnpaidAdvanceSheets();
+  }, [refreshUnpaidAdvanceSheets]);
+
   const refresh = useCallback(async () => {
     const seq = ++refreshSeq.current;
     setLoading(true);
+    // Чипы ведомостей обновляем и на общем обновлении (создание/выплата ведомости).
+    void refreshUnpaidAdvanceSheets();
     try {
       const rows = await getOdpzhSchedules({ search: search.trim() || undefined });
       if (seq !== refreshSeq.current) return;
@@ -77,7 +110,7 @@ export function useOdpzhSchedulesPage() {
     } finally {
       if (seq === refreshSeq.current) setLoading(false);
     }
-  }, [search]);
+  }, [search, refreshUnpaidAdvanceSheets]);
 
   useEffect(() => {
     void refresh();
@@ -183,6 +216,9 @@ export function useOdpzhSchedulesPage() {
     setMessage,
     statusCounts,
     refresh,
+    /** Невыплаченные ведомости авансов по договорам ОДПЖ — чипы у переключателя вида. */
+    unpaidAdvanceSheets,
+    refreshUnpaidAdvanceSheets,
   };
 }
 

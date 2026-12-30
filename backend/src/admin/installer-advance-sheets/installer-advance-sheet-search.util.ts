@@ -1,7 +1,30 @@
-import { Prisma } from '@prisma/client';
+import { BadRequestException } from '@nestjs/common';
+import { ContractDocumentPackageKind, Prisma } from '@prisma/client';
 
 /** Часть where ведомости с условием поиска (ключ OR), когда запрос непустой. */
 export type InstallerAdvanceSheetSearchWhere = Pick<Prisma.InstallerAdvanceSheetWhereInput, 'OR'>;
+
+/**
+ * Фильтр списка ведомостей по направлениям договоров в строках: одно направление
+ * («REPAIR» — план-график ремонта) или несколько через запятую («WINDOWS,DOORS» —
+ * график ОДПЖ). Неизвестное направление — ошибка запроса (как раньше для одного).
+ */
+export function parseInstallerAdvanceSheetPackageKinds(raw: string): ContractDocumentPackageKind[] {
+  const known = Object.values(ContractDocumentPackageKind) as string[];
+  const kinds = [
+    ...new Set(
+      raw
+        .split(',')
+        .map((kind) => kind.trim())
+        .filter(Boolean),
+    ),
+  ];
+  const unknown = kinds.find((kind) => !known.includes(kind));
+  if (kinds.length === 0 || unknown) {
+    throw new BadRequestException(`Неизвестное направление договора: ${unknown ?? raw}`);
+  }
+  return kinds as ContractDocumentPackageKind[];
+}
 
 /**
  * Поиск ведомостей — общий для списка и корзины: № ведомости («42» или

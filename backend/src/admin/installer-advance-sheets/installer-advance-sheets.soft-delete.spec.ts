@@ -204,10 +204,35 @@ describe('Ведомость авансов: мягкое удаление', () 
     expect(unpaidWhere.AND).toEqual(
       expect.arrayContaining([
         { items: { some: { status: { not: 'PAID' } } } },
-        { items: { some: { package: { kind: 'REPAIR' } } } },
+        { items: { some: { package: { kind: { in: ['REPAIR'] } } } } },
       ]),
     );
     expect(unpaidWhere.AND).not.toContainEqual({ deletedAt: null });
+  });
+
+  it('фильтр по направлениям — список через запятую (график ОДПЖ); неизвестное направление — ошибка', async () => {
+    const { service, findMany } = makeService();
+
+    await service.findAll({
+      unpaid: true,
+      packageKind: ' WINDOWS,DOORS ,CEILINGS,BLINDS,DOORS',
+    });
+
+    const where = findMany.mock.calls[0][0].where as { AND: Record<string, unknown>[] };
+    expect(where.AND).toEqual(
+      expect.arrayContaining([
+        { items: { some: { status: { not: 'PAID' } } } },
+        {
+          items: {
+            some: { package: { kind: { in: ['WINDOWS', 'DOORS', 'CEILINGS', 'BLINDS'] } } },
+          },
+        },
+      ]),
+    );
+
+    await expect(service.findAll({ packageKind: 'REPAIR,UNKNOWN' })).rejects.toThrow(
+      'Неизвестное направление договора: UNKNOWN',
+    );
   });
 
   it('поиск — общий для списка и корзины: № ведомости, мастер, договор, заказчик, назначение', () => {

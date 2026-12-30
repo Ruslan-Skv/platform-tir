@@ -6,6 +6,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { ReactNode } from 'react';
 
+import type { InstallerAdvanceSheetSummary } from '@/shared/api/crm/admin-installer-advance-sheets';
 import type { OdpzhScheduleRow } from '@/shared/api/crm/admin-odpzh-schedules';
 
 import { OdpzhSchedulesPageView } from './OdpzhSchedulesPageView';
@@ -133,6 +134,27 @@ jest.mock(
       ) : null,
   })
 );
+jest.mock(
+  '@/views/admin/CRM/InstallerAdvanceSheets/shared/InstallerAdvanceSheetDetailModal',
+  () => ({
+    InstallerAdvanceSheetDetailModal: ({
+      isOpen,
+      sheetId,
+      onClose,
+    }: {
+      isOpen: boolean;
+      sheetId: string;
+      onClose: () => void;
+    }) =>
+      isOpen ? (
+        <div data-testid="sheet-detail" data-sheet={sheetId}>
+          <button type="button" onClick={onClose}>
+            close-detail
+          </button>
+        </div>
+      ) : null,
+  })
+);
 
 /** Договор 3742п-7 (потолки): один прикреплённый мастер, монтаж запланирован. */
 function makeRow(overrides: Partial<OdpzhScheduleRow> = {}): OdpzhScheduleRow {
@@ -171,8 +193,33 @@ function makeRow(overrides: Partial<OdpzhScheduleRow> = {}): OdpzhScheduleRow {
   };
 }
 
-function makeModel(rows: OdpzhScheduleRow[]) {
+/** Невыплаченная ведомость мастера (как в списке расчётников). */
+function makeSheet(number: number, overrides: Partial<InstallerAdvanceSheetSummary> = {}) {
+  return {
+    id: `sheet-${number}`,
+    number,
+    createdAt: '2026-12-30T10:00:00.000Z',
+    note: null,
+    installer: { id: 'inst-1', name: 'Иванов Иван', grade: '6' },
+    createdBy: null,
+    deletedAt: null,
+    deletedBy: null,
+    status: 'PENDING',
+    itemsCount: 2,
+    paidCount: 0,
+    questionCount: 0,
+    totalAmount: 45_000,
+    paidAmount: 0,
+    ...overrides,
+  } satisfies InstallerAdvanceSheetSummary;
+}
+
+function makeModel(
+  rows: OdpzhScheduleRow[],
+  options: { unpaidAdvanceSheets?: InstallerAdvanceSheetSummary[] } = {}
+) {
   const refresh = jest.fn();
+  const refreshUnpaidAdvanceSheets = jest.fn();
   const model = {
     statusFilter: 'ALL',
     setStatusFilter: jest.fn(),
@@ -199,14 +246,16 @@ function makeModel(rows: OdpzhScheduleRow[]) {
       CLOSED: 0,
     },
     refresh,
+    unpaidAdvanceSheets: options.unpaidAdvanceSheets ?? [],
+    refreshUnpaidAdvanceSheets,
   } as unknown as OdpzhSchedulesPageModel;
-  return { model, refresh };
+  return { model, refresh, refreshUnpaidAdvanceSheets };
 }
 
-function renderPage(rows: OdpzhScheduleRow[]) {
-  const { model, refresh } = makeModel(rows);
+function renderPage(rows: OdpzhScheduleRow[], options?: Parameters<typeof makeModel>[1]) {
+  const { model, refresh, refreshUnpaidAdvanceSheets } = makeModel(rows, options);
   render(<OdpzhSchedulesPageView model={model} />);
-  return { refresh };
+  return { refresh, refreshUnpaidAdvanceSheets };
 }
 
 /** Строка таблицы с данными договора (не заголовок секции). */
@@ -382,5 +431,60 @@ describe('OdpzhSchedulesPageView: действия по договору', () =>
     fireEvent.click(within(row).getByRole('button', { name: 'Создать ведомость' }));
     expect(screen.getByTestId('create-sheet')).toHaveAttribute('data-package', 'pkg-3742');
     expect(screen.getByTestId('create-sheet')).toHaveAttribute('data-installer', '');
+  });
+});
+
+describe('OdpzhSchedulesPageView: чипы подготовленных ведомостей у переключателя вида', () => {
+  it('каждая невыплаченная ведомость — чип «мастер · сумма» с подсказкой', () => {
+    renderPage([makeRow()], {
+      unpaidAdvanceSheets: [makeSheet(7), makeSheet(9, { totalAmount: 5_200.5 })],
+    });
+
+    const chips = within(screen.getByLabelText('Невыплаченные ведомости авансов')).getAllByRole(
+      'button'
+    );
+    // Разделитель тысяч в формате ru-RU — неразрывный пробел; для проверки приводим к обычному.
+    const normalize = (text: string) => text.replace(/[\u00A0\u202F]/g, ' ');
+    expect(chips.map((chip) => normalize(chip.textContent ?? ''))).toEqual([
+      'Иванов И. · 45 000 ₽',
+      'Иванов И. · 5 200,5 ₽',
+    ]);
+    expect(chips[0]).toHaveAttribute(
+      'title',
+      'Ведомость № 7 от 30.12.2026 — Иванов Иван: выдано 0 из 2'
+    );
+  });
+
+  it('по ведомости с вопросом супер-админа чип жёлтый', () => {
+    renderPage([makeRow()], {
+      unpaidAdvanceSheets: [makeSheet(7), makeSheet(9, { status: 'QUESTION' })],
+    });
+
+    const chips = within(screen.getByLabelText('Невыплаченные ведомости авансов')).getAllByRole(
+      'button'
+    );
+    expect(chips[0]).not.toHaveClass('unpaidSheetChipQuestion');
+    expect(chips[1]).toHaveClass('unpaidSheetChipQuestion');
+  });
+
+  it('без невыплаченных ведомостей чипов нет', () => {
+    renderPage([makeRow()]);
+
+    expect(screen.queryByLabelText('Невыплаченные ведомости авансов')).not.toBeInTheDocument();
+  });
+
+  it('клик по чипу открывает ведомость в модалке; закрытие обновляет чипы', () => {
+    const { refreshUnpaidAdvanceSheets } = renderPage([makeRow()], {
+      unpaidAdvanceSheets: [makeSheet(7)],
+    });
+
+    fireEvent.click(
+      within(screen.getByLabelText('Невыплаченные ведомости авансов')).getByRole('button')
+    );
+    expect(screen.getByTestId('sheet-detail')).toHaveAttribute('data-sheet', 'sheet-7');
+
+    fireEvent.click(screen.getByRole('button', { name: 'close-detail' }));
+    expect(screen.queryByTestId('sheet-detail')).not.toBeInTheDocument();
+    expect(refreshUnpaidAdvanceSheets).toHaveBeenCalledTimes(1);
   });
 });

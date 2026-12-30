@@ -1,5 +1,4 @@
-import { ContractDocumentPackageKind } from '@prisma/client';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 /** Статус ведомости (производный от статусов строк). Удалённые ведомости — в корзине, не в списке. */
 export const INSTALLER_ADVANCE_SHEET_STATUSES = ['PENDING', 'QUESTION', 'PAID'] as const;
@@ -17,10 +16,14 @@ export class QueryInstallerAdvanceSheetsDto {
   @IsBoolean()
   unpaid?: boolean;
 
-  /** Направление договоров в строках ведомости (напр. REPAIR — план-график ремонта). */
+  /**
+   * Направления договоров в строках ведомости через запятую: одно («REPAIR» —
+   * план-график ремонта) или несколько («WINDOWS,DOORS,CEILINGS,BLINDS» — график ОДПЖ).
+   */
   @IsOptional()
-  @IsIn(Object.values(ContractDocumentPackageKind))
-  packageKind?: ContractDocumentPackageKind;
+  @IsString()
+  @MaxLength(200)
+  packageKind?: string;
 
   /** Мастер из справочника «Мастера (монтажники)». */
   @IsOptional()
