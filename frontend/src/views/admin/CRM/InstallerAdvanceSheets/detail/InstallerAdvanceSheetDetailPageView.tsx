@@ -1,5 +1,7 @@
 'use client';
 
+import { TrashIcon } from '@heroicons/react/24/outline';
+
 import Link from 'next/link';
 
 import type {
@@ -92,6 +94,10 @@ export function InstallerAdvanceSheetDetailPageView({
     setUnpayTarget,
     unpaySubmitting,
     submitUnpay,
+    removeTarget,
+    setRemoveTarget,
+    removeSubmitting,
+    submitRemove,
     deleteOpen,
     setDeleteOpen,
     deleteSubmitting,
@@ -149,6 +155,17 @@ export function InstallerAdvanceSheetDetailPageView({
   const payTargetIsDeduction = Boolean(payTargetItem && isIasDeduction(payTargetItem.amount));
   /** Отменяемая строка — удержание (отрицательная сумма) или выдача. */
   const unpayItem = unpayTarget ? sheet.items.find((item) => item.id === unpayTarget) : undefined;
+  /**
+   * «Корзинка» в строке (супер-админ): для невылаченных строк действующей ведомости.
+   * Единственную строку ведомости без выплат не убирают — для этого есть корзина
+   * для всей ведомости.
+   */
+  const canRemoveItems =
+    canManagePayments && !isDeleted && !(sheet.paidCount === 0 && sheet.items.length === 1);
+  /** Строка, которую убирают «корзинкой», — для текста подтверждения. */
+  const removeItem = removeTarget
+    ? sheet.items.find((item) => item.id === removeTarget)
+    : undefined;
   const unpayIsDeduction = Boolean(unpayItem && isIasDeduction(unpayItem.amount));
 
   /** Строка метаданных (дата, мастер, автор, прогресс выплат) — общая для страницы и модалки. */
@@ -254,6 +271,11 @@ export function InstallerAdvanceSheetDetailPageView({
                 onCommentSubmit={() => void submitComment(item.id)}
                 onPay={() => openPayModal({ kind: 'item', itemId: item.id })}
                 onUnpay={() => setUnpayTarget(item.id)}
+                onRemove={
+                  canRemoveItems && item.status !== 'PAID'
+                    ? () => setRemoveTarget(item.id)
+                    : undefined
+                }
                 onResolveQuestion={() => void resolveQuestion(item.id)}
               />
             ))}
@@ -382,6 +404,30 @@ export function InstallerAdvanceSheetDetailPageView({
           variant="danger"
           closeOnConfirm={false}
           confirmLoading={unpaySubmitting}
+        />
+      ) : null}
+
+      {removeItem ? (
+        <ConfirmModal
+          isOpen
+          onClose={() => setRemoveTarget(null)}
+          onConfirm={() => void submitRemove()}
+          title="Отправить расчёт в корзину?"
+          message={`Расчёт по ${
+            removeItem.packageId
+              ? `договору «${removeItem.contractNumber || '—'}»`
+              : `строке «${removeItem.purpose || 'Выдача без договора'}»`
+          } (${removeItem.customerName || 'без заказчика'}) на ${formatIasMoney(
+            removeItem.amount
+          )} будет убран из ведомости № ${sheet.number}. Переписка по строке удалится вместе с ней. ${
+            sheet.paidCount > 0 && sheet.paidCount === sheet.items.length - 1
+              ? 'Это последняя невылаченная строка — ведомость станет полностью выплаченной.'
+              : ''
+          }`}
+          confirmText="В корзину"
+          variant="danger"
+          closeOnConfirm={false}
+          confirmLoading={removeSubmitting}
         />
       ) : null}
 
@@ -558,6 +604,7 @@ function ItemRow({
   onCommentDraft,
   onCommentSubmit,
   onPay,
+  onRemove,
   onUnpay,
   onResolveQuestion,
 }: {
@@ -574,6 +621,8 @@ function ItemRow({
   onCommentDraft: (value: string) => void;
   onCommentSubmit: () => void;
   onPay: () => void;
+  /** «Корзинка»: убрать невылаченный расчёт из ведомости; undefined — кнопки нет. */
+  onRemove?: () => void;
   onUnpay: () => void;
   onResolveQuestion: () => void;
 }) {
@@ -645,6 +694,18 @@ function ItemRow({
                 onClick={onPay}
               >
                 {deduction ? 'Удержать' : 'Выдать'}
+              </button>
+            ) : null}
+            {onRemove ? (
+              <button
+                type="button"
+                data-admin-mutation
+                className={`${styles.itemActionBtn} ${styles.itemActionDanger} ${styles.itemActionIcon}`}
+                title="Отправить расчёт в корзину"
+                aria-label="Отправить расчёт в корзину"
+                onClick={onRemove}
+              >
+                <TrashIcon width={15} height={15} aria-hidden />
               </button>
             ) : null}
             {!sheetDeleted && canManagePayments && item.status === 'PAID' ? (

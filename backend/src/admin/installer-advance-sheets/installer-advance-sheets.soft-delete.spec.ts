@@ -78,6 +78,8 @@ function makeService(options: { sheet?: unknown } = {}) {
   const del = jest.fn();
   const create = jest.fn();
   const bellDeleteMany = jest.fn().mockResolvedValue({ count: 2 });
+  const itemDeleteMany = jest.fn().mockResolvedValue({ count: 1 });
+  const itemDelete = jest.fn().mockResolvedValue({});
   const prisma = {
     installerMaster: {
       findUnique: jest.fn().mockResolvedValue({ id: 'inst-1', fullName: 'Иванов Иван' }),
@@ -91,6 +93,7 @@ function makeService(options: { sheet?: unknown } = {}) {
       delete: del,
       create,
     },
+    installerAdvanceSheetItem: { deleteMany: itemDeleteMany, delete: itemDelete },
     installerAdvanceSheetBellEvent: { deleteMany: bellDeleteMany },
     $transaction: jest.fn(
       async (operations: TxOperations): Promise<unknown> =>
@@ -116,6 +119,8 @@ function makeService(options: { sheet?: unknown } = {}) {
     del,
     create,
     bellDeleteMany,
+    itemDeleteMany,
+    itemDelete,
     payments,
   };
 }
@@ -366,5 +371,90 @@ describe('Ведомость авансов: корзина', () => {
     await expect(deletion.restore('sheet-1')).rejects.toThrow('не в корзине');
 
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+/** Частично выплаченная ведомость: строка pkg-1 выдана, строка pkg-2 ещё ждёт. */
+function makePartialSheet() {
+  return makeDetailSheet(
+    {
+      items: [
+        makeDetailItem({ status: 'PAID' }),
+        makeDetailItem({ id: 'item-2', packageId: 'pkg-2' }),
+      ],
+    },
+    makeDetailItem({ status: 'PAID' }),
+  );
+}
+
+describe('Ведомость авансов: закрытие частично выплаченной редактированием', () => {
+  it('последнюю невылаченную строку можно убрать, если есть выданные — ведомость закрывается', async () => {
+    const { service, itemDeleteMany, update } = makeService({ sheet: makePartialSheet() });
+
+    const detail = await service.update(
+      'sheet-1',
+      { items: [] },
+      { id: 'user-1', role: 'BRIGADIER' },
+    );
+
+    // Невылаченные строки удалены, новых нет; выплаченные не тронуты.
+    expect(itemDeleteMany).toHaveBeenCalledWith({
+      where: { sheetId: 'sheet-1', status: { not: 'PAID' } },
+    });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'sheet-1' }, data: { items: { create: [] } } }),
+    );
+    expect(detail).toMatchObject({ id: 'sheet-1' });
+  });
+
+  it('убрать все строки из ведомости без выплат нельзя — такую удаляют в корзину', async () => {
+    const { service, itemDeleteMany } = makeService({ sheet: makeDetailSheet() });
+
+    await expect(service.update('sheet-1', { items: [] })).rejects.toThrow(
+      'Добавьте хотя бы одну строку ведомости',
+    );
+
+    expect(itemDeleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('Ведомость авансов: «корзинка» в строке (убрать невылаченный расчёт)', () => {
+  it('невылаченная строка удаляется, выплаченная строка ведомости не трогается', async () => {
+    const { service, itemDelete } = makeService({ sheet: makePartialSheet() });
+
+    const detail = await service.removeItem('sheet-1', 'item-2');
+
+    expect(itemDelete).toHaveBeenCalledWith({ where: { id: 'item-2' } });
+    expect(detail).toMatchObject({ id: 'sheet-1' });
+  });
+
+  it('выплаченную строку убрать нельзя — сначала отменяют выплату', async () => {
+    const { service, itemDelete } = makeService({ sheet: makePartialSheet() });
+
+    await expect(service.removeItem('sheet-1', 'item-1')).rejects.toThrow(
+      'сначала отмените выплату',
+    );
+
+    expect(itemDelete).not.toHaveBeenCalled();
+  });
+
+  it('единственную строку ведомости без выплат убрать нельзя — для этого корзина', async () => {
+    const { service, itemDelete } = makeService({ sheet: makeDetailSheet() });
+
+    await expect(service.removeItem('sheet-1', 'item-1')).rejects.toThrow(
+      'уберите ведомость в корзину',
+    );
+
+    expect(itemDelete).not.toHaveBeenCalled();
+  });
+
+  it('строки ведомости в корзине не убирают', async () => {
+    const { service, itemDelete } = makeService({
+      sheet: makeDetailSheet({ deletedAt: NOW, deletedBy: admin }),
+    });
+
+    await expect(service.removeItem('sheet-1', 'item-1')).rejects.toThrow('Ведомость удалена');
+
+    expect(itemDelete).not.toHaveBeenCalled();
   });
 });

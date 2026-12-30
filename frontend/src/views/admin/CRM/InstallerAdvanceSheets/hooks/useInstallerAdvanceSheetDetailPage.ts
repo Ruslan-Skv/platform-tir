@@ -15,6 +15,7 @@ import {
   getInstallerAdvanceSheet,
   payAllInstallerAdvanceSheetItems,
   payInstallerAdvanceSheetItem,
+  removeInstallerAdvanceSheetItem,
   resolveInstallerAdvanceSheetItemQuestion,
   unpayInstallerAdvanceSheetItem,
   updateInstallerAdvanceSheet,
@@ -71,6 +72,10 @@ export function useInstallerAdvanceSheetDetailPage(options?: {
   const [unpayTarget, setUnpayTarget] = useState<string | null>(null);
   const [unpaySubmitting, setUnpaySubmitting] = useState(false);
 
+  /** Строка, которую убирают «корзинкой» (id), и подтверждение. */
+  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
+  const [removeSubmitting, setRemoveSubmitting] = useState(false);
+
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
 
@@ -97,6 +102,7 @@ export function useInstallerAdvanceSheetDetailPage(options?: {
     setOpenCommentsItemId(null);
     setPayTarget(null);
     setUnpayTarget(null);
+    setRemoveTarget(null);
     setDeleteOpen(false);
   }, [sheetId]);
 
@@ -183,6 +189,24 @@ export function useInstallerAdvanceSheetDetailPage(options?: {
       setUnpaySubmitting(false);
     }
   }, [sheet, unpayTarget, runAction]);
+
+  /** «Корзинка» в строке: убрать невылаченный расчёт из ведомости (супер-админ). */
+  const submitRemove = useCallback(async () => {
+    if (!sheet || !removeTarget) return;
+    setRemoveSubmitting(true);
+    try {
+      const closing = sheet.paidCount > 0 && sheet.paidCount === sheet.items.length - 1;
+      await runAction(
+        () => removeInstallerAdvanceSheetItem(sheet.id, removeTarget),
+        closing
+          ? 'Расчёт убран из ведомости — все оставшиеся строки выплачены'
+          : 'Расчёт убран из ведомости'
+      );
+      setRemoveTarget(null);
+    } finally {
+      setRemoveSubmitting(false);
+    }
+  }, [sheet, removeTarget, runAction]);
 
   /**
    * Ведомость уходит в корзину (супер-админ): карточка остаётся открытой уже со статусом
@@ -299,6 +323,11 @@ export function useInstallerAdvanceSheetDetailPage(options?: {
     setUnpayTarget,
     unpaySubmitting,
     submitUnpay,
+    /** «Корзинка» в строке: убрать невылаченный расчёт; только супер-админ. */
+    removeTarget,
+    setRemoveTarget,
+    removeSubmitting,
+    submitRemove,
     /** В корзину — ошибочную ведомость без выданных строк; только супер-админ. */
     deleteOpen,
     setDeleteOpen,

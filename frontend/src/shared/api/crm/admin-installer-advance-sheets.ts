@@ -277,6 +277,23 @@ export async function restoreInstallerAdvanceSheet(
   return res.json();
 }
 
+/**
+ * Убрать невылаченную строку из ведомости («корзинка» в строке; супер-админ): строка
+ * удаляется вместе с перепиской, остальные строки не меняются. Выплаченную строку и
+ * единственную строку ведомости без выплат убрать нельзя.
+ */
+export async function removeInstallerAdvanceSheetItem(
+  sheetId: string,
+  itemId: string
+): Promise<InstallerAdvanceSheetDetail> {
+  const res = await apiFetch(
+    `${API_URL}/admin/installer-advance-sheets/${sheetId}/items/${itemId}`,
+    { method: 'DELETE', headers: getAdminAuthHeaders() }
+  );
+  if (!res.ok) await throwApiError(res, 'Не удалось убрать расчёт из ведомости');
+  return res.json();
+}
+
 export type PayInstallerAdvanceSheetParams = {
   /** Дата выдачи (YYYY-MM-DD). */
   paidAt: string;

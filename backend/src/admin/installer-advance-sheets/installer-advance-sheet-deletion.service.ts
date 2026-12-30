@@ -50,6 +50,40 @@ export class InstallerAdvanceSheetDeletionService {
     ]);
   }
 
+  /**
+   * Убрать ошибочную невылаченную строку из ведомости («корзинка» в строке): строка
+   * удаляется вместе с перепиской, остальные строки не пересоздаются. Единственную
+   * строку ведомости без выплат убрать нельзя — такую ведомость целиком убирают
+   * в корзину (softDelete); последняя невылаченная строка частично выплаченной
+   * ведомости закрывает её. Сама строка в корзину не попадает — восстановить её нельзя.
+   */
+  async removeItem(sheetId: string, itemId: string): Promise<void> {
+    const sheet = await this.prisma.installerAdvanceSheet.findUnique({
+      where: { id: sheetId },
+      select: { deletedAt: true, items: { select: { id: true, status: true } } },
+    });
+    if (!sheet) {
+      throw new NotFoundException('Ведомость не найдена');
+    }
+    if (sheet.deletedAt) {
+      throw new BadRequestException(INSTALLER_ADVANCE_SHEET_DELETED_MESSAGE);
+    }
+    const item = sheet.items.find((candidate) => candidate.id === itemId);
+    if (!item) {
+      throw new NotFoundException('Строка ведомости не найдена');
+    }
+    if (item.status === InstallerAdvanceSheetItemStatus.PAID) {
+      throw new BadRequestException('Строка уже выплачена — сначала отмените выплату');
+    }
+    if (sheet.items.length === 1) {
+      throw new BadRequestException(
+        'Нельзя убрать единственную строку — уберите ведомость в корзину целиком',
+      );
+    }
+    // Переписка строки удаляется каскадом; записи журнала авансов у невылаченной строки нет.
+    await this.prisma.installerAdvanceSheetItem.delete({ where: { id: item.id } });
+  }
+
   /** Сколько ведомостей в корзине (значок на кнопке корзины). */
   async trashCount(): Promise<number> {
     return this.prisma.installerAdvanceSheet.count({ where: { deletedAt: { not: null } } });

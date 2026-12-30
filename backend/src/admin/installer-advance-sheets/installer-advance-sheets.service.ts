@@ -402,7 +402,13 @@ export class InstallerAdvanceSheetsService {
           `В ведомости допускается не более ${MAX_ITEMS_PER_SHEET} строк`,
         );
       }
-      const items = normalizeInstallerAdvanceSheetItems(dto.items);
+      // Последнюю невыплаченную строку можно убрать, только если в ведомости остались
+      // выданные: частично выплаченная ведомость закрывается (ошибочную строку убрали,
+      // а выплата уже в журнале авансов). Пустую невыплаченную ведомость удаляют в корзину.
+      if (dto.items.length === 0 && !hasPaid) {
+        throw new BadRequestException('Добавьте хотя бы одну строку ведомости');
+      }
+      const items = dto.items.length === 0 ? [] : normalizeInstallerAdvanceSheetItems(dto.items);
       const paidPackageIds = new Set(
         sheet.items
           .filter((item) => item.status === InstallerAdvanceSheetItemStatus.PAID)
@@ -464,6 +470,12 @@ export class InstallerAdvanceSheetsService {
   ) {
     await this.deletion.assertNotDeleted(sheetId);
     await this.payments.payItem(sheetId, itemId, dto, paidById);
+    return this.findOne(sheetId);
+  }
+
+  /** Убрать невылаченную строку из ведомости («корзинка» в строке, супер-админ); условия — в deletion-сервисе. */
+  async removeItem(sheetId: string, itemId: string) {
+    await this.deletion.removeItem(sheetId, itemId);
     return this.findOne(sheetId);
   }
 

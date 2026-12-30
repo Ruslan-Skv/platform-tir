@@ -143,6 +143,13 @@ export class InstallerAdvanceSheetsController {
     return this.deletion.restore(id);
   }
 
+  /** Убрать невылаченную строку из ведомости («корзинка» в строке); только супер-админ. */
+  @Delete(':id/items/:itemId')
+  @Roles('SUPER_ADMIN')
+  removeItem(@Param('id') id: string, @Param('itemId') itemId: string) {
+    return this.installerAdvanceSheets.removeItem(id, itemId);
+  }
+
   /** Выплатить всю ведомость разом (все невыданные строки одной датой). */
   @Post(':id/pay-all')
   @Roles('SUPER_ADMIN')

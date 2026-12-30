@@ -360,6 +360,14 @@
   color: #b91c1c;
 }
 
+/* Кнопка-«корзинка» рядом с «Выдать»: одна иконка, по высоте как соседние кнопки. */
+.itemActionIcon {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  padding: 3px 7px;
+}
+
 /* — Мини-переписка по строке — */
 
 .commentsBlock {
