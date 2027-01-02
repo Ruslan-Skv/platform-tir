@@ -9,6 +9,7 @@ import {
   listPackageSigningSessions,
   remoteSigningStatusLabel,
 } from '@/shared/api/contract-documents/admin-contract-document-signing';
+import { downscaleImageFile } from '@/shared/lib/images/downscaleImageFile';
 import { publicUploadUrl } from '@/shared/lib/public-upload-url';
 import { Modal } from '@/shared/ui/Modal';
 import { CopyIcon } from '@/shared/ui/icons';
@@ -24,6 +25,7 @@ import cdHubModals from '@/views/admin/ContractDocuments/styles/hub-modals.modul
 import { buildDocumentPdfBlob } from '../../../core/printDocument';
 import { convertRtfSpecificationToPdf } from '../../families/product-like/specification/rtfFileToPdf';
 import styles from './PackageCustomerDocumentsShareModal.module.css';
+import { PackageRemoteSigningPhotos } from './PackageRemoteSigningPhotos';
 import {
   type PackageCustomerShareContext,
   buildPackageCustomerDocumentHtml,
@@ -35,7 +37,8 @@ import {
   persistPackageShareContextForm,
 } from './packageCustomerDocumentShare';
 import { buildContractorLabel, buildContractorSignatory } from './remoteSigningContractor';
-import { remoteSigningStageProblem } from './remoteSigningStage';
+import { type RemoteSigningPhoto, pickSigningPhotos } from './remoteSigningPhotos';
+import { remoteSigningStageOf, remoteSigningStageProblem } from './remoteSigningStage';
 
 type Props = {
   isOpen: boolean;
@@ -51,6 +54,12 @@ function buildSigningShareMessage(created: ContractDocumentSigningSessionCreated
     `Код подтверждения: ${created.otpCode}`,
   ];
   if (created.customerName) lines.splice(1, 0, `Заказчик: ${created.customerName}`);
+  const photos = created.photoReport?.length ?? 0;
+  if (photos > 0) {
+    lines.push(
+      `К акту приложен фотоотчёт: ${photos} ${photos % 10 === 1 && photos % 100 !== 11 ? 'снимок' : photos % 10 >= 2 && photos % 10 <= 4 && (photos % 100 < 12 || photos % 100 > 14) ? 'снимка' : 'снимков'} — откройте ссылку, чтобы просмотреть.`
+    );
+  }
   lines.push('Откройте ссылку, просмотрите документы и введите код для подписания.');
   return lines.join('\n');
 }
@@ -74,7 +83,46 @@ export function PackageRemoteSigningModal({ isOpen, onClose, packageId, onCreate
   const [paymentQrs, setPaymentQrs] = useState<Array<{ url: string; title: string }>>([]);
   const [includePaymentQr, setIncludePaymentQr] = useState(false);
   const [signedTabs, setSignedTabs] = useState<Set<string>>(new Set());
+  // Фотоотчёт к акту (цифровая приёмка)
+  const [photos, setPhotos] = useState<RemoteSigningPhoto[]>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photosRef = useRef<RemoteSigningPhoto[]>([]);
+  const photoSeqRef = useRef(0);
   const abortRef = useRef(false);
+
+  useEffect(() => {
+    photosRef.current = photos;
+  }, [photos]);
+
+  // Превью снимков (object URL) освобождаем при размонтировании
+  useEffect(
+    () => () => {
+      photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+    },
+    []
+  );
+
+  const revokePhotos = (list: RemoteSigningPhoto[]) => {
+    list.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+  };
+
+  const addPhotos = (files: File[]) => {
+    const pick = pickSigningPhotos(files, photos.length);
+    setPhotoError(pick.error);
+    if (!pick.accepted.length) return;
+    const added = pick.accepted.map((file) => ({
+      id: `${Date.now()}-${photoSeqRef.current++}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setPhotos((prev) => [...prev, ...added]);
+  };
+
+  const removePhoto = (id: string) => {
+    const target = photos.find((photo) => photo.id === id);
+    if (target) URL.revokeObjectURL(target.previewUrl);
+    setPhotos((prev) => prev.filter((photo) => photo.id !== id));
+  };
 
   useEffect(() => {
     if (!isOpen || !packageId) return;
@@ -86,6 +134,9 @@ export function PackageRemoteSigningModal({ isOpen, onClose, packageId, onCreate
     setIncludeRequisitesPdf(false);
     setPaymentQrs([]);
     setIncludePaymentQr(false);
+    revokePhotos(photosRef.current);
+    setPhotos([]);
+    setPhotoError(null);
     setLoading(true);
     void loadPackageCustomerShareContext(packageId)
       .then(async (next) => {
@@ -192,6 +243,18 @@ export function PackageRemoteSigningModal({ isOpen, onClose, packageId, onCreate
     [ctx, selectedTabs, signedTabs]
   );
 
+  // Фотоотчёт (цифровая приёмка) — только к акту, отправляемому отдельной сессией
+  const photoStage = useMemo(() => remoteSigningStageOf(selectedTabs).stage, [selectedTabs]);
+  const photoStageEnabled = photoStage === 'ACT_ACCEPTANCE' || photoStage === 'ACT_START';
+
+  // Акт снят с выбора — фотоотчёт к нему не отправляется
+  useEffect(() => {
+    if (photoStageEnabled) return;
+    revokePhotos(photosRef.current);
+    setPhotos([]);
+    setPhotoError(null);
+  }, [photoStageEnabled]);
+
   const createSession = async () => {
     if (!ctx || !packageId || selectedTabs.length === 0) return;
     setBusy(true);
@@ -279,6 +342,16 @@ export function PackageRemoteSigningModal({ isOpen, onClose, packageId, onCreate
         });
       }
 
+      // Крупные снимки с телефона уменьшаем на клиенте — не гнать мегабайты по мобильной сети
+      const photoReportFiles = photoStageEnabled
+        ? await Promise.all(
+            photos.map(async (photo) => ({
+              file: await downscaleImageFile(photo.file),
+              fileName: photo.file.name,
+            }))
+          )
+        : [];
+
       const result = await createPackageSigningSession(packageId, {
         documents: docs,
         customerName: ctx.form.customer.fullName,
@@ -288,6 +361,7 @@ export function PackageRemoteSigningModal({ isOpen, onClose, packageId, onCreate
         contractorLabel: buildContractorLabel(ctx.form.executor),
         contractorSignatory: buildContractorSignatory(ctx.form.executor),
         ...(includePaymentQr && paymentQrs.length > 0 ? { paymentQrs } : {}),
+        ...(photoReportFiles.length ? { photoReportFiles } : {}),
       });
       setCreated(result);
       onCreated?.();
@@ -451,6 +525,15 @@ export function PackageRemoteSigningModal({ isOpen, onClose, packageId, onCreate
               </div>
             ) : null}
 
+            {ctx && !loading && photoStageEnabled ? (
+              <PackageRemoteSigningPhotos
+                photos={photos}
+                onAdd={addPhotos}
+                onRemove={removePhoto}
+                disabled={busy}
+              />
+            ) : null}
+
             <div data-modal-form-group>
               <label htmlFor="remote-sign-phone">Телефон заказчика</label>
               <input
@@ -482,6 +565,7 @@ export function PackageRemoteSigningModal({ isOpen, onClose, packageId, onCreate
 
             {stageProblem ? <p data-modal-form-error>{stageProblem}</p> : null}
             {error ? <p data-modal-form-error>{error}</p> : null}
+            {photoError ? <p data-modal-form-error>{photoError}</p> : null}
 
             <div data-modal-form-actions>
               <button type="button" data-modal-btn="secondary" onClick={onClose}>

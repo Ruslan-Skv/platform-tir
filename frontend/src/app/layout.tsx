@@ -1,71 +1,17 @@
-import type { Metadata, Viewport } from 'next';
+import type { Viewport } from 'next';
 
 import { StoreProvider, ThemeInitializer } from '@/features/theme';
+import { EMPTY_COMPANY_PROFILE, fetchCompanyProfile } from '@/shared/api/company';
+import { fetchSitePublicModules } from '@/shared/api/site-public';
+import { SitePublicConfigProvider } from '@/shared/lib/contexts/SitePublicConfigContext';
 import { buildSiteBootstrapScript } from '@/shared/lib/mobile-catalog-columns-bootstrap-script';
+import { buildOrganizationJsonLd, buildRootMetadata, resolveSiteOrigin } from '@/shared/lib/seo';
 import { getCatalogSettingsCached } from '@/views/catalog/lib/fetch-catalog-settings-cached';
 
 import './globals.css';
 
-/** Публичный URL сайта для OG/Twitter и прочих абсолютных ссылок в metadata (см. Next metadataBase). */
-function getMetadataBase(): URL {
-  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (raw) {
-    try {
-      return new URL(raw.endsWith('/') ? raw.slice(0, -1) : raw);
-    } catch {
-      /* ignore invalid */
-    }
-  }
-  if (process.env.VERCEL_URL) {
-    return new URL(`https://${process.env.VERCEL_URL}`);
-  }
-  return new URL('http://localhost:3000');
-}
-
-export const metadata: Metadata = {
-  metadataBase: getMetadataBase(),
-  title: 'Территория интерьерных решений',
-  description: 'Платформа для дизайна интерьеров и покупки товаров',
-  openGraph: {
-    title: 'Территория интерьерных решений',
-    description: 'Двери · Окна · Потолки · Жалюзи · Мебель · Ремонт — продажа и монтаж под ключ',
-    url: '/',
-    siteName: 'Территория интерьерных решений',
-    locale: 'ru_RU',
-    type: 'website',
-    images: [
-      {
-        url: '/images/og-default.jpg',
-        width: 1200,
-        height: 630,
-        alt: 'Территория интерьерных решений — 601270.ru',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-  },
-  icons: {
-    // Робот Яндекса не понимает SVG-фавиконки: без ICO/PNG в поиске и рекламе Директа
-    // показывается серая заглушка, поэтому основной ссылкой должен быть /favicon.ico.
-    icon: [
-      { url: '/favicon.ico', sizes: '48x48' },
-      { url: '/icons/favicon.svg', type: 'image/svg+xml' },
-      { url: '/icons/favicon-96x96.png', sizes: '96x96', type: 'image/png' },
-    ],
-    shortcut: [{ url: '/favicon.ico' }],
-    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }],
-  },
-  manifest: '/manifest.webmanifest',
-  appleWebApp: {
-    capable: true,
-    title: 'ТИР',
-    statusBarStyle: 'default',
-  },
-  other: {
-    'mobile-web-app-capable': 'yes',
-  },
-};
+/** Название, описание, Open Graph, иконки и PWA — из профиля компании («Компания и бренд»). */
+export const generateMetadata = buildRootMetadata;
 
 export const viewport: Viewport = {
   themeColor: [
@@ -83,13 +29,17 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  let serverDefaultMobileCatalogColumns: 1 | 2 = 1;
-  try {
-    const catalogSettings = await getCatalogSettingsCached();
-    serverDefaultMobileCatalogColumns = catalogSettings.defaultMobileCatalogColumns === 2 ? 2 : 1;
-  } catch {
-    /* fallback: 1 колонка */
-  }
+  const [catalogSettings, company, modules] = await Promise.all([
+    getCatalogSettingsCached().catch(() => null),
+    fetchCompanyProfile(),
+    fetchSitePublicModules(),
+  ]);
+  // fallback: 1 колонка
+  const serverDefaultMobileCatalogColumns =
+    catalogSettings?.defaultMobileCatalogColumns === 2 ? 2 : 1;
+
+  const profile = company ?? EMPTY_COMPANY_PROFILE;
+  const organizationJsonLd = buildOrganizationJsonLd(profile, resolveSiteOrigin(profile));
 
   return (
     <html lang="ru" suppressHydrationWarning>
@@ -102,22 +52,19 @@ export default async function RootLayout({
         />
       </head>
       <body>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              '@context': 'https://schema.org',
-              '@type': 'Organization',
-              name: 'Территория интерьерных решений',
-              url: getMetadataBase().toString(),
-              logo: `${getMetadataBase().toString()}/icons/icon-192.png`,
-              email: 'skvirya@mail.ru',
-            }),
-          }}
-        />
-        <StoreProvider>
-          <ThemeInitializer>{children}</ThemeInitializer>
-        </StoreProvider>
+        {/* Организация в schema.org — только когда название компании заполнено */}
+        {Object.keys(organizationJsonLd).length > 0 ? (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+          />
+        ) : null}
+        {/* Профиль компании — и публичному сайту, и админке; серверное значение уходит в HTML сразу */}
+        <SitePublicConfigProvider initialCompany={company ?? undefined} initialModules={modules}>
+          <StoreProvider>
+            <ThemeInitializer>{children}</ThemeInitializer>
+          </StoreProvider>
+        </SitePublicConfigProvider>
       </body>
     </html>
   );

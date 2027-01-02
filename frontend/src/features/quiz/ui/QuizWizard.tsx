@@ -13,6 +13,7 @@ import {
 } from '@/features/quiz/lib/quiz-theme';
 import type { QuizPublicConfig } from '@/shared/api/quiz';
 import { submitQuiz } from '@/shared/api/quiz';
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 import { isValidPhone, normalizePhoneForStorage } from '@/shared/lib/phone';
 import { Logo } from '@/shared/ui/Logo/Logo';
 
@@ -26,8 +27,6 @@ import { TextStep } from './steps/TextStep';
 type QuizWizardProps = {
   config: QuizPublicConfig;
 };
-
-const MAIN_SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://601270.ru';
 
 function LocationIcon() {
   return (
@@ -82,22 +81,24 @@ function HeaderBadge({
 }
 
 function QuizHeaderLogo({ logoUrl }: { logoUrl?: string | null }) {
+  // Ссылка на логотипе — главный сайт; его адрес и название — из профиля компании
+  const { siteUrl } = useCompanyProfile();
+
   if (logoUrl) {
     return <img src={resolveQuizImageUrl(logoUrl)} alt="" className={styles.logo} />;
   }
 
   return (
-    <Logo
-      href={MAIN_SITE_URL}
-      className={styles.siteLogo}
-      linkClassName={styles.siteLogoLink}
-      ariaLabel="Территория интерьерных решений"
-    />
+    <Logo href={siteUrl || '/'} className={styles.siteLogo} linkClassName={styles.siteLogoLink} />
   );
 }
 
 export function QuizWizard({ config }: QuizWizardProps) {
   const searchParams = useSearchParams();
+  // Телефон и город в шапке: свои для квиза или общие контакты компании из профиля
+  const { phone: companyPhone, city: companyCity } = useCompanyProfile();
+  const headerPhone = config.displayPhone || companyPhone;
+  const headerCity = config.city || companyCity;
   const typeParam = searchParams.get('type');
 
   const { skipKeys, initialAnswers } = useMemo(
@@ -215,25 +216,22 @@ export function QuizWizard({ config }: QuizWizardProps) {
         <div className={styles.headerStart}>
           <QuizHeaderLogo logoUrl={config.logoUrl} />
         </div>
-        {config.city ? (
+        {headerCity ? (
           <div className={styles.headerCity}>
             <HeaderBadge
               icon={<LocationIcon />}
-              href={buildAddressMapSearchUrl(config.city)}
+              href={buildAddressMapSearchUrl(headerCity)}
               external
-              ariaLabel={`Открыть адрес «${config.city}» на карте`}
+              ariaLabel={`Открыть адрес «${headerCity}» на карте`}
             >
-              {config.city}
+              {headerCity}
             </HeaderBadge>
           </div>
         ) : null}
         <div className={styles.headerEnd}>
-          {config.displayPhone ? (
-            <HeaderBadge
-              icon={<PhoneIcon />}
-              href={`tel:${config.displayPhone.replace(/\D/g, '')}`}
-            >
-              {config.displayPhone}
+          {headerPhone ? (
+            <HeaderBadge icon={<PhoneIcon />} href={`tel:${headerPhone.replace(/\D/g, '')}`}>
+              {headerPhone}
             </HeaderBadge>
           ) : null}
         </div>

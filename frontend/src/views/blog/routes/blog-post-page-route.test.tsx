@@ -12,6 +12,17 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('@/shared/lib/api-error', () => ({ apiFetchLookup: jest.fn() }));
 jest.mock('@/views/blog/ui/BlogPostPage', () => ({ BlogPostPage: () => null }));
+// Название компании — из профиля на сервере; в тесте оно задано явно
+jest.mock('@/shared/lib/seo', () => ({
+  ...jest.requireActual('@/shared/lib/seo'),
+  fetchSiteTexts: jest.fn(async () => ({
+    siteName: 'Тестовая компания',
+    inCity: '',
+    ogImage: { url: '/images/og-default.jpg', width: 1200, height: 630 },
+  })),
+}));
+
+const SITE_NAME = 'Тестовая компания';
 
 const notFoundMock = notFound as jest.Mock;
 const lookupMock = apiFetchLookup as jest.Mock;
@@ -87,8 +98,9 @@ describe('метаданные записи', () => {
   it('сбой бэкенда → прежний запасной заголовок', async () => {
     lookupMock.mockResolvedValue({ status: 'failed' });
 
+    // Название компании к заголовку добавляет template корневого layout
     await expect(generateBlogPostMetadata(props)).resolves.toEqual({
-      title: 'Запись не найдена | Территория интерьерных решений',
+      title: 'Запись не найдена',
       description: 'Запрашиваемая запись не найдена',
     });
   });
@@ -99,9 +111,28 @@ describe('метаданные записи', () => {
     const metadata = await generateBlogPostMetadata(props);
 
     expect(metadata).toMatchObject({
-      title: 'Как выбрать дверь | Территория интерьерных решений',
+      title: 'Как выбрать дверь',
       description: 'Анонс записи',
-      openGraph: { type: 'article', publishedTime: '2026-01-02T10:00:00.000Z' },
+      // В Open Graph template не действует — название компании добавляем сами
+      openGraph: {
+        title: `Как выбрать дверь | ${SITE_NAME}`,
+        type: 'article',
+        publishedTime: '2026-01-02T10:00:00.000Z',
+      },
+    });
+  });
+
+  it('SEO-заголовок из админки идёт как есть — без добавления названия компании', async () => {
+    lookupMock.mockResolvedValue({
+      status: 'found',
+      data: { ...post, seoTitle: 'Двери: как выбрать' },
+    });
+
+    const metadata = await generateBlogPostMetadata(props);
+
+    expect(metadata).toMatchObject({
+      title: { absolute: 'Двери: как выбрать' },
+      openGraph: { title: 'Двери: как выбрать' },
     });
   });
 });

@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 import {
   getYandexMetrikaCounterId,
   startYandexMetrika,
@@ -26,7 +27,9 @@ function isMetrikaAllowedHere(): boolean {
  * отправляется при каждой смене адреса.
  */
 export function YandexMetrika() {
-  const counterId = getYandexMetrikaCounterId();
+  // Номер счётчика — из профиля компании: у каждого экземпляра свой при одном образе на всех
+  const { yandexMetrikaCounterId } = useCompanyProfile();
+  const counterId = getYandexMetrikaCounterId(yandexMetrikaCounterId);
   if (!counterId) return null;
 
   // В статичных страницах useSearchParams требует Suspense — иначе страница рендерится на клиенте

@@ -329,6 +329,8 @@ export async function importMaxidoorsOneListing(
     catalog: MaxidoorsCatalogConfig;
     categoryId: string;
     categoryName: string;
+    /** Название компании из профиля — для SEO-полей товара */
+    siteName: string;
     supplierId: string;
     delayMs: number;
     skipExisting: boolean;
@@ -489,7 +491,7 @@ export async function importMaxidoorsOneListing(
       mappedCharLabels,
     ) || null;
 
-  const seo = buildSeoFields(name, opts.categoryName, opts.catalog.seoExtraKeywords);
+  const seo = buildSeoFields(name, opts.categoryName, opts.catalog.seoExtraKeywords, opts.siteName);
   const slugBase =
     slugify(`${opts.catalog.slugPrefix}-${name}-${listing.productKey}`) ||
     `${opts.catalog.slugPrefix}-${Date.now()}`;

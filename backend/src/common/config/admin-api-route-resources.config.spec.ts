@@ -187,3 +187,17 @@ describe('matchAdminApiResourceRule notification bell personal routes', () => {
     });
   });
 });
+
+describe('платёжные ссылки', () => {
+  it('маршруты платёжных ссылок относятся к бухгалтерии «Счета на оплату»', () => {
+    expect(
+      resolveAdminApiRouteResource('POST', '/api/v1/admin/contract-document-payment-links'),
+    ).toEqual({ resourceId: 'admin.accounting.invoices', isMutation: true });
+    expect(
+      resolveAdminApiRouteResource(
+        'GET',
+        '/api/v1/admin/contract-document-payment-links?packageId=p1',
+      ),
+    ).toEqual({ resourceId: 'admin.accounting.invoices', isMutation: false });
+  });
+});

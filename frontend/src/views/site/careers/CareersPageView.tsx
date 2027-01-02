@@ -6,9 +6,11 @@ import styles from './CareersPageView.module.css';
 
 type CareersPageViewProps = {
   data: PublicCareersData;
+  /** Почта компании из профиля — куда отправлять резюме, пока вакансий нет. */
+  resumeEmail?: string;
 };
 
-export function CareersPageView({ data }: CareersPageViewProps) {
+export function CareersPageView({ data, resumeEmail }: CareersPageViewProps) {
   const pageTitle = data.page?.pageTitle ?? 'Вакансии';
   const intro = data.page?.introText;
 
@@ -33,8 +35,14 @@ export function CareersPageView({ data }: CareersPageViewProps) {
 
       {data.vacancies.length === 0 ? (
         <p className={styles.empty}>
-          Сейчас открытых вакансий нет. Загляните позже или отправьте резюме на{' '}
-          <a href="mailto:skvirya@mail.ru">skvirya@mail.ru</a>.
+          Сейчас открытых вакансий нет. Загляните позже
+          {resumeEmail ? (
+            <>
+              {' или отправьте резюме на '}
+              <a href={`mailto:${resumeEmail}`}>{resumeEmail}</a>
+            </>
+          ) : null}
+          .
         </p>
       ) : (
         <div className={styles.list}>

@@ -27,6 +27,35 @@ const ALLOWED_TABS: Record<ContractDocumentPackageKind, readonly string[]> = {
   FURNITURE: [],
 };
 
+/**
+ * Реквизиты компании-владельца локальной базы заменяются плейсхолдерами: снимок попадает в репозиторий
+ * и становится стартовой библиотекой для новых экземпляров, где компания другая.
+ */
+async function createCompanyNeutralizer() {
+  const company = await prisma.companyProfile.findUnique({
+    where: { id: 'main' },
+    select: { domain: true, city: true },
+  });
+  const host = company?.domain?.trim() ?? '';
+  const city = company?.city?.trim() ?? '';
+  let replaced = 0;
+  return {
+    get replaced() {
+      return replaced;
+    },
+    neutralize(html: string) {
+      let out = html;
+      if (host) {
+        out = out.split(`https://${host}/auth/privacy-policy`).join('{{company.privacyPolicyUrl}}');
+        out = out.split(`https://${host}/`).join('{{company.siteUrl}}/');
+      }
+      if (city) out = out.split(`г. ${city}`).join('г. {{company.city}}');
+      if (out !== html) replaced += 1;
+      return out;
+    },
+  };
+}
+
 type PresetItem = {
   id: string;
   title: string;
@@ -38,11 +67,12 @@ type PresetItem = {
 };
 
 async function main() {
+  const neutralizer = await createCompanyNeutralizer();
   const outDir = path.join(__dirname, '..', 'prisma', 'seed-data');
   fs.mkdirSync(outDir, { recursive: true });
 
   const kinds = (Object.keys(ALLOWED_TABS) as ContractDocumentPackageKind[]).filter(
-    (k) => ALLOWED_TABS[k].length > 0
+    (k) => ALLOWED_TABS[k].length > 0,
   );
 
   for (const kind of kinds) {
@@ -63,7 +93,7 @@ async function main() {
     }
 
     const active = items.filter(
-      (it) => !it.archived && !it.deletedAt && allowed.has(it.tabId) && Boolean(it.html?.trim())
+      (it) => !it.archived && !it.deletedAt && allowed.has(it.tabId) && Boolean(it.html?.trim()),
     );
 
     // На каждой вкладке ровно один isDefault
@@ -94,7 +124,7 @@ async function main() {
         id: it.id,
         title: it.title,
         tabId: it.tabId,
-        html: it.html ?? '',
+        html: neutralizer.neutralize(it.html ?? ''),
         isDefault: Boolean(it.isDefault),
         archived: false,
       })),
@@ -105,19 +135,24 @@ async function main() {
     fs.writeFileSync(outPath, JSON.stringify(payload, null, 2), 'utf8');
 
     const skipped = items.filter(
-      (it) => !it.archived && !it.deletedAt && !allowed.has(it.tabId)
+      (it) => !it.archived && !it.deletedAt && !allowed.has(it.tabId),
     ).length;
 
     console.log(
       `${kind}: ${normalized.length} presets → ${path.relative(process.cwd(), outPath)}` +
         (skipped ? ` (пропущено чужих вкладок: ${skipped})` : '') +
-        (row?.updatedAt ? ` (db ${row.updatedAt.toISOString()})` : ' (no row)')
+        (row?.updatedAt ? ` (db ${row.updatedAt.toISOString()})` : ' (no row)'),
     );
     for (const it of normalized) {
       console.log(
-        `  - ${it.tabId.padEnd(16)} default=${Boolean(it.isDefault)} html=${(it.html || '').length} «${(it.title || '').slice(0, 50)}»`
+        `  - ${it.tabId.padEnd(16)} default=${Boolean(it.isDefault)} html=${(it.html || '').length} «${(it.title || '').slice(0, 50)}»`,
       );
     }
+  }
+  if (neutralizer.replaced > 0) {
+    console.log(
+      `\nРеквизиты компании заменены плейсхолдерами {{company.*}} в ${neutralizer.replaced} шаблонах`,
+    );
   }
 }
 

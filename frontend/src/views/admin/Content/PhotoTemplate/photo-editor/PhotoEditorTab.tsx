@@ -4,11 +4,9 @@ import { useCallback, useMemo } from 'react';
 
 import type { PhotoFrameSource } from '@/features/photo-editor/components/FramedPreview';
 import { PhotoEditor } from '@/features/photo-editor/components/PhotoEditor';
-import { createPskPresetConfig } from '@/features/photo-template/lib/photo-template-psk-preset';
+import { getFallbackFrame } from '@/features/photo-template/document/builtin-templates';
 import type { AdminPhotoTemplate } from '@/shared/api/admin-photo';
-
-/** Рамка, которая работает, пока в библиотеке нет ни одного шаблона, — как в форме объекта. */
-const PSK_FALLBACK_NAME = 'Фирменный макет ПСК';
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 
 export interface PhotoEditorTabProps {
   /** Шаблоны библиотеки: включённые показываются рамками в редакторе */
@@ -19,14 +17,17 @@ export interface PhotoEditorTabProps {
 
 /** Вкладка «Обработка фото»: редактор снимков на всю высоту под шапкой раздела и вкладками. */
 export function PhotoEditorTab({ templates, onPhotoCountChange }: PhotoEditorTabProps) {
+  const { brandPreset } = useCompanyProfile();
   const frames = useMemo<readonly PhotoFrameSource[]>(() => {
     const enabled = templates.filter((template) => template.isEnabled);
+    // Рамка, которая работает, пока в библиотеке нет ни одного шаблона, — как в форме объекта
     if (enabled.length === 0) {
+      const fallback = getFallbackFrame(brandPreset);
       return [
         {
           id: null,
-          name: PSK_FALLBACK_NAME,
-          document: createPskPresetConfig(),
+          name: fallback.name,
+          document: fallback.document,
           isDefault: true,
         },
       ];
@@ -37,7 +38,7 @@ export function PhotoEditorTab({ templates, onPhotoCountChange }: PhotoEditorTab
       document: template.document,
       isDefault: template.isDefault,
     }));
-  }, [templates]);
+  }, [templates, brandPreset]);
 
   const handleDirtyChange = useCallback(
     (_edited: number, total: number) => onPhotoCountChange(total),

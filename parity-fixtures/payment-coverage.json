@@ -1,0 +1,299 @@
+{
+  "description": "Покрытие оплат: эффективная сумма договора (минус уменьшающие Д/с), перелив оплат договора на положительные Д/с, допуск 0,50 ₽.",
+  "frontend": "computePackagePaymentCoverage (platform/payments/packagePaymentCoverage.ts)",
+  "backend": "explainPackageListPipelineStatus → allocations / addendumCards / flags (package-list-pipeline-status.ts)",
+  "cases": [
+    {
+      "name": "окончательный расчёт одной суммой закрывает договор и Д/с (перелив)",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "90 000",
+          "discountPercent": "10"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 20000,
+              "rooms": []
+            },
+            "excludedSnapshot": {
+              "total": 5000,
+              "rooms": []
+            }
+          }
+        ]
+      },
+      "payments": [
+        {
+          "amount": "50000",
+          "paymentType": "PREPAYMENT"
+        },
+        {
+          "amount": "60000",
+          "paymentType": "FINAL"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 110000,
+        "journalTotalRub": 110000,
+        "effectiveMainRub": 90000,
+        "mainCoveredRub": 90000,
+        "mainFullyCovered": true,
+        "addendums": [
+          {
+            "slotIndex1": 1,
+            "totalRub": 13500,
+            "payableRub": 13500,
+            "ownPaidRub": 0,
+            "coveredRub": 13500,
+            "fullyCovered": true,
+            "reducesContract": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "отрицательный Д/с уменьшает сумму договора",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "90 000",
+          "discountPercent": "10"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 5000,
+              "rooms": []
+            },
+            "excludedSnapshot": {
+              "total": 12000,
+              "rooms": []
+            }
+          }
+        ]
+      },
+      "payments": [
+        {
+          "amount": "100000",
+          "paymentType": "FINAL"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 100000,
+        "journalTotalRub": 100000,
+        "effectiveMainRub": 83000,
+        "mainCoveredRub": 83000,
+        "mainFullyCovered": true,
+        "addendums": [
+          {
+            "slotIndex1": 1,
+            "totalRub": -7000,
+            "payableRub": 0,
+            "ownPaidRub": 0,
+            "coveredRub": 0,
+            "fullyCovered": true,
+            "reducesContract": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "оплата по основанию Д/с идёт только на свой Д/с",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "90 000",
+          "discountPercent": "0"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 40000,
+              "rooms": []
+            },
+            "discountType": "AMOUNT",
+            "discountAmount": "10 000",
+            "discountPercent": "25"
+          }
+        ]
+      },
+      "payments": [
+        {
+          "amount": "10000",
+          "paymentType": "AMENDMENT",
+          "addendumNumber": 1
+        },
+        {
+          "amount": "45000",
+          "paymentType": "PREPAYMENT"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 45000,
+        "journalTotalRub": 55000,
+        "effectiveMainRub": 90000,
+        "mainCoveredRub": 45000,
+        "mainFullyCovered": false,
+        "addendums": [
+          {
+            "slotIndex1": 1,
+            "totalRub": 30000,
+            "payableRub": 30000,
+            "ownPaidRub": 10000,
+            "coveredRub": 10000,
+            "fullyCovered": false,
+            "reducesContract": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "допуск 0,50 ₽: оплата в пределах допуска закрывает договор",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "350 000"
+        }
+      },
+      "payments": [
+        {
+          "amount": "349999.60",
+          "paymentType": "PREPAYMENT"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 349999.6,
+        "journalTotalRub": 349999.6,
+        "effectiveMainRub": 350000,
+        "mainCoveredRub": 349999.6,
+        "mainFullyCovered": true,
+        "addendums": []
+      }
+    },
+    {
+      "name": "возврат уменьшает оплаченное",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "350 000"
+        }
+      },
+      "payments": [
+        {
+          "amount": "300000",
+          "paymentType": "PREPAYMENT"
+        },
+        {
+          "amount": "50000",
+          "paymentType": "REFUND"
+        },
+        {
+          "amount": "100000",
+          "paymentType": "FINAL"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 350000,
+        "journalTotalRub": 350000,
+        "effectiveMainRub": 350000,
+        "mainCoveredRub": 350000,
+        "mainFullyCovered": true,
+        "addendums": []
+      }
+    },
+    {
+      "name": "сумма договора неизвестна",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "abc",
+          "discountPercent": "10"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 1000,
+              "rooms": []
+            }
+          }
+        ]
+      },
+      "payments": [
+        {
+          "amount": "500",
+          "paymentType": "PREPAYMENT"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 500,
+        "journalTotalRub": 500,
+        "effectiveMainRub": null,
+        "mainCoveredRub": 0,
+        "mainFullyCovered": false,
+        "addendums": [
+          {
+            "slotIndex1": 1,
+            "totalRub": 900,
+            "payableRub": 900,
+            "ownPaidRub": 0,
+            "coveredRub": 0,
+            "fullyCovered": false,
+            "reducesContract": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "своя скидка Д/с в рублях",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "90 000",
+          "discountPercent": "0"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 40000,
+              "rooms": []
+            },
+            "discountType": "AMOUNT",
+            "discountAmount": "10 000",
+            "discountPercent": "25"
+          }
+        ]
+      },
+      "payments": [
+        {
+          "amount": "40000",
+          "paymentType": "FINAL"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 40000,
+        "journalTotalRub": 40000,
+        "effectiveMainRub": 90000,
+        "mainCoveredRub": 40000,
+        "mainFullyCovered": false,
+        "addendums": [
+          {
+            "slotIndex1": 1,
+            "totalRub": 30000,
+            "payableRub": 30000,
+            "ownPaidRub": 0,
+            "coveredRub": 0,
+            "fullyCovered": false,
+            "reducesContract": false
+          }
+        ]
+      }
+    }
+  ]
+}

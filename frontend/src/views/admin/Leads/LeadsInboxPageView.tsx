@@ -6,7 +6,12 @@ import { useEffect, useState } from 'react';
 
 import Link from 'next/link';
 
-import type { LeadSource, LeadStatus, UnifiedLeadItem } from '@/shared/api/crm/admin-leads';
+import type {
+  LeadSource,
+  LeadStatus,
+  LeadToMeasurementResult,
+  UnifiedLeadItem,
+} from '@/shared/api/crm/admin-leads';
 import { LEAD_STATUS_LABELS } from '@/shared/api/crm/admin-leads';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
@@ -42,10 +47,22 @@ type LeadsInboxPageViewProps = {
     handleStatusChange: (lead: UnifiedLeadItem, status: LeadStatus) => void | Promise<void>;
     handleNoteSave: (lead: UnifiedLeadItem, managerNote: string) => void | Promise<void>;
     handleDelete?: (lead: UnifiedLeadItem) => void | Promise<void>;
+    convertingId?: string | null;
+    converted?: LeadToMeasurementResult | null;
+    handleConvertToMeasurement?: (lead: UnifiedLeadItem) => void | Promise<void>;
     errorMessage: string | null;
     variant?: 'inbox' | 'director';
   };
 };
+
+/** Заявки, из которых имеет смысл создавать замер: есть контакт и это обращение клиента. */
+const CONVERTIBLE_SOURCES: ReadonlySet<LeadSource> = new Set<LeadSource>([
+  'form_measurement',
+  'form_callback',
+  'form_quote',
+  'quiz_mebel',
+  'quiz_remont',
+]);
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString('ru-RU');
@@ -117,6 +134,9 @@ export function LeadsInboxPageView({ model }: LeadsInboxPageViewProps) {
     handleStatusChange,
     handleNoteSave,
     handleDelete,
+    convertingId = null,
+    converted = null,
+    handleConvertToMeasurement,
     errorMessage,
   } = model;
   const canDelete = Boolean(model.canDelete && handleDelete);
@@ -124,6 +144,7 @@ export function LeadsInboxPageView({ model }: LeadsInboxPageViewProps) {
   const [deleteTarget, setDeleteTarget] = useState<UnifiedLeadItem | null>(null);
   const variant = 'variant' in model && model.variant === 'director' ? 'director' : 'inbox';
   const isDirector = variant === 'director';
+  const canConvert = Boolean(handleConvertToMeasurement) && !isDirector;
   const refreshBusy = loading || refreshing;
   const refreshTitle = isDirector ? 'Обновить список писем' : 'Обновить список заявок';
   const sourceTotal = availableSources.reduce(
@@ -281,6 +302,13 @@ export function LeadsInboxPageView({ model }: LeadsInboxPageViewProps) {
                   onNoteSave={handleNoteSave}
                   onDeleteRequest={canDelete ? () => setDeleteTarget(lead) : undefined}
                   hideSourceBadge={isDirector}
+                  converting={convertingId === lead.id}
+                  converted={converted?.leadId === lead.id ? converted : null}
+                  onConvertToMeasurement={
+                    canConvert && lead.phone && CONVERTIBLE_SOURCES.has(lead.source)
+                      ? handleConvertToMeasurement
+                      : undefined
+                  }
                 />
               ))}
             </div>
@@ -344,6 +372,11 @@ type LeadCardProps = {
   onNoteSave: (lead: UnifiedLeadItem, managerNote: string) => void | Promise<void>;
   onDeleteRequest?: () => void;
   hideSourceBadge?: boolean;
+  /** Идёт создание замера из этой заявки. */
+  converting?: boolean;
+  /** Замер из этой заявки только что создан — показать ссылки. */
+  converted?: LeadToMeasurementResult | null;
+  onConvertToMeasurement?: (lead: UnifiedLeadItem) => void | Promise<void>;
 };
 
 function LeadCard({
@@ -355,9 +388,12 @@ function LeadCard({
   onNoteSave,
   onDeleteRequest,
   hideSourceBadge = false,
+  converting = false,
+  converted = null,
+  onConvertToMeasurement,
 }: LeadCardProps) {
   const [noteDraft, setNoteDraft] = useState(lead.managerNote ?? '');
-  const busy = saving || deleting;
+  const busy = saving || deleting || converting;
 
   useEffect(() => {
     setNoteDraft(lead.managerNote ?? '');
@@ -430,6 +466,19 @@ function LeadCard({
             <CheckIcon width={16} height={16} aria-hidden />
           </button>
 
+          {onConvertToMeasurement ? (
+            <button
+              data-admin-mutation
+              type="button"
+              className={styles.convertButton}
+              disabled={busy || Boolean(converted)}
+              onClick={() => void onConvertToMeasurement(lead)}
+              title="Создать замер: клиент по телефону и данные заявки"
+            >
+              {converting ? 'Создаём…' : '→ Замер'}
+            </button>
+          ) : null}
+
           {canDelete && onDeleteRequest ? (
             <button
               data-admin-mutation
@@ -444,6 +493,21 @@ function LeadCard({
             </button>
           ) : null}
         </div>
+        {converted ? (
+          <p className={styles.convertedNotice} role="status">
+            Замер создан
+            {converted.customerCreated ? ', карточка клиента заведена' : ''}.{' '}
+            <Link
+              href={`/admin/measurements/${converted.measurementId}`}
+              className={styles.detailLink}
+            >
+              Открыть замер →
+            </Link>{' '}
+            <Link href="/admin/customers" className={styles.detailLink}>
+              Клиент в «Заказчиках» →
+            </Link>
+          </p>
+        ) : null}
       </div>
     </article>
   );

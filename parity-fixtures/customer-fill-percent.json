@@ -1,0 +1,162 @@
+{
+  "description": "Доля заполненности карточки заказчика: физлицо — 5 слотов (e-mail, ФИО по трети за часть, телефоны, адрес, адрес объекта), компания/ИП — 12 слотов (ФИО представителя по словам, до трёх).",
+  "frontend": "computeCrmCustomerFormFillPercent (CRM/Customers/shared/crmCustomerFillPercent.ts) — форма редактирования, собранная из карточки formFromCrmCustomerDetail",
+  "backend": "computeCrmCustomerProfileFillPercent (admin/customers/crm-customer-fill-percent.util.ts) — строка карточки",
+  "cases": [
+    {
+      "name": "физлицо заполнено полностью",
+      "customer": {
+        "id": "c1",
+        "entityType": "PERSON",
+        "email": "ivan@example.ru",
+        "phone": "+7 900 000-00-00",
+        "phones": [
+          "+7 900 000-00-00"
+        ],
+        "firstName": "Иван",
+        "lastName": "Иванов",
+        "company": null,
+        "extendedProfile": {
+          "lastName": "Иванов",
+          "firstName": "Иван",
+          "patronymic": "Иванович",
+          "address": "Мурманск, ул. Ленина, 1",
+          "objectAddresses": [
+            "Мурманск, ул. Полярные Зори, 10"
+          ]
+        }
+      },
+      "expected": 100
+    },
+    {
+      "name": "физлицо: только имя и телефон",
+      "customer": {
+        "id": "c2",
+        "entityType": "PERSON",
+        "email": null,
+        "phone": "+7 900 000-00-01",
+        "phones": [
+          "+7 900 000-00-01"
+        ],
+        "firstName": "Пётр",
+        "lastName": "Петров",
+        "company": null,
+        "extendedProfile": {}
+      },
+      "expected": 33
+    },
+    {
+      "name": "физлицо: пустая карточка",
+      "customer": {
+        "id": "c3",
+        "entityType": "PERSON",
+        "email": null,
+        "phone": null,
+        "phones": [],
+        "firstName": "",
+        "lastName": null,
+        "company": null,
+        "extendedProfile": {}
+      },
+      "expected": 0
+    },
+    {
+      "name": "ФИО одной строкой в firstName (старые карточки) — три части",
+      "customer": {
+        "id": "c4",
+        "entityType": "PERSON",
+        "email": null,
+        "phone": "+7 900 000-00-02",
+        "phones": [
+          "+7 900 000-00-02"
+        ],
+        "firstName": "Иван Иванович Иванов",
+        "lastName": null,
+        "company": null,
+        "extendedProfile": {}
+      },
+      "expected": 40
+    },
+    {
+      "name": "компания заполнена полностью",
+      "customer": {
+        "id": "c5",
+        "entityType": "COMPANY",
+        "email": "info@example.ru",
+        "phone": "+7 900 000-00-03",
+        "phones": [
+          "+7 900 000-00-03"
+        ],
+        "firstName": "Пётр",
+        "lastName": "Петров",
+        "company": "ООО «Пример»",
+        "extendedProfile": {
+          "representativeFullNameNominative": "Петров Пётр Петрович",
+          "representativeFullNameGenitive": "Петрова Петра Петровича",
+          "organizationName": "ООО «Пример»",
+          "representativePositionNominative": "Директор",
+          "representativePositionGenitive": "Директора",
+          "inn": "5190000000",
+          "ogrn": "1215100000000",
+          "address": "Мурманск, пр. Ленина, 5",
+          "bankDetails": "Р/с 40702810010000000000",
+          "objectAddresses": [
+            "Мурманск, ул. Полярные Зори, 12"
+          ]
+        }
+      },
+      "expected": 100
+    },
+    {
+      "name": "компания: e-mail и ИНН",
+      "customer": {
+        "id": "c6",
+        "entityType": "COMPANY",
+        "email": "info@example.ru",
+        "phone": null,
+        "phones": [],
+        "firstName": "",
+        "lastName": null,
+        "company": null,
+        "extendedProfile": {
+          "inn": "5190000000"
+        }
+      },
+      "expected": 17
+    },
+    {
+      "name": "компания: e-mail, представитель одним словом и ИНН",
+      "customer": {
+        "id": "c7",
+        "entityType": "COMPANY",
+        "email": "info@example.ru",
+        "phone": null,
+        "phones": [],
+        "firstName": "Пётр",
+        "lastName": null,
+        "company": null,
+        "extendedProfile": {
+          "inn": "5190000000"
+        }
+      },
+      "expected": 19
+    },
+    {
+      "name": "компания: представитель и название взяты из колонок карточки",
+      "customer": {
+        "id": "c8",
+        "entityType": "COMPANY",
+        "email": null,
+        "phone": "+7 900 000-00-04",
+        "phones": [
+          "+7 900 000-00-04"
+        ],
+        "firstName": "Анна",
+        "lastName": "Смирнова",
+        "company": "ИП Смирнова",
+        "extendedProfile": {}
+      },
+      "expected": 22
+    }
+  ]
+}

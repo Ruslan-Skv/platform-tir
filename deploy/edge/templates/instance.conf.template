@@ -1,0 +1,40 @@
+# Экземпляр «{{INSTANCE}}»: HTTPS (сертификат Let's Encrypt «{{CERT_NAME}}»), HTTP → HTTPS.
+# Сгенерировано deploy/scripts/issue-cert.sh — правки в deploy/edge/templates/.
+server {
+    listen 80;
+    server_name {{DOMAINS}};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name {{DOMAINS}};
+
+    ssl_certificate /etc/letsencrypt/live/{{CERT_NAME}}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{CERT_NAME}}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL_{{INSTANCE}}:10m;
+    ssl_session_timeout 1d;
+
+    location / {
+        proxy_pass http://{{INSTANCE}}-nginx:80;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_read_timeout 120s;
+        proxy_send_timeout 120s;
+    }
+}

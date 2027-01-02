@@ -2,6 +2,11 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
+import {
+  type TwoFactorLoginPayload,
+  type TwoFactorLoginStep,
+  parseLoginResponse,
+} from '@/shared/api/auth/two-factor';
 import { setPublicSiteEditMode } from '@/shared/lib/admin';
 import { apiFetch } from '@/shared/lib/api-fetch';
 import {
@@ -52,12 +57,17 @@ export interface User {
   phone?: string | null;
 }
 
+/** twoFactor — пароль принят, но нужно подтвердить (или настроить) двухфакторную аутентификацию */
+export type UserLoginResult = { success: boolean; error?: string; twoFactor?: TwoFactorLoginStep };
+
 interface UserAuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  login: (email: string, password: string) => Promise<UserLoginResult>;
+  /** Завершение входа после шага 2FA: сохранить сессию и обновить контекст */
+  completeLogin: (payload: TwoFactorLoginPayload) => void;
   register: (
     email: string,
     password: string,
@@ -298,48 +308,57 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    try {
-      const response = await apiFetch(`${getApiBaseUrl()}/auth/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, password }),
-      });
+  /** Сохраняет сессию покупателя (общий для входа, регистрации и шага 2FA). */
+  const applySession = useCallback((payload: TokenLoginPayload) => {
+    persistTokenResponse(payload);
+    setToken(payload.access_token);
+    setUser(payload.user as User);
+  }, []);
 
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
+  const login = useCallback(
+    async (email: string, password: string): Promise<UserLoginResult> => {
+      try {
+        const response = await apiFetch(`${getApiBaseUrl()}/auth/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ email, password }),
+        });
+
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          return {
+            success: false,
+            error: formatAuthHttpError(response, error, {
+              unauthorizedFallback: 'Неверный email или пароль',
+              defaultFallback: 'Не удалось войти',
+            }),
+          };
+        }
+
+        const parsed = parseLoginResponse(await response.json());
+        if (!parsed) {
+          return { success: false, error: 'Некорректный ответ сервера' };
+        }
+        if (parsed.kind === 'twoFactor') {
+          return { success: false, twoFactor: parsed.step };
+        }
+
+        applySession(parsed.payload);
+        trackYandexMetrikaGoal(YANDEX_METRIKA_GOALS.login);
+
+        return { success: true };
+      } catch (error) {
+        console.error('Login error:', error);
         return {
           success: false,
-          error: formatAuthHttpError(response, error, {
-            unauthorizedFallback: 'Неверный email или пароль',
-            defaultFallback: 'Не удалось войти',
-          }),
+          error: 'Ошибка подключения к серверу',
         };
       }
-
-      const data = await response.json();
-
-      if (!data.access_token || !data.user) {
-        return { success: false, error: 'Некорректный ответ сервера' };
-      }
-
-      const payload = data as TokenLoginPayload;
-      persistTokenResponse(payload);
-      setToken(payload.access_token);
-      setUser(payload.user as User);
-      trackYandexMetrikaGoal(YANDEX_METRIKA_GOALS.login);
-
-      return { success: true };
-    } catch (error) {
-      console.error('Login error:', error);
-      return {
-        success: false,
-        error: 'Ошибка подключения к серверу',
-      };
-    }
-  }, []);
+    },
+    [applySession]
+  );
 
   const register = useCallback(
     async (
@@ -548,6 +567,7 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
     isLoading,
     isAuthenticated: !!token && !!user,
     login,
+    completeLogin: applySession,
     register,
     logout,
     refreshUser,

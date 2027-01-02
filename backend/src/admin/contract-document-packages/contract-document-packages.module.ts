@@ -57,6 +57,7 @@ import { ContractDocumentPackageCeilingsPriceListService } from './contract-docu
   exports: [
     ContractDocumentPackagesService,
     ContractDocumentPaymentInvoicesService,
+    ContractDocumentPackagePaymentsService,
     ContractDocumentNumberingModule,
   ],
 })

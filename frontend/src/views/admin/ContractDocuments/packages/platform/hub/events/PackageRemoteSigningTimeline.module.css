@@ -205,3 +205,32 @@
 :where(html[data-theme='dark'], [data-app-theme='dark']) .docLink:hover {
   color: var(--admin-info-bright);
 }
+
+/* --- цифровая приёмка: комментарий заказчика и фотоотчёт --- */
+.customerComment {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-left: 3px solid var(--admin-info);
+  background: var(--admin-surface-soft);
+  color: var(--admin-text-primary);
+  font-size: var(--admin-font-size-sm);
+  line-height: var(--admin-line-height-sm);
+}
+
+.photoList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photoThumb {
+  display: block;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--admin-radius-sm);
+  object-fit: cover;
+  border: 1px solid var(--admin-border);
+}

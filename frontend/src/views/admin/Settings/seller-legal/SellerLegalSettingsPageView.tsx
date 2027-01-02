@@ -5,27 +5,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 
 import { getAdminSellerLegal, updateAdminSellerLegal } from '@/shared/api/seller-legal';
-import {
-  SITE_SELLER_LEGAL_PATH,
-  type SellerLegalEntityType,
-} from '@/shared/lib/legal/seller-legal';
+import { SITE_SELLER_LEGAL_PATH } from '@/shared/lib/legal/seller-legal';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
 import { useAdminSaveFeedback } from '@/shared/ui/admin/useAdminSaveFeedback';
 import { SettingsSubPageView } from '@/views/admin/Settings/shared/SettingsSubPageView';
 
+import { SellerLegalFormFields, type SellerLegalFormState } from './SellerLegalFormFields';
 import styles from './SellerLegalSettingsPage.module.css';
 
-type FormState = {
-  pageTitle: string;
-  legalName: string;
-  entityType: SellerLegalEntityType;
-  inn: string;
-  ogrn: string;
-  legalAddress: string;
-  phone: string;
-  email: string;
-  isPublished: boolean;
-};
+type FormState = SellerLegalFormState;
 
 export function SellerLegalSettingsPageView() {
   const [form, setForm] = useState<FormState | null>(null);
@@ -133,77 +121,7 @@ export function SellerLegalSettingsPageView() {
           />
         </label>
 
-        <label className={styles.field}>
-          <span>Полное наименование продавца</span>
-          <input
-            type="text"
-            value={form.legalName}
-            onChange={(e) => updateField('legalName', e.target.value)}
-            placeholder="Индивидуальный предприниматель ..."
-            required
-          />
-        </label>
-
-        <label className={styles.field}>
-          <span>Тип продавца</span>
-          <select
-            value={form.entityType}
-            onChange={(e) => updateField('entityType', e.target.value as SellerLegalEntityType)}
-          >
-            <option value="IP">Индивидуальный предприниматель (ОГРНИП)</option>
-            <option value="UL">Юридическое лицо (ОГРН)</option>
-          </select>
-        </label>
-
-        <label className={styles.field}>
-          <span>ИНН</span>
-          <input
-            type="text"
-            value={form.inn}
-            onChange={(e) => updateField('inn', e.target.value)}
-            placeholder="Необязательно, но рекомендуется"
-          />
-        </label>
-
-        <label className={styles.field}>
-          <span>{form.entityType === 'UL' ? 'ОГРН' : 'ОГРНИП'}</span>
-          <input
-            type="text"
-            value={form.ogrn}
-            onChange={(e) => updateField('ogrn', e.target.value)}
-            required
-          />
-        </label>
-
-        <label className={styles.field}>
-          <span>Юридический адрес</span>
-          <textarea
-            value={form.legalAddress}
-            onChange={(e) => updateField('legalAddress', e.target.value)}
-            rows={3}
-            required
-          />
-        </label>
-
-        <label className={styles.field}>
-          <span>Контактный телефон</span>
-          <input
-            type="text"
-            value={form.phone}
-            onChange={(e) => updateField('phone', e.target.value)}
-            required
-          />
-        </label>
-
-        <label className={styles.field}>
-          <span>E-mail</span>
-          <input
-            type="email"
-            value={form.email}
-            onChange={(e) => updateField('email', e.target.value)}
-            required
-          />
-        </label>
+        <SellerLegalFormFields form={form} onChange={updateField} />
 
         <label className={styles.checkboxField}>
           <input

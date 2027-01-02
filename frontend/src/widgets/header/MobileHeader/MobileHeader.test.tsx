@@ -100,8 +100,15 @@ jest.mock('@/features/forms', () => ({
   }),
 }));
 
+// Вариант шапки — из публичной конфигурации; телефон компании — из профиля («Компания и бренд»)
 jest.mock('@/shared/lib/contexts/SitePublicConfigContext', () => ({
   useSitePublicConfig: () => ({ mobileViewVariant: mockState.mobileViewVariant }),
+  useCompanyContacts: () => ({
+    phone: '8 (8152) 60-12-70',
+    email: 'skvirya@mail.ru',
+    phoneHref: 'tel:+78152601270',
+    cityLabel: 'г. Мурманск',
+  }),
 }));
 
 jest.mock('@/widgets/mobile-menu', () => ({

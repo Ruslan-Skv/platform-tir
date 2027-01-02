@@ -1,0 +1,1 @@
+export { CompanySettingsPageView } from './CompanySettingsPageView';

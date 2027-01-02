@@ -109,6 +109,9 @@ export const ADMIN_RESOURCE_PARENT: Readonly<Record<string, string>> = {
   'admin.settings.pwa': 'admin.settings',
   'admin.settings.work-days': 'admin.settings',
   'admin.settings.auth': 'admin.settings',
+  'admin.settings.company': 'admin.settings',
+  'admin.crm.import': 'admin.crm',
+  'admin.settings.modules': 'admin.settings',
   'admin.settings.roles': 'admin.settings',
   'admin.users': 'admin.settings',
 };

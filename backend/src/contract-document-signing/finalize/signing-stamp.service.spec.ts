@@ -18,6 +18,9 @@ import {
 } from './signing-pdf';
 import type { SigningSessionDocumentMeta } from '../signing-session-documents';
 
+// Тесты собирают реальные PDF со встраиванием шрифтов: на медленной машине один кейс занимает 5+ с.
+jest.setTimeout(30_000);
+
 async function makePdf(pages: number, textOnEachPage?: string): Promise<Buffer> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);

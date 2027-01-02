@@ -2,10 +2,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 function getQuizDomains(): string[] {
-  const raw =
-    process.env.QUIZ_DOMAINS ||
-    process.env.NEXT_PUBLIC_QUIZ_DOMAINS ||
-    'mebel-na-zakaz-51.ru,remont-kvartir-51.ru';
+  const raw = process.env.QUIZ_DOMAINS || process.env.NEXT_PUBLIC_QUIZ_DOMAINS || ''; // домены квизов — только из окружения (QUIZ_DOMAINS), в коде их нет
   return raw
     .split(',')
     .map((d) => d.trim().toLowerCase().split(':')[0])
@@ -25,6 +22,7 @@ function isPublicAssetPath(pathname: string): boolean {
     pathname === '/manifest.webmanifest' ||
     pathname.startsWith('/images/') ||
     pathname.startsWith('/icons/') ||
+    pathname.startsWith('/brand/') ||
     pathname.startsWith('/fonts/') ||
     pathname.startsWith('/quiz/') ||
     pathname.startsWith('/api') ||

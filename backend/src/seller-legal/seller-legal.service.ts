@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { UpdateSellerLegalDto } from './dto/update-seller-legal.dto';
+import { CompanyProfileService } from '../company-profile/company-profile.service';
 
 export type SellerLegalEntityType = 'IP' | 'UL';
 
@@ -26,8 +27,9 @@ const DEFAULT_SELLER_LEGAL: SellerLegalPublicData = {
   ogrn: '',
   ogrnLabel: 'ОГРНИП',
   legalAddress: '',
-  phone: '8 (8152) 60-12-70',
-  email: 'skvirya@mail.ru',
+  // Телефон и email по умолчанию подставляются из профиля компании
+  phone: '',
+  email: '',
   isPublished: true,
   isConfigured: false,
 };
@@ -75,7 +77,10 @@ function mapBlock(block: {
 
 @Injectable()
 export class SellerLegalService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly companyProfile: CompanyProfileService,
+  ) {}
 
   async getPublic(): Promise<SellerLegalPublicData | null> {
     const block = await this.prisma.sellerLegalBlock.findUnique({
@@ -92,8 +97,11 @@ export class SellerLegalService {
       where: { id: 'main' },
     });
     if (!block) {
+      const brand = await this.companyProfile.getEffective();
       return mapBlock({
         ...DEFAULT_SELLER_LEGAL,
+        phone: brand.phone,
+        email: brand.email,
         isPublished: true,
       });
     }
@@ -101,6 +109,7 @@ export class SellerLegalService {
   }
 
   async update(dto: UpdateSellerLegalDto) {
+    const brand = await this.companyProfile.getEffective();
     const block = await this.prisma.sellerLegalBlock.upsert({
       where: { id: 'main' },
       update: {
@@ -122,8 +131,8 @@ export class SellerLegalService {
         inn: dto.inn ?? '',
         ogrn: dto.ogrn ?? '',
         legalAddress: dto.legalAddress ?? '',
-        phone: dto.phone ?? DEFAULT_SELLER_LEGAL.phone,
-        email: dto.email ?? DEFAULT_SELLER_LEGAL.email,
+        phone: dto.phone ?? brand.phone,
+        email: dto.email ?? brand.email,
         isPublished: dto.isPublished ?? true,
       },
     });

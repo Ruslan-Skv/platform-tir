@@ -9,6 +9,8 @@ import {
   getDeliveryConfig,
   updateDeliveryConfig,
 } from '@/shared/api/admin-orders';
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
+import { prepositionalCity } from '@/shared/lib/seo';
 import { ROLES_CONFIG } from '@/views/admin/Settings';
 
 import styles from './DeliverySettingsPage.module.css';
@@ -24,6 +26,9 @@ function toNum(v: string | number): number {
 
 export function DeliverySettingsPageView() {
   const { user } = useAuth();
+  // Город компании — из профиля («Настройки → Компания и бренд»): грузчики считаются для него
+  const { city } = useCompanyProfile();
+  const moversCityLabel = prepositionalCity(city) || 'в городе компании';
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
   const [config, setConfig] = useState<DeliveryConfigDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -224,7 +229,7 @@ export function DeliverySettingsPageView() {
               <div key={s.id || `new-${i}`} className={styles.settlementRow}>
                 <input
                   type="text"
-                  placeholder="Населённый пункт (напр. Мурманск)"
+                  placeholder="Населённый пункт"
                   value={s.name}
                   onChange={(e) => updateSettlement(i, 'name', e.target.value)}
                   className={styles.settlementName}
@@ -282,7 +287,7 @@ export function DeliverySettingsPageView() {
           <div className={styles.grid}>
             <div className={styles.field}>
               <label htmlFor="moversPriceMurmansk">
-                Стоимость грузчиков в Мурманске (за 1 чел.), ₽
+                Стоимость грузчиков {moversCityLabel} (за 1 чел.), ₽
               </label>
               <input
                 id="moversPriceMurmansk"

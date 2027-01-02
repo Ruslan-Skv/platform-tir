@@ -1,0 +1,515 @@
+{
+  "description": "Строки итоговой сметы: смета + Д/с за вычетом непроводимых работ (точный ключ → id позиции → имя-префикс → непривязанные пропорционально).",
+  "frontend": "buildFinalEstimateSummary (platform/editor/shared/finalEstimateSummary.ts), getPackageWorkOrderDistributionInfo",
+  "backend": "buildFinalEstimateRows, computePackageWorkOrderDistribution (installer-settlements/installer-accrual.ts)",
+  "cases": [
+    {
+      "name": "смета без Д/с",
+      "formData": {
+        "addendumSlotCount": 0,
+        "estimate": {
+          "snapshot": {
+            "total": 70000,
+            "rooms": [
+              {
+                "name": "Кухня",
+                "lines": [
+                  {
+                    "name": "Поклейка обоев",
+                    "unit": "м²",
+                    "quantity": 20,
+                    "amount": 30000
+                  }
+                ]
+              },
+              {
+                "name": "Санузел",
+                "lines": [
+                  {
+                    "name": "Укладка плитки",
+                    "unit": "м²",
+                    "quantity": 10,
+                    "amount": 40000
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "rows": [
+          {
+            "key": "Кухня::Поклейка обоев::м²",
+            "quantity": 20,
+            "amount": 30000,
+            "sourceAmounts": [
+              {
+                "source": "main",
+                "amount": 30000
+              }
+            ]
+          },
+          {
+            "key": "Санузел::Укладка плитки::м²",
+            "quantity": 10,
+            "amount": 40000,
+            "sourceAmounts": [
+              {
+                "source": "main",
+                "amount": 40000
+              }
+            ]
+          }
+        ],
+        "distribution": {
+          "status": null,
+          "totalRows": 2,
+          "assignedRows": 0
+        }
+      }
+    },
+    {
+      "name": "Д/с добавляет ту же работу; исключение снимает часть сначала с сметы договора",
+      "formData": {
+        "contract": {
+          "discountPercent": "10"
+        },
+        "addendumSlotCount": 1,
+        "estimate": {
+          "snapshot": {
+            "total": 30000,
+            "rooms": [
+              {
+                "name": "Кухня",
+                "lines": [
+                  {
+                    "name": "Поклейка обоев",
+                    "unit": "м²",
+                    "quantity": 20,
+                    "amount": 30000
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 7500,
+              "rooms": [
+                {
+                  "name": "Кухня",
+                  "lines": [
+                    {
+                      "name": "Поклейка обоев",
+                      "unit": "м²",
+                      "quantity": 5,
+                      "amount": 7500
+                    }
+                  ]
+                }
+              ]
+            },
+            "excludedSnapshot": {
+              "total": 12000,
+              "rooms": [
+                {
+                  "name": "Кухня",
+                  "lines": [
+                    {
+                      "name": "Поклейка обоев",
+                      "unit": "м²",
+                      "quantity": 8,
+                      "amount": 12000
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "finalEstimateInstallerAssignments": {
+          "Кухня::Поклейка обоев::м²": {
+            "installerId": "inst-1"
+          }
+        }
+      },
+      "expected": {
+        "rows": [
+          {
+            "key": "Кухня::Поклейка обоев::м²",
+            "quantity": 17,
+            "amount": 25500,
+            "sourceAmounts": [
+              {
+                "source": "main",
+                "amount": 18000
+              },
+              {
+                "source": 0,
+                "amount": 7500
+              }
+            ]
+          }
+        ],
+        "distribution": {
+          "status": "full",
+          "totalRows": 1,
+          "assignedRows": 1
+        }
+      }
+    },
+    {
+      "name": "исключение без точного ключа — по id позиции каталога (другой регистр и помещение)",
+      "formData": {
+        "addendumSlotCount": 1,
+        "estimate": {
+          "snapshot": {
+            "total": 25000,
+            "rooms": [
+              {
+                "name": "Кухня",
+                "lines": [
+                  {
+                    "name": "Поклейка обоев",
+                    "unit": "м²",
+                    "quantity": 10,
+                    "amount": 15000,
+                    "itemId": "cat-12"
+                  },
+                  {
+                    "name": "Шпаклёвка",
+                    "unit": "м²",
+                    "quantity": 30,
+                    "amount": 10000
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "addendumSlots": [
+          {
+            "excludedSnapshot": {
+              "total": 6000,
+              "rooms": [
+                {
+                  "name": "кухня",
+                  "lines": [
+                    {
+                      "name": "поклейка ОБОЕВ",
+                      "unit": "м²",
+                      "quantity": 4,
+                      "amount": 6000,
+                      "itemId": "cat-12"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "key": "Кухня::Поклейка обоев::м²",
+            "quantity": 6,
+            "amount": 9000,
+            "sourceAmounts": [
+              {
+                "source": "main",
+                "amount": 9000
+              }
+            ]
+          },
+          {
+            "key": "Кухня::Шпаклёвка::м²",
+            "quantity": 30,
+            "amount": 10000,
+            "sourceAmounts": [
+              {
+                "source": "main",
+                "amount": 10000
+              }
+            ]
+          }
+        ],
+        "distribution": {
+          "status": null,
+          "totalRows": 2,
+          "assignedRows": 0
+        }
+      }
+    },
+    {
+      "name": "исключение по сокращённому имени в той же единице",
+      "formData": {
+        "addendumSlotCount": 1,
+        "estimate": {
+          "snapshot": {
+            "total": 9000,
+            "rooms": [
+              {
+                "name": "Зал",
+                "lines": [
+                  {
+                    "name": "Установка двери",
+                    "unit": "шт",
+                    "quantity": 3,
+                    "amount": 9000
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "addendumSlots": [
+          {
+            "excludedSnapshot": {
+              "total": 3000,
+              "rooms": [
+                {
+                  "name": "Зал",
+                  "lines": [
+                    {
+                      "name": "Установка",
+                      "unit": "шт",
+                      "quantity": 1,
+                      "amount": 3000,
+                      "itemId": "est-custom:1"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "key": "Зал::Установка двери::шт",
+            "quantity": 2,
+            "amount": 6000,
+            "sourceAmounts": [
+              {
+                "source": "main",
+                "amount": 6000
+              }
+            ]
+          }
+        ],
+        "distribution": {
+          "status": null,
+          "totalRows": 1,
+          "assignedRows": 0
+        }
+      }
+    },
+    {
+      "name": "непривязанное исключение уменьшает все строки источника пропорционально",
+      "formData": {
+        "addendumSlotCount": 1,
+        "estimate": {
+          "snapshot": {
+            "total": 10000,
+            "rooms": [
+              {
+                "name": "Зал",
+                "lines": [
+                  {
+                    "name": "Работа А",
+                    "unit": "шт",
+                    "quantity": 1,
+                    "amount": 6000
+                  },
+                  {
+                    "name": "Работа Б",
+                    "unit": "шт",
+                    "quantity": 1,
+                    "amount": 4000
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "addendumSlots": [
+          {
+            "excludedSnapshot": {
+              "total": 2000,
+              "rooms": [
+                {
+                  "name": "Зал",
+                  "lines": [
+                    {
+                      "name": "Работы, которых нет",
+                      "unit": "шт",
+                      "quantity": 1,
+                      "amount": 2000,
+                      "itemId": "est-custom:9"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "key": "Зал::Работа А::шт",
+            "quantity": 0.8,
+            "amount": 4800,
+            "sourceAmounts": [
+              {
+                "source": "main",
+                "amount": 4800
+              }
+            ]
+          },
+          {
+            "key": "Зал::Работа Б::шт",
+            "quantity": 0.8,
+            "amount": 3200,
+            "sourceAmounts": [
+              {
+                "source": "main",
+                "amount": 3200
+              }
+            ]
+          }
+        ],
+        "distribution": {
+          "status": null,
+          "totalRows": 2,
+          "assignedRows": 0
+        }
+      }
+    },
+    {
+      "name": "строка без имени пропускается; помещение без имени — «Помещение»",
+      "formData": {
+        "addendumSlotCount": 0,
+        "estimate": {
+          "snapshot": {
+            "total": 500,
+            "rooms": [
+              {
+                "name": "",
+                "lines": [
+                  {
+                    "name": "",
+                    "unit": "шт",
+                    "quantity": 1,
+                    "amount": 999
+                  },
+                  {
+                    "name": "Работа",
+                    "unit": "шт",
+                    "quantity": 1,
+                    "amount": 500
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "rows": [
+          {
+            "key": "Помещение::Работа::шт",
+            "quantity": 1,
+            "amount": 500,
+            "sourceAmounts": [
+              {
+                "source": "main",
+                "amount": 500
+              }
+            ]
+          }
+        ],
+        "distribution": {
+          "status": null,
+          "totalRows": 1,
+          "assignedRows": 0
+        }
+      }
+    },
+    {
+      "name": "исключение больше строки — строка обнуляется, остаток уменьшает другие",
+      "formData": {
+        "addendumSlotCount": 1,
+        "estimate": {
+          "snapshot": {
+            "total": 10000,
+            "rooms": [
+              {
+                "name": "Зал",
+                "lines": [
+                  {
+                    "name": "Работа А",
+                    "unit": "шт",
+                    "quantity": 2,
+                    "amount": 6000
+                  },
+                  {
+                    "name": "Работа Б",
+                    "unit": "шт",
+                    "quantity": 1,
+                    "amount": 4000
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "addendumSlots": [
+          {
+            "excludedSnapshot": {
+              "total": 8000,
+              "rooms": [
+                {
+                  "name": "Зал",
+                  "lines": [
+                    {
+                      "name": "Работа А",
+                      "unit": "шт",
+                      "quantity": 2,
+                      "amount": 8000
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "rows": [
+          {
+            "key": "Зал::Работа Б::шт",
+            "quantity": 0.5,
+            "amount": 2000,
+            "sourceAmounts": [
+              {
+                "source": "main",
+                "amount": 2000
+              }
+            ]
+          }
+        ],
+        "distribution": {
+          "status": null,
+          "totalRows": 1,
+          "assignedRows": 0
+        }
+      }
+    }
+  ]
+}

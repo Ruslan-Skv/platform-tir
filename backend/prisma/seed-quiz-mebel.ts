@@ -5,10 +5,9 @@ import {
   FURNITURE_QUIZ_SLUG,
 } from '../src/quiz/quiz.types';
 import { mebelQuizStepCreateInput, MEBEL_QUIZ_STEPS } from './seed-quiz-mebel-steps';
+import type { QuizSeedOverrides } from './seed-quiz-overrides';
 
-const MEBEL_DOMAIN = 'mebel-na-zakaz-51.ru';
-
-export async function seedQuizMebel(prisma: PrismaClient) {
+export async function seedQuizMebel(prisma: PrismaClient, overrides: QuizSeedOverrides = {}) {
   const existing = await prisma.quizLanding.findUnique({
     where: { slug: FURNITURE_QUIZ_SLUG },
     include: { steps: true },
@@ -20,7 +19,7 @@ export async function seedQuizMebel(prisma: PrismaClient) {
         slug: FURNITURE_QUIZ_SLUG,
         direction: 'furniture',
         title: 'Мебель на заказ',
-        domain: MEBEL_DOMAIN,
+        domain: overrides.domain?.trim() || null,
         isActive: true,
         headline: 'Рассчитайте стоимость мебели на заказ',
         subheadline:
@@ -28,8 +27,8 @@ export async function seedQuizMebel(prisma: PrismaClient) {
         promoText: 'Держим выгодные цены. Гарантия лучшей цены. Рассрочка.',
         primaryColor: DEFAULT_QUIZ_THEME.accentColor,
         theme: DEFAULT_QUIZ_THEME as object,
-        displayPhone: '+7 (911) 300-35-03',
-        city: 'Мурманск',
+        displayPhone: overrides.displayPhone ?? '',
+        city: overrides.city ?? '',
         successTitle: 'Спасибо за уделённое время!',
         successText:
           'Дизайнер уже приступил к расчёту стоимости. Мы перезвоним в течение 1 часа для уточнения деталей.',

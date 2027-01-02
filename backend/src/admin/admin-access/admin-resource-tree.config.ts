@@ -20,6 +20,7 @@ export const ADMIN_RESOURCE_PARENT: Readonly<Record<string, string>> = {
   'admin.crm.funnel': 'admin.crm',
   'admin.crm.tasks': 'admin.crm',
   'admin.crm.work-days': 'admin.crm',
+  'admin.crm.import': 'admin.crm',
 
   // Бухгалтерия
   'admin.accounting.invoices': 'admin.accounting',
@@ -94,6 +95,8 @@ export const ADMIN_RESOURCE_PARENT: Readonly<Record<string, string>> = {
   'admin.advertising-strategy.metrics': 'admin.advertising-strategy',
 
   // Настройки
+  'admin.settings.company': 'admin.settings',
+  'admin.settings.modules': 'admin.settings',
   'admin.settings.appearance': 'admin.settings',
   'admin.settings.logo': 'admin.settings',
   'admin.settings.product-templates': 'admin.settings',

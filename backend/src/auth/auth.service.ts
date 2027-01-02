@@ -7,7 +7,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as crypto from 'crypto';
-import { User } from '@prisma/client';
+import { AuthLoginMethod, AuthTwoFactorChallenge, User } from '@prisma/client';
+import type { Request } from 'express';
 import { PrismaService } from '../database/prisma.service';
 import { UsersService } from '../users/users.service';
 import { PasswordResetMailService } from './password-reset-mail.service';
@@ -18,6 +19,8 @@ import {
   hashPassword,
   verifyPassword,
 } from './password-crypto';
+import { LoginAuditService, LoginFailureReason } from './login-audit/login-audit.service';
+import { TwoFactorService } from './two-factor/two-factor.service';
 
 type UserWithoutPassword = Omit<User, 'password'>;
 type UserPayload = {
@@ -46,6 +49,29 @@ export type AuthTokensResponse = {
   };
 };
 
+/** Пароль (или OAuth) принят, но сессия не выдана: нужно подтвердить или настроить 2FA. */
+export type TwoFactorRequiredResponse = {
+  twoFactorRequired: true;
+  challengeToken: string;
+  /** true — 2FA обязательна для роли, но ещё не настроена: пользователь проходит настройку при входе */
+  enrollment: boolean;
+};
+
+export type LoginOutcome = AuthTokensResponse | TwoFactorRequiredResponse;
+
+export type LoginOptions = {
+  method?: AuthLoginMethod;
+  /** Для журнала входов (IP и User-Agent) */
+  request?: Pick<Request, 'ip' | 'headers'>;
+};
+
+/** Пароль верный, но учётная запись отключена администратором. */
+export class AccountDisabledException extends UnauthorizedException {
+  constructor() {
+    super({ message: 'Учётная запись отключена', reason: LoginFailureReason.ACCOUNT_DISABLED });
+  }
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -54,6 +80,8 @@ export class AuthService {
     private prisma: PrismaService,
     private config: ConfigService,
     private passwordResetMail: PasswordResetMailService,
+    private twoFactor: TwoFactorService,
+    private loginAudit: LoginAuditService,
   ) {}
 
   async validateUser(email: string, password: string): Promise<UserWithoutPassword | null> {
@@ -61,6 +89,8 @@ export class AuthService {
     if (!user) return null;
     if ((user as { isGuest?: boolean }).isGuest) return null;
     if (!(await verifyPassword(password, user.password))) return null;
+    // Проверка после пароля: неверный пароль к отключённой учётной записи не раскрывает её состояние
+    if (!user.isActive) throw new AccountDisabledException();
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { password: _password, ...result } = user;
     return result;
@@ -102,7 +132,7 @@ export class AuthService {
     };
   }
 
-  async login(user: UserPayload): Promise<AuthTokensResponse> {
+  private async issueTokens(user: UserPayload): Promise<AuthTokensResponse> {
     const payload = { email: user.email, sub: user.id, role: user.role };
     const access_token = this.jwtService.sign(payload, {
       expiresIn: this.getAccessExpiresIn(),
@@ -113,6 +143,65 @@ export class AuthService {
       refresh_token,
       user: this.buildUserBlock(user),
     };
+  }
+
+  /**
+   * Выдаёт сессию или — если включена (либо обязательна для роли) двухфакторная аутентификация —
+   * промежуточную заявку: сессия выдаётся только после кода из приложения.
+   */
+  async login(user: UserPayload, options: LoginOptions = {}): Promise<LoginOutcome> {
+    const method = options.method ?? AuthLoginMethod.PASSWORD;
+    const requirement = await this.twoFactor.resolveLoginRequirement(user.id, user.role);
+    if (requirement) {
+      const challengeToken = await this.twoFactor.createChallenge(user.id, requirement, method);
+      return {
+        twoFactorRequired: true,
+        challengeToken,
+        enrollment: requirement === 'ENROLL',
+      };
+    }
+
+    const tokens = await this.issueTokens(user);
+    await this.loginAudit.record(options.request, {
+      method,
+      success: true,
+      userId: user.id,
+      email: user.email,
+    });
+    return tokens;
+  }
+
+  /** Шаг 2FA пройден: выдаёт сессию и закрывает заявку. */
+  async completeTwoFactorLogin(
+    challenge: AuthTwoFactorChallenge,
+    request?: Pick<Request, 'ip' | 'headers'>,
+  ): Promise<AuthTokensResponse> {
+    const user = await this.prisma.user.findUnique({ where: { id: challenge.userId } });
+    if (!user || !user.isActive || user.isGuest) {
+      await this.twoFactor.consumeChallenge(challenge.id);
+      throw new UnauthorizedException('Сессия недействительна. Войдите снова.');
+    }
+
+    // Заявка закрывается до выдачи сессии: повторный запрос с тем же токеном не пройдёт
+    await this.twoFactor.consumeChallenge(challenge.id);
+    const tokens = await this.issueTokens({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      jobTitle: user.jobTitle ?? null,
+      avatar: user.avatar ?? null,
+      phone: user.phone ?? null,
+    });
+    await this.loginAudit.record(request, {
+      method: challenge.loginMethod,
+      success: true,
+      userId: user.id,
+      email: user.email,
+      twoFactor: true,
+    });
+    return tokens;
   }
 
   async refreshTokens(refreshTokenRaw: string): Promise<AuthTokensResponse> {
@@ -164,7 +253,28 @@ export class AuthService {
     await this.prisma.userRefreshToken.deleteMany({ where: { userId } });
   }
 
-  async register(email: string, password: string, firstName?: string, lastName?: string) {
+  /** Все устройства, кроме текущей сессии (подключение 2FA из профиля). */
+  async revokeOtherRefreshTokensForUser(
+    userId: string,
+    currentRefreshTokenRaw: string | null,
+  ): Promise<void> {
+    await this.prisma.userRefreshToken.deleteMany({
+      where: {
+        userId,
+        ...(currentRefreshTokenRaw
+          ? { tokenHash: { not: hashOpaqueToken(currentRefreshTokenRaw) } }
+          : {}),
+      },
+    });
+  }
+
+  async register(
+    email: string,
+    password: string,
+    firstName?: string,
+    lastName?: string,
+    request?: Pick<Request, 'ip' | 'headers'>,
+  ) {
     const normalizedEmail = email.trim().toLowerCase();
     const completed = await this.usersService.completeGuestRegistration(
       normalizedEmail,
@@ -172,15 +282,19 @@ export class AuthService {
       firstName,
       lastName,
     );
+    const options: LoginOptions = { method: AuthLoginMethod.REGISTER, request };
     if (completed) {
-      return this.login({
-        id: completed.id,
-        email: completed.email,
-        role: completed.role,
-        firstName: completed.firstName,
-        lastName: completed.lastName,
-        avatar: completed.avatar ?? null,
-      });
+      return this.login(
+        {
+          id: completed.id,
+          email: completed.email,
+          role: completed.role,
+          firstName: completed.firstName,
+          lastName: completed.lastName,
+          avatar: completed.avatar ?? null,
+        },
+        options,
+      );
     }
     const existing = await this.usersService.findByEmail(normalizedEmail);
     if (existing && !(existing as { isGuest?: boolean }).isGuest) {
@@ -192,14 +306,17 @@ export class AuthService {
       firstName,
       lastName,
     });
-    return this.login({
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      avatar: null,
-    });
+    return this.login(
+      {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        avatar: null,
+      },
+      options,
+    );
   }
 
   /** Запрос восстановления пароля. Отправляет письмо, если пользователь найден. Всегда возвращает успех (безопасность). */

@@ -3,6 +3,7 @@ import type { ContractDocumentPackageKind } from '@prisma/client';
 
 import { PrismaService } from '../../../database/prisma.service';
 import { computeAddendumSlotTotalRub } from '../../contract-document-packages/list-pipeline/package-list-pipeline-status';
+import { resolveContractDiscountPercentFromForm } from '../../contract-document-packages/shared/package-discount';
 import { fromDateIso, round2 } from '../salary.constants';
 import { loadPrepaidReachedDates } from './salary-prepaid.helper';
 import { SalaryRateResolver } from './salary-rate-resolver';
@@ -157,7 +158,7 @@ export class SalaryContractsSyncService {
       null;
     const surveyorId = nonEmptyString(contract?.surveyorUserId);
 
-    const contractDiscountPct = effectiveContractDiscountPercent(fd);
+    const contractDiscountPct = resolveContractDiscountPercentFromForm(fd ?? {});
     let baseAmount = parseFlexibleNumber(contract?.totalAmount);
     if (baseAmount === null) {
       baseAmount = snapshotTotalAfterDiscountPercent(
@@ -326,18 +327,6 @@ function snapshotTotalAfterDiscountPercent(
   const base = snapshotBaseTotal(snapshotRaw);
   if (base === null) return null;
   return round2(base * (1 - Math.min(Math.max(discountPercent, 0), 100) / 100));
-}
-
-/** Эффективный % скидки договора: «рубли» пересчитываются от итога сметы, иначе поле %. */
-function effectiveContractDiscountPercent(fd: Record<string, unknown> | null): number {
-  const contract = asRecord(fd?.contract);
-  if (contract?.discountType === 'AMOUNT') {
-    const base = snapshotBaseTotal(asRecord(fd?.estimate)?.snapshot);
-    const amount = parseFlexibleNumber(contract?.discountAmount) ?? 0;
-    if (base == null || base <= 0 || amount <= 0) return 0;
-    return Math.min(100, (amount / base) * 100);
-  }
-  return Math.min(Math.max(parseFlexibleNumber(contract?.discountPercent) ?? 0, 0), 100);
 }
 
 /** Подписанные Д/с пакета → доп. соглашения з/п (итоговая стоимость Д/с, дата подписания). */

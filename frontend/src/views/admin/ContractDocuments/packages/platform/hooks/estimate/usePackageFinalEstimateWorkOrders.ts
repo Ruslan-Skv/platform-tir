@@ -13,10 +13,13 @@ import {
   applyFinalEstimateDiscountToRowAmount,
   buildFinalEstimateDiscountFactors,
   buildFinalEstimateSummary,
-  normalizeWorkOrderGrade,
-  parseInstallerGradePercent,
-  parsePercentForWorkOrder,
 } from '../../editor/shared/finalEstimateSummary';
+import {
+  buildCeilingsCornersWorkOrderLines,
+  computeFinalWorkOrderLineAccrual,
+  resolveFinalWorkOrderCoefficients,
+  resolveFinalWorkOrderLineGrade,
+} from '../../editor/shared/finalEstimateWorkOrderAccrual';
 import type { EstimateEmbedSection } from '../../estimates/packageEstimateDocPrintEmbedHtml';
 import { parsePackageContractDiscountPercent } from '../../form/packageContractDiscount';
 import type { PackageFormData } from '../../form/packageForm';
@@ -126,32 +129,22 @@ export function usePackageFinalEstimateWorkOrders({
    * в последнее помещение; без помещений — блок «Доп. работы»).
    * Цена за штуку из настроек наценок; цена окончательная (без наценки/скидки).
    */
-  const ceilingsCornersByRoom = useMemo(() => {
-    if (!isProductDirectionPackage) return [];
-    if (ceilingsWorkOrderCornerPrice == null || ceilingsWorkOrderCornerPrice <= 0) return [];
-    const qtysByCeiling = ceilingsCornersQtyByCeiling(form.ceilingsSpecification);
-    if (!qtysByCeiling.some((qty) => qty > 0)) return [];
-    const roomNames =
-      finalEstimateRooms.length > 0 ? finalEstimateRooms.map((room) => room.name) : ['Доп. работы'];
-    const qtyByRoom = new Map<string, number>();
-    qtysByCeiling.forEach((qty, ceilingIdx) => {
-      if (!(qty > 0)) return;
-      const roomName = roomNames[Math.min(ceilingIdx, roomNames.length - 1)]!;
-      qtyByRoom.set(roomName, (qtyByRoom.get(roomName) ?? 0) + qty);
-    });
-    return [...qtyByRoom.entries()].map(([roomName, quantity]) => ({
-      roomName,
-      key: `${CEILINGS_CORNERS_WORK_ORDER_LINE_KEY}::${roomName}`,
-      quantity,
-      price: ceilingsWorkOrderCornerPrice,
-      amount: quantity * ceilingsWorkOrderCornerPrice,
-    }));
-  }, [
-    isProductDirectionPackage,
-    ceilingsWorkOrderCornerPrice,
-    form.ceilingsSpecification,
-    finalEstimateRooms,
-  ]);
+  const ceilingsCornersByRoom = useMemo(
+    () =>
+      buildCeilingsCornersWorkOrderLines({
+        isProductDirectionPackage,
+        cornerPrice: ceilingsWorkOrderCornerPrice,
+        quantitiesByCeiling: ceilingsCornersQtyByCeiling(form.ceilingsSpecification),
+        roomNames: finalEstimateRooms.map((room) => room.name),
+        lineKeyPrefix: CEILINGS_CORNERS_WORK_ORDER_LINE_KEY,
+      }),
+    [
+      isProductDirectionPackage,
+      ceilingsWorkOrderCornerPrice,
+      form.ceilingsSpecification,
+      finalEstimateRooms,
+    ]
+  );
 
   const interactiveFinalEstimateSections = useMemo(() => {
     const rowByKey = new Map(
@@ -332,18 +325,13 @@ export function usePackageFinalEstimateWorkOrders({
 
   const finalWorkOrderComputed = useMemo(() => {
     const { factorFor: discountFactorFor } = finalEstimateDiscountFactors;
-    const windowsMarkupFactor = isProductDirectionPackage
-      ? 1 - normalizeWindowsWorkOrderMarkupPercent(windowsWorkOrderMarkupPercent) / 100
-      : 1;
-    const taxPercent = isProductDirectionPackage
-      ? 0
-      : parsePercentForWorkOrder(form.workOrder.taxPercent);
-    const markupPercent = isProductDirectionPackage
-      ? normalizeWindowsWorkOrderMarkupPercent(windowsWorkOrderMarkupPercent)
-      : parsePercentForWorkOrder(form.workOrder.markupPercent);
-    const fallbackGradeIncreasePercent = isProductDirectionPackage
-      ? 0
-      : normalizeWorkOrderGrade(form.workOrder.gradeIncreasePercent);
+    const coefficients = resolveFinalWorkOrderCoefficients({
+      taxPercent: form.workOrder.taxPercent,
+      markupPercent: form.workOrder.markupPercent,
+      gradeIncreasePercent: form.workOrder.gradeIncreasePercent,
+      isProductDirectionPackage,
+      productMarkupPercent: normalizeWindowsWorkOrderMarkupPercent(windowsWorkOrderMarkupPercent),
+    });
     const roomTotals: number[] = [];
     const installerTotalsMap = new Map<
       string,
@@ -362,20 +350,18 @@ export function usePackageFinalEstimateWorkOrders({
         // Как на бэкенде (rowGradePercent): разряд — переопределение для договора либо разряд
         // справочника на дату прикрепления мастера; у мастера без истории разряда — из поля заказ-наряда.
         const resolvedGrade = installerGradesById.get(assignedInstallerId);
-        const gradeIncreasePercent = isProductDirectionPackage
-          ? 0
-          : resolvedGrade
-            ? parseInstallerGradePercent(resolvedGrade.grade)
-            : fallbackGradeIncreasePercent;
-        const gradeFactor = isProductDirectionPackage ? 1 : 1 + gradeIncreasePercent / 100;
+        const gradeIncreasePercent = resolveFinalWorkOrderLineGrade({
+          coefficients,
+          resolvedGrade: resolvedGrade?.grade ?? null,
+        });
         // Скидка — по источнику каждой части строки (смета договора / Д/с со своей скидкой),
         // затем как раньше: налог, наценка, разряд.
-        const amountAfterDiscount = applyFinalEstimateDiscountToRowAmount(line, discountFactorFor);
-        const priceFactor = isProductDirectionPackage
-          ? windowsMarkupFactor
-          : (1 - taxPercent / 100) * (1 - markupPercent / 100) * gradeFactor;
-        const adjustedAmount = amountAfterDiscount * priceFactor;
-        const adjustedPrice = line.quantity > 0 ? adjustedAmount / line.quantity : 0;
+        const { adjustedAmount, adjustedPrice } = computeFinalWorkOrderLineAccrual({
+          line,
+          factorFor: discountFactorFor,
+          coefficients,
+          gradeIncreasePercent,
+        });
         if (assignedInstaller) {
           const prev = installerTotalsMap.get(assignedInstaller.id) ?? {
             installer: assignedInstaller,

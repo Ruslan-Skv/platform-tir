@@ -152,7 +152,7 @@ export function WindowsAdminPageView({ model }: WindowsAdminPageViewProps) {
                     type="text"
                     value={settingsForm.seoTitle}
                     onChange={(e) => updateSettingsField('seoTitle', e.target.value)}
-                    placeholder="Пластиковые окна в Мурманске"
+                    placeholder="Пластиковые окна в вашем городе"
                     className={styles.input}
                   />
                 </div>

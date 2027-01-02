@@ -314,6 +314,12 @@ const baseNavItems: NavItem[] = [
     resourceId: 'admin.crm.customers',
   },
   {
+    label: 'Импорт из Excel',
+    href: '/admin/crm/import',
+    icon: '🗂',
+    resourceId: 'admin.crm.import',
+  },
+  {
     label: 'Входящие заявки',
     href: '/admin/leads',
     icon: '📥',
@@ -791,9 +797,19 @@ const baseNavItems: NavItem[] = [
         resourceId: 'admin.settings.work-days',
       },
       {
-        label: 'Авторизация на сайте',
+        label: 'Авторизация и безопасность',
         href: '/admin/settings/auth',
         resourceId: 'admin.settings.auth',
+      },
+      {
+        label: 'Компания и бренд',
+        href: '/admin/settings/company',
+        resourceId: 'admin.settings.company',
+      },
+      {
+        label: 'Модули экземпляра',
+        href: '/admin/settings/modules',
+        resourceId: 'admin.settings.modules',
       },
       { label: 'Роли', href: '/admin/settings/roles', resourceId: 'admin.settings.roles' },
       { label: 'Управление пользователями', href: '/admin/users', resourceId: 'admin.users' },

@@ -1,0 +1,210 @@
+{
+  "description": "«Начислено» мастеру по заказ-наряду: строки итоговой сметы × (скидка источника × налог × наценка × разряд); товарные — наценка направления и строки «Углы» без коэффициентов.",
+  "frontend": "computeFinalWorkOrderLineAccrual / buildCeilingsCornersWorkOrderLines (platform/editor/shared/finalEstimateWorkOrderAccrual.ts)",
+  "backend": "computeInstallerAccrual (installer-settlements/installer-accrual.ts)",
+  "cases": [
+    {
+      "name": "ремонт: налог, наценка и разряд из справочника",
+      "kind": "REPAIR",
+      "installerGrades": {
+        "inst-1": "6 разряд",
+        "inst-2": "4 разряд"
+      },
+      "formData": {
+        "contract": {
+          "discountPercent": "10"
+        },
+        "workOrder": {
+          "taxPercent": "6",
+          "markupPercent": "15",
+          "gradeIncreasePercent": 5
+        },
+        "addendumSlotCount": 1,
+        "estimate": {
+          "snapshot": {
+            "total": 30000,
+            "rooms": [
+              {
+                "name": "Кухня",
+                "lines": [
+                  {
+                    "name": "Поклейка обоев",
+                    "unit": "м²",
+                    "quantity": 20,
+                    "amount": 30000
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 7500,
+              "rooms": [
+                {
+                  "name": "Кухня",
+                  "lines": [
+                    {
+                      "name": "Поклейка обоев",
+                      "unit": "м²",
+                      "quantity": 5,
+                      "amount": 7500
+                    }
+                  ]
+                }
+              ]
+            },
+            "excludedSnapshot": {
+              "total": 12000,
+              "rooms": [
+                {
+                  "name": "Кухня",
+                  "lines": [
+                    {
+                      "name": "Поклейка обоев",
+                      "unit": "м²",
+                      "quantity": 8,
+                      "amount": 12000
+                    }
+                  ]
+                }
+              ]
+            },
+            "discountType": "PERCENT",
+            "discountPercent": "0"
+          }
+        ],
+        "finalEstimateInstallerAssignments": {
+          "Кухня::Поклейка обоев::м²": {
+            "installerId": "inst-1"
+          },
+          "Зал::Шпаклёвка::м²": {
+            "installerId": "inst-2"
+          }
+        }
+      },
+      "expected": {
+        "installers": {
+          "inst-1": {
+            "totalRub": 20829.93,
+            "lineCount": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "ремонт: мастер без истории разряда — разряд из поля заказ-наряда",
+      "kind": "REPAIR",
+      "installerGrades": {},
+      "formData": {
+        "workOrder": {
+          "taxPercent": "",
+          "markupPercent": "3,5",
+          "gradeIncreasePercent": 10
+        },
+        "addendumSlotCount": 0,
+        "estimate": {
+          "snapshot": {
+            "total": 12000,
+            "rooms": [
+              {
+                "name": "Зал",
+                "lines": [
+                  {
+                    "name": "Шпаклёвка",
+                    "unit": "м²",
+                    "quantity": 40,
+                    "amount": 12000
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "finalEstimateInstallerAssignments": {
+          "Зал::Шпаклёвка::м²": {
+            "installerId": "inst-3"
+          }
+        }
+      },
+      "expected": {
+        "installers": {
+          "inst-3": {
+            "totalRub": 12738,
+            "lineCount": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "потолки: наценка направления и строки «Углы» по окончательной цене",
+      "kind": "CEILINGS",
+      "installerGrades": {},
+      "productMarkupPercent": 33,
+      "ceilingsCornerPrice": 250,
+      "formData": {
+        "addendumSlotCount": 0,
+        "estimate": {
+          "snapshot": {
+            "total": 20000,
+            "rooms": [
+              {
+                "name": "Спальня",
+                "lines": [
+                  {
+                    "name": "Монтаж потолка",
+                    "unit": "м²",
+                    "quantity": 25,
+                    "amount": 20000
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "ceilingsSpecification": {
+          "ceilings": [
+            {
+              "extras": [
+                {
+                  "name": "Углы",
+                  "qty": "6"
+                }
+              ]
+            },
+            {
+              "extras": [
+                {
+                  "name": "Углы",
+                  "qty": "4,5"
+                }
+              ]
+            }
+          ]
+        },
+        "finalEstimateInstallerAssignments": {
+          "Спальня::Монтаж потолка::м²": {
+            "installerId": "inst-1"
+          },
+          "ceilings-corners::Спальня": {
+            "installerId": "inst-2"
+          }
+        }
+      },
+      "expected": {
+        "installers": {
+          "inst-1": {
+            "totalRub": 13400,
+            "lineCount": 1
+          },
+          "inst-2": {
+            "totalRub": 2625,
+            "lineCount": 1
+          }
+        }
+      }
+    }
+  ]
+}

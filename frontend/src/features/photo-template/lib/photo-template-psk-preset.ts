@@ -8,7 +8,7 @@ import type { PhotoTemplateConfig, TextZone } from './photo-template.types';
  * Значения измерены по самому PNG.
  */
 export const PSK_TEMPLATE_IMAGE = {
-  url: '/images/photo-template/psk.png',
+  url: '/brand/photo-template-psk.png',
   width: 3024,
   height: 4032,
 } as const;

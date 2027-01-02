@@ -134,6 +134,44 @@ export async function updateAdminLead(
   return res.json();
 }
 
+export type LeadToMeasurementResult = {
+  leadId: string;
+  measurementId: string;
+  customerId: string;
+  /** Карточка клиента создана из заявки (иначе найдена по телефону). */
+  customerCreated: boolean;
+};
+
+/** Заявка → замер: клиент и замер с данными заявки; заявка — в «В работе». */
+export async function convertLeadToMeasurement(
+  leadId: string,
+  body: { receptionDate?: string; directionId?: string; managerId?: string } = {}
+): Promise<LeadToMeasurementResult> {
+  const res = await apiFetch(
+    `${API_URL}/admin/leads/${encodeURIComponent(leadId)}/convert/measurement`,
+    {
+      method: 'POST',
+      headers: getAdminAuthHeaders(),
+      body: JSON.stringify(body),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Не удалось создать замер');
+  }
+  const data = (await res.json()) as {
+    measurementId: string;
+    customerId: string;
+    customerCreated?: boolean;
+  };
+  return {
+    leadId,
+    measurementId: data.measurementId,
+    customerId: data.customerId,
+    customerCreated: data.customerCreated ?? false,
+  };
+}
+
 export async function deleteAdminLead(leadId: string): Promise<{ id: string }> {
   const res = await apiFetch(`${API_URL}/admin/leads/${encodeURIComponent(leadId)}`, {
     method: 'DELETE',

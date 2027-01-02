@@ -166,8 +166,8 @@ export function SiteDecorationsSettingsPageView() {
       <header className={styles.header}>
         <h1 className={styles.title}>Украшения сайта</h1>
         <p className={styles.subtitle}>
-          Праздничные украшения публичного сайта (601270.ru): снег, гирлянды и т.п. Влияют только на
-          публичную часть, админка не меняется.
+          Праздничные украшения публичного сайта: снег, гирлянды и т.п. Влияют только на публичную
+          часть, админка не меняется.
         </p>
       </header>
 

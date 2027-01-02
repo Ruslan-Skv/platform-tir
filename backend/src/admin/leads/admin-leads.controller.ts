@@ -1,15 +1,29 @@
-import { Body, Controller, Delete, Get, Param, Patch, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { ConvertLeadToMeasurementDto } from './dto/convert-lead-to-measurement.dto';
 import { UpdateLeadDto } from './dto/update-lead.dto';
 import { AdminLeadsService } from './admin-leads.service';
+import { AdminLeadsConvertService } from './services/admin-leads-convert.service';
 import { isLeadSource, isLeadStatus } from './lead.types';
 
 type RequestWithUser = {
-  user?: { role?: string };
+  user?: { id?: string; role?: string };
 };
 
 @ApiTags('admin/leads')
@@ -18,7 +32,10 @@ type RequestWithUser = {
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class AdminLeadsController {
-  constructor(private readonly adminLeads: AdminLeadsService) {}
+  constructor(
+    private readonly adminLeads: AdminLeadsService,
+    private readonly convert: AdminLeadsConvertService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Единая лента входящих заявок' })
@@ -56,6 +73,26 @@ export class AdminLeadsController {
   update(@Req() req: RequestWithUser, @Param('leadId') leadId: string, @Body() dto: UpdateLeadDto) {
     const allowedSources = this.adminLeads.resolveAllowedSources(req.user?.role ?? '');
     return this.adminLeads.updateLead(decodeURIComponent(leadId), dto, allowedSources);
+  }
+
+  @Post(':leadId/convert/measurement')
+  @ApiOperation({
+    summary:
+      'Заявка → замер: карточка клиента по телефону и замер с данными заявки; заявка — в «В работе»',
+  })
+  convertToMeasurement(
+    @Req() req: RequestWithUser,
+    @Param('leadId') leadId: string,
+    @Body() dto: ConvertLeadToMeasurementDto,
+  ) {
+    if (!req.user?.id) throw new UnauthorizedException('Требуется вход в админку');
+    const allowedSources = this.adminLeads.resolveAllowedSources(req.user?.role ?? '');
+    return this.convert.toMeasurement(
+      decodeURIComponent(leadId),
+      dto ?? {},
+      { id: req.user.id },
+      allowedSources,
+    );
   }
 
   @Delete(':leadId')

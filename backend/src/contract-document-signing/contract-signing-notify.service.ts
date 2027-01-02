@@ -33,7 +33,11 @@ export class ContractSigningNotifyService {
     kind: ContractSigningNotifyKind,
     session: ContractSigningNotifySession,
     packageTitle: string,
-    details?: { rejectionReason?: string | null; signedName?: string | null },
+    details?: {
+      rejectionReason?: string | null;
+      signedName?: string | null;
+      customerComment?: string | null;
+    },
   ): void {
     void this.notify(kind, session, packageTitle, details).catch((err) => {
       this.logger.warn(`Не удалось отправить уведомление о подписании: ${String(err)}`);
@@ -44,13 +48,20 @@ export class ContractSigningNotifyService {
     kind: ContractSigningNotifyKind,
     session: ContractSigningNotifySession,
     packageTitle: string,
-    details?: { rejectionReason?: string | null; signedName?: string | null },
+    details?: {
+      rejectionReason?: string | null;
+      signedName?: string | null;
+      customerComment?: string | null;
+    },
   ): string {
     const parts = [packageTitle];
     if (kind === 'signed' && details?.signedName) {
       parts.push(`подписал: ${details.signedName}`);
     } else if (session.customerName) {
       parts.push(session.customerName);
+    }
+    if (kind === 'signed' && details?.customerComment) {
+      parts.push(`комментарий: ${details.customerComment.slice(0, 120)}`);
     }
     if (kind === 'rejected' && details?.rejectionReason) {
       parts.push(`причина: ${details.rejectionReason.slice(0, 120)}`);
@@ -62,7 +73,11 @@ export class ContractSigningNotifyService {
     kind: ContractSigningNotifyKind,
     session: ContractSigningNotifySession,
     packageTitle: string,
-    details?: { rejectionReason?: string | null; signedName?: string | null },
+    details?: {
+      rejectionReason?: string | null;
+      signedName?: string | null;
+      customerComment?: string | null;
+    },
   ): Promise<void> {
     const title = KIND_LABELS[kind];
     const message = this.buildMessage(kind, session, packageTitle, details);

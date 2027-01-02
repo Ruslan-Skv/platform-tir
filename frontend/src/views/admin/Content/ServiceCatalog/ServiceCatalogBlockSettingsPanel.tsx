@@ -116,7 +116,7 @@ export function ServiceCatalogBlockSettingsPanel({ model }: ServiceCatalogBlockS
               type="text"
               value={form.seoTitle}
               onChange={(e) => updateField('seoTitle', e.target.value)}
-              placeholder="Ремонт квартир в Мурманске"
+              placeholder="Ремонт квартир в вашем городе"
               className={styles.input}
             />
           </div>

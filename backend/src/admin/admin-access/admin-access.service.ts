@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
+import { InstanceModulesService } from '../../instance-modules/instance-modules.service';
 import { ADMIN_ROLES } from '../../common/config/admin-roles.config';
 import { getRoleEffectiveAccessForResourceWithInheritance } from './access-effective.util';
 import {
@@ -30,6 +31,7 @@ import {
   isKnowledgeSubResourceExplicitlyDenied,
 } from './knowledge-trainee-category-access.util';
 import { ADMIN_RESOURCES } from './resources.config';
+import { INSTANCE_MODULES, isResourceOfModule } from '../../common/config/instance-modules.config';
 import { AdminResourcePermissionLevel } from './dto/set-permission.dto';
 
 export type MyResourcePermissionItem = {
@@ -43,7 +45,10 @@ type PermissionContext = AccessPermissionContext;
 
 @Injectable()
 export class AdminAccessService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly instanceModules: InstanceModulesService,
+  ) {}
 
   private async loadPermissionContext(
     userId: string,
@@ -79,6 +84,10 @@ export class AdminAccessService {
     resourceId: string,
     ctx?: PermissionContext,
   ): Promise<'VIEW' | 'PARTICIPATE' | 'EDIT' | 'DENIED' | 'NONE'> {
+    // Ресурс выключенного модуля недоступен никому, кроме супер-администратора (иначе модуль не включить)
+    if (userRole !== 'SUPER_ADMIN' && (await this.instanceModules.isResourceDisabled(resourceId))) {
+      return 'DENIED';
+    }
     if (userRole === 'SUPER_ADMIN') {
       return 'EDIT';
     }
@@ -234,14 +243,19 @@ export class AdminAccessService {
     userId: string,
     userRole: UserRole,
   ): Promise<MyResourcePermissionItem[]> {
+    // Ресурсы выключенных модулей не попадают в список — сайдбар строится по нему (в т.ч. у супер-администратора)
+    const disabled = new Set(await this.instanceModules.getDisabledCodes());
+    const visible = ADMIN_RESOURCES.filter(
+      (r) => !INSTANCE_MODULES.some((m) => disabled.has(m.code) && isResourceOfModule(r.id, m)),
+    );
     if (userRole === 'SUPER_ADMIN') {
-      return ADMIN_RESOURCES.map((r) => ({ id: r.id, permission: 'EDIT' as const }));
+      return visible.map((r) => ({ id: r.id, permission: 'EDIT' as const }));
     }
 
     const ctx = await this.loadPermissionContext(userId, userRole);
     const result: MyResourcePermissionItem[] = [];
 
-    for (const resource of ADMIN_RESOURCES) {
+    for (const resource of visible) {
       const effective =
         resource.id === KNOWLEDGE_TESTS_RESOURCE_ID
           ? computeKnowledgeTestsBlockEffectivePermission(userRole, ctx)

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as webpush from 'web-push';
+import { CompanyProfileService } from '../company-profile/company-profile.service';
 import { PrismaService } from '../database/prisma.service';
 import { AdminPushSubscribeDto } from './dto/admin-push-subscribe.dto';
 
@@ -9,6 +10,9 @@ export type AdminPushPayload = {
   body: string;
   url: string;
   tag?: string;
+  /** Значок уведомления; без него service worker подставляет значок компании */
+  icon?: string;
+  badge?: string;
 };
 
 @Injectable()
@@ -19,6 +23,7 @@ export class AdminPushSubscriptionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly companyProfile: CompanyProfileService,
   ) {
     const publicKey = this.config.get<string>('VAPID_PUBLIC_KEY')?.trim();
     const privateKey = this.config.get<string>('VAPID_PRIVATE_KEY')?.trim();
@@ -78,9 +83,16 @@ export class AdminPushSubscriptionsService {
 
   async sendToUser(userId: string, payload: AdminPushPayload) {
     if (!this.configured) return;
-    const subscriptions = await this.listUserSubscriptions(userId);
+    const [subscriptions, company] = await Promise.all([
+      this.listUserSubscriptions(userId),
+      this.companyProfile.getEffective(),
+    ]);
+    // Значок push-уведомления — иконка компании из профиля («Компания и бренд»)
+    const icon = company.icon192Url || company.faviconUrl || undefined;
+    const withIcon =
+      icon && !payload.icon ? { ...payload, icon, badge: payload.badge ?? icon } : payload;
     await Promise.allSettled(
-      subscriptions.map((subscription) => this.sendToSubscription(subscription, payload)),
+      subscriptions.map((subscription) => this.sendToSubscription(subscription, withIcon)),
     );
   }
 

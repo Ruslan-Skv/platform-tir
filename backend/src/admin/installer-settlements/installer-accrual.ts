@@ -1,5 +1,10 @@
 import { ContractDocumentPackageKind } from '@prisma/client';
 
+import {
+  resolveAddendumSlotDiscountPercent as resolveSlotDiscountPercent,
+  resolveContractDiscountPercent,
+} from '../contract-document-packages/shared/package-discount';
+
 /**
  * Порт фронтендового расчёта «Начислено по заказ-наряду» мастера
  * (usePackageFinalEstimateWorkOrders.ts + finalEstimateSummary.ts):
@@ -77,75 +82,20 @@ function parseNonNegativePercent(raw: unknown): number {
   return parsed;
 }
 
-/** Скидка договора: 0…100. */
-export function parseContractDiscountPercent(raw: unknown): number {
-  return Math.min(100, parseNonNegativePercent(raw));
-}
-
-/** Сумма скидки в рублях из поля формы: ≥ 0; пусто/мусор → 0. */
-function parseDiscountAmountRub(raw: unknown): number {
-  if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 0 ? raw : 0;
-  if (typeof raw !== 'string') return 0;
-  const normalized = raw.trim().replace(/\s+/g, '').replace(',', '.');
-  if (!normalized) return 0;
-  const parsed = Number(normalized);
-  if (!Number.isFinite(parsed) || parsed < 0) return 0;
-  return parsed;
-}
-
-/** Эффективный % из рублёвой скидки и базы: рубли ≥ базы → 100; пустая база → 0. */
-function deriveDiscountPercentFromAmount(amountRub: number, baseTotal: number | null): number {
-  if (!Number.isFinite(amountRub) || amountRub <= 0) return 0;
-  if (baseTotal == null || !Number.isFinite(baseTotal) || baseTotal <= 0) return 0;
-  return Math.min(100, (amountRub / baseTotal) * 100);
-}
-
-/** Итог снимка сметы: `total`, иначе сумма строк (как во фронтенде). */
-function snapshotTotalRub(snapshot: EstimateSnapshot): number | null {
-  if (!snapshot) return null;
-  if (typeof snapshot.total === 'number' && Number.isFinite(snapshot.total)) {
-    return snapshot.total;
-  }
-  let sum = 0;
-  let seen = false;
-  for (const room of snapshot.rooms ?? []) {
-    for (const line of room?.lines ?? []) {
-      sum += toFiniteNumber(line?.amount);
-      seen = true;
-    }
-  }
-  return seen ? sum : null;
-}
-
 /**
- * Эффективная скидка договора, %: режим «рубли» пересчитывается от итога сметы
- * (как `resolveContractDiscount` на фронтенде; `discountPercent` при этом
- * поддерживается актуальным самим фронтом — здесь пересчёт для надёжности).
+ * Эффективная скидка договора, %: режим «рубли» пересчитывается от итога сметы —
+ * единый резолвер скидок (паритет с фронтом), как в списке договоров и синхронизации з/п.
  */
 function effectiveContractDiscountPercent(form: FormDataForAccrual): number {
-  if (form.contract?.discountType === 'AMOUNT') {
-    return deriveDiscountPercentFromAmount(
-      parseDiscountAmountRub(form.contract?.discountAmount),
-      snapshotTotalRub(form.estimate?.snapshot ?? null),
-    );
-  }
-  return parseContractDiscountPercent(form.contract?.discountPercent);
+  return resolveContractDiscountPercent(form.contract, form.estimate?.snapshot);
 }
 
 /** Скидка Д/с (0…100): своя (%/рубли от итога работ Д/с) или договоровая (INHERIT). */
 function addendumSlotDiscountPercent(form: FormDataForAccrual, slotIndex0: number): number {
-  const slot = form.addendumSlots?.[slotIndex0];
-  if (!slot) return effectiveContractDiscountPercent(form);
-  if (slot.discountType === 'AMOUNT') {
-    return deriveDiscountPercentFromAmount(
-      parseDiscountAmountRub(slot.discountAmount),
-      snapshotTotalRub(slot.snapshot ?? null),
-    );
-  }
-  if (slot.discountType === 'PERCENT') {
-    return parseContractDiscountPercent(slot.discountPercent);
-  }
-  return effectiveContractDiscountPercent(form);
+  return resolveSlotDiscountPercent(
+    form.addendumSlots?.[slotIndex0],
+    effectiveContractDiscountPercent(form),
+  );
 }
 
 /** Процент поля заказ-наряда (налог/наценка): 0…100. */
@@ -364,9 +314,10 @@ function readCatalogItemId(raw: unknown): string | null {
 /**
  * Строки итоговой сметы: смета договора + Д/с за вычетом непроводимых работ разделов Д/с.
  * Итог строк всегда равен тому, что заказчик платит по договору (смета + Д/с − непроводимые).
- * Порт `buildFinalEstimateSummary` с фронтенда.
+ * Порт `buildFinalEstimateSummary` с фронтенда; паритет — фикстура
+ * `parity-fixtures/final-estimate-rows.json`.
  */
-function buildFinalEstimateRows(form: FormDataForAccrual): FinalEstimateRow[] {
+export function buildFinalEstimateRows(form: FormDataForAccrual): FinalEstimateRow[] {
   /** Строка по точному ключу «помещение::работа::ед.» (смета договора + Д/с). */
   type Agg = {
     key: string;

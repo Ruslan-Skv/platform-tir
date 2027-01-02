@@ -19,6 +19,15 @@ export interface BuiltinTemplate {
   document: TemplateDocument | PhotoTemplateConfig;
 }
 
+/** Подписи контактов в заготовках — пример, а не чей-то настоящий номер: сотрудник заменит на свой. */
+const PLACEHOLDER_PHONE = '+7 (900) 000-00-00';
+const PLACEHOLDER_SITE = 'example.ru';
+
+/** Пресет «tir»: встроенные фирменные материалы экземпляра, работавшего до профиля компании. */
+export const LEGACY_BRAND_PRESET = 'tir';
+/** Название рамки, которая работает, пока в библиотеке нет ни одного шаблона. */
+export const PSK_FALLBACK_NAME = 'Фирменный макет ПСК';
+
 type Canvas = { width: number; height: number };
 
 function layer<K extends TemplateLayer['type']>(
@@ -84,7 +93,7 @@ function classic(): TemplateDocument {
     }),
     text(PORTRAIT, {
       name: 'Телефон',
-      text: '60-12-70',
+      text: PLACEHOLDER_PHONE,
       fontFamily: 'Montserrat',
       fontSize: 84,
       color: '#6b7280',
@@ -143,7 +152,7 @@ function headerFooter(): TemplateDocument {
     }),
     text(PORTRAIT, {
       name: 'Телефон',
-      text: '60-12-70',
+      text: PLACEHOLDER_PHONE,
       fontFamily: 'Montserrat',
       fontWeight: 600,
       fontSize: 92,
@@ -164,7 +173,7 @@ function headerFooter(): TemplateDocument {
     }),
     text(PORTRAIT, {
       name: 'Сайт',
-      text: 'psk-pobeda.ru',
+      text: PLACEHOLDER_SITE,
       fontFamily: 'Montserrat',
       fontSize: 92,
       color: '#6b7280',
@@ -298,10 +307,31 @@ export const BUILTIN_TEMPLATES: readonly BuiltinTemplate[] = [
     description: 'Вертикальный формат для историй: фото во весь кадр и заголовок на затемнении',
     document: story(),
   },
-  {
-    id: 'builtin-psk',
-    name: 'Фирменный макет ПСК',
-    description: 'Рамка с логотипом, подписью и контактами — как в дизайн-макете',
-    document: createPskPresetConfig(),
-  },
 ];
+
+/**
+ * Фирменный макет ПСК — только для экземпляра с пресетом «tir»: в его графике вшит бренд,
+ * поэтому остальным он не предлагается.
+ */
+export const PSK_BUILTIN_TEMPLATE: BuiltinTemplate = {
+  id: 'builtin-psk',
+  name: PSK_FALLBACK_NAME,
+  description: 'Рамка с логотипом, подписью и контактами — как в дизайн-макете',
+  document: createPskPresetConfig(),
+};
+
+/** Рамка, которая работает, пока в библиотеке нет ни одного шаблона. */
+export interface FallbackFrame {
+  name: string;
+  document: TemplateDocument | PhotoTemplateConfig;
+}
+
+/**
+ * Запасная рамка: для экземпляра с пресетом «tir» — фирменный макет, как до библиотеки
+ * шаблонов; для остальных — нейтральная светлая рамка.
+ */
+export function getFallbackFrame(brandPreset: string): FallbackFrame {
+  return brandPreset === LEGACY_BRAND_PRESET
+    ? { name: PSK_FALLBACK_NAME, document: createPskPresetConfig() }
+    : { name: 'Светлая рамка', document: classic() };
+}

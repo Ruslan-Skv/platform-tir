@@ -32,6 +32,63 @@
   flex-shrink: 0;
 }
 
+/* Загруженный логотип: светлая и тёмная версии переключаются темой */
+.logoImagePair {
+  display: inline-flex;
+}
+
+.logoImagePair img {
+  width: auto;
+  object-fit: contain;
+}
+
+.logoImagePair .logoImageLight {
+  display: block;
+}
+
+.logoImagePair .logoImageDark {
+  display: none;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .logoImagePair .logoImageLight {
+  display: none;
+}
+
+:where(html[data-theme='dark'], [data-app-theme='dark']) .logoImagePair .logoImageDark {
+  display: block;
+}
+
+/* Пока логотип не загружен — знак из первой буквы и короткое название компании */
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.875rem;
+}
+
+.wordmarkMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  border-radius: 0.6rem;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast, #fff);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.wordmarkText {
+  /* Цвет текста — как у окружающей шапки: он меняется темой */
+  color: inherit;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 /* Буква «П» со старого логотипа psk-pobeda.ru — справа от текста логотипа,
    в красном круге. Толщина обводки 1.4px ≈ линия домика (7 ед. из 237.78 при
    высоте логотипа 2.875rem ≈ 1.35px). Поднята к строке «ТИР».

@@ -4,7 +4,8 @@ import { CookieOptions, Request, Response } from 'express';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import { Agent, fetch as undiciFetch } from 'undici';
-import { AuthService } from './auth.service';
+import { AuthLoginMethod } from '@prisma/client';
+import { AuthService, LoginOutcome } from './auth.service';
 import { AuthSettingsService } from './auth-settings.service';
 import { hashPassword } from './password-crypto';
 import { UsersService } from '../users/users.service';
@@ -175,7 +176,7 @@ export class SberAuthService {
     return this.dispatcher;
   }
 
-  async exchangeCodeForUser(code: string, req: Request, res: Response) {
+  async exchangeCodeForUser(code: string, req: Request, res: Response): Promise<LoginOutcome> {
     await this.authSettings.assertSberAuthEnabled();
     this.assertStateCookie(req, (req.body as { state?: string } | undefined)?.state);
     res.clearCookie(SBER_OAUTH_STATE_COOKIE, { path: '/api/v1/auth' });
@@ -346,13 +347,16 @@ export class SberAuthService {
       loginUser = { ...updated, avatar: updated.avatar ?? null };
     }
 
-    return this.authService.login({
-      id: loginUser.id,
-      email: loginUser.email,
-      role: loginUser.role,
-      firstName: loginUser.firstName,
-      lastName: loginUser.lastName,
-      avatar: loginUser.avatar,
-    } as Parameters<typeof this.authService.login>[0] & { avatar?: string | null });
+    return this.authService.login(
+      {
+        id: loginUser.id,
+        email: loginUser.email,
+        role: loginUser.role,
+        firstName: loginUser.firstName,
+        lastName: loginUser.lastName,
+        avatar: loginUser.avatar,
+      } as Parameters<typeof this.authService.login>[0] & { avatar?: string | null },
+      { method: AuthLoginMethod.SBER, request: req },
+    );
   }
 }

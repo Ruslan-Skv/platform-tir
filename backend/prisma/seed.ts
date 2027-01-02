@@ -1,26 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import { seedRemontKvartirCatalog } from './seed-remont-kvartir-catalog';
-import { seedProductCardBadges } from './seed-product-card-badges';
-import { seedQuizMebel } from './seed-quiz-mebel';
-import { seedQuizRemont } from './seed-quiz-remont';
-import { seedMobileNav } from './seed-mobile-nav';
 import { hashPassword } from '../src/auth/password-crypto';
-import { config } from 'dotenv';
-import * as path from 'path';
+import { loadSeedDatabaseUrl } from './seed-env';
+import { seedSystemContent } from './seed-system-lib';
 
-// Загружаем .env: cwd → backend/ → корень репозитория (в проде иногда только корневой .env)
-config({ path: path.join(process.cwd(), '.env') });
-config({ path: path.join(__dirname, '..', '.env') });
-config({ path: path.join(__dirname, '..', '..', '.env') });
-
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error(
-    'DATABASE_URL не задан. Добавьте его в .env в корне или в backend/, либо в окружение процесса.',
-  );
-}
-// Prisma при первом запросе читает process.env.DATABASE_URL — убеждаемся, что он задан
-process.env.DATABASE_URL = databaseUrl;
+const databaseUrl = loadSeedDatabaseUrl();
 
 const prisma = new PrismaClient({
   datasources: { db: { url: databaseUrl } },
@@ -97,44 +81,6 @@ async function main() {
     });
     console.log(`✅ ${u.role}: ${user.email}`);
   }
-
-  // AdminNotificationsBlock — настройки уведомлений админки (по умолчанию для всех ролей)
-  const defaultNotifications = await prisma.adminNotificationsBlock.findFirst({
-    where: { role: null },
-  });
-  if (!defaultNotifications) {
-    await prisma.adminNotificationsBlock.create({
-      data: {
-        role: null,
-        soundEnabled: true,
-        soundVolume: 70,
-        soundType: 'beep',
-        desktopNotifications: false,
-        checkIntervalSeconds: 60,
-        notifyOnReviews: true,
-        notifyOnOrders: true,
-        notifyOnSupportChat: true,
-        notifyOnMeasurementForm: true,
-        notifyOnCallbackForm: true,
-      },
-    });
-  }
-  console.log('✅ AdminNotificationsBlock: настройки уведомлений');
-
-  // ReviewsBlock — настройки отзывов и оценок
-  await prisma.reviewsBlock.upsert({
-    where: { id: 'main' },
-    update: {},
-    create: {
-      id: 'main',
-      enabled: true,
-      showOnCards: true,
-      requirePurchase: false,
-      allowGuestReviews: true,
-      requireModeration: true,
-    },
-  });
-  console.log('✅ ReviewsBlock: настройки отзывов');
 
   console.log(`\n📋 Пароль для всех тестовых пользователей: ${TEST_PASSWORD}`);
   console.log(
@@ -838,15 +784,6 @@ async function main() {
   }
 
   // ============================================
-  // МОБИЛЬНОЕ МЕНЮ: кнопки нижней панели и блока «Прочее» (телефон).
-  // Только для пустой таблицы — раскладку из админки не трогаем.
-  // ============================================
-  const seededMobileNav = await seedMobileNav(prisma);
-  if (seededMobileNav > 0) {
-    console.log(`✅ Мобильное меню: создано кнопок по умолчанию: ${seededMobileNav}`);
-  }
-
-  // ============================================
   // «НАШИ НАПРАВЛЕНИЯ»: автопривязка карточек к разделам навигации по URL.
   // Дублирует бэкфилл миграции 20261130120000 (на чистой БД миграция выполняется до сида и пунктов ещё нет).
   // ============================================
@@ -1047,11 +984,19 @@ async function main() {
   });
   console.log('✅ ServiceCatalog: каталог «Ремонт квартир» (дерево и позиции) обновлён');
 
-  await seedProductCardBadges(prisma);
-  console.log('✅ ProductCardBadge: справочник бэйджей карточки товара');
-
-  await seedQuizMebel(prisma);
-  await seedQuizRemont(prisma);
+  // Системный контент (настройки, бейджи, мобильное меню, библиотека шаблонов, квизы) — общий с чистым
+  // стартом (npm run seed:system); демо-сид передаёт квизам реквизиты эталонного экземпляра
+  const systemReport = await seedSystemContent(prisma, {
+    quiz: {
+      mebelDomain: 'mebel-na-zakaz-51.ru',
+      remontDomain: 'remont-kvartir-51.ru',
+      city: 'Мурманск',
+      displayPhone: '+7 (911) 300-35-03',
+    },
+  });
+  console.log(
+    `✅ Системный контент: мобильное меню ${systemReport.mobileNavItems}, шаблонов ${Object.values(systemReport.contractTemplates).reduce((a, b) => a + b, 0)}`,
+  );
 
   console.log('🎉 Seeding completed!');
 }

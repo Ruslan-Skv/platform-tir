@@ -1,3 +1,5 @@
+import { normalizeSigningPhotoReport } from './signing-photo-report';
+
 import type { ConfigService } from '@nestjs/config';
 import type { ContractDocumentSigningSessionStatus, Prisma } from '@prisma/client';
 import * as crypto from 'crypto';
@@ -20,6 +22,8 @@ export type SigningSessionAdminRow = {
   contractorLabel: string | null;
   contractorSignatory: string | null;
   signedPackageUrl: string | null;
+  photoReport?: Prisma.JsonValue | null;
+  customerComment?: string | null;
   createdAt: Date;
 };
 
@@ -82,6 +86,8 @@ export function toSigningSessionAdminDto(row: SigningSessionAdminRow, signUrl: s
     contractorLabel: row.contractorLabel,
     contractorSignatory: row.contractorSignatory,
     signedPackageUrl: row.signedPackageUrl,
+    photoReport: normalizeSigningPhotoReport(row.photoReport),
+    customerComment: row.customerComment ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }

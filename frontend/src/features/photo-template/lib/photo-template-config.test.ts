@@ -141,7 +141,7 @@ describe('преднастройка ПСК', () => {
     const preset = createPskPresetConfig();
 
     expect(preset.image).toEqual({
-      url: '/images/photo-template/psk.png',
+      url: '/brand/photo-template-psk.png',
       width: 3024,
       height: 4032,
     });

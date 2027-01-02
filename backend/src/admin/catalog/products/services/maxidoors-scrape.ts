@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio';
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { importerUserAgent } from './importer-user-agent';
 import { sanitizeSupplierDescriptionHtml, slugify, sleep } from './stroykom-handles-scrape';
 
 export const MAXIDOORS_BASE = 'https://maxi-doors.ru';
@@ -177,7 +178,7 @@ export function preferFullSizeImageUrl(url: string): string {
 export async function fetchHtml(url: string): Promise<string> {
   const res = await fetch(url, {
     headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; TerritoryInteriorImporter/1.0; +https://601270.ru)',
+      'User-Agent': importerUserAgent(),
       Accept: 'text/html,application/xhtml+xml',
       'Accept-Language': 'ru-RU,ru;q=0.9',
     },
@@ -1007,8 +1008,7 @@ export async function downloadMaxidoorsImagesToUploads(
     try {
       const res = await fetch(remote, {
         headers: {
-          'User-Agent':
-            'Mozilla/5.0 (compatible; TerritoryInteriorImporter/1.0; +https://601270.ru)',
+          'User-Agent': importerUserAgent(),
           Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
           Referer: `${MAXIDOORS_BASE}/`,
         },
@@ -1030,17 +1030,19 @@ export async function downloadMaxidoorsImagesToUploads(
   return local;
 }
 
+/** SEO импортированного товара; siteName — название компании из профиля, без него — только товар. */
 export function buildSeoFields(
   productName: string,
   categoryName: string,
   extraKeywords: string[] = [],
+  siteName = '',
 ) {
-  const site = 'Территория интерьерных решений';
+  const brand = siteName ? ` | ${siteName}` : '';
   const seoTitle = (
-    categoryName ? `${productName} - ${categoryName} | ${site}` : `${productName} | ${site}`
+    categoryName ? `${productName} - ${categoryName}${brand}` : `${productName}${brand}`
   ).substring(0, 70);
   const seoDescription =
-    `Купить ${productName}${categoryName ? ` в категории ${categoryName}` : ''}. Гарантия качества. ${site}`.substring(
+    `Купить ${productName}${categoryName ? ` в категории ${categoryName}` : ''}. Гарантия качества.${siteName ? ` ${siteName}` : ''}`.substring(
       0,
       160,
     );

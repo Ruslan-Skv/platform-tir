@@ -50,6 +50,18 @@ export type SigningSessionDocument = {
   unsignedAttachment?: boolean;
 };
 
+/** Фотоотчёт к акту (цифровая приёмка): показывается заказчику на странице подписания. */
+export type SigningPhotoReportItem = {
+  fileUrl: string;
+  fileName: string;
+};
+
+/** Публичный этап сессии: для акта сдачи-приёмки заказчику предлагается комментарий к приёмке. */
+export type PublicSigningStage = 'CONTRACT' | 'ACT_START' | 'ACT_ACCEPTANCE' | 'ADDENDUM' | null;
+
+export const SIGNING_PHOTO_ACCEPT = 'image/jpeg,image/png,image/webp';
+export const SIGNING_PHOTO_MAX_FILES = 12;
+
 export type ContractDocumentSigningSessionCreated = {
   id: string;
   token: string;
@@ -61,6 +73,7 @@ export type ContractDocumentSigningSessionCreated = {
   customerPhone: string | null;
   customerName: string | null;
   documents: SigningSessionDocument[];
+  photoReport: SigningPhotoReportItem[];
   emailSent: boolean;
 };
 
@@ -82,6 +95,9 @@ export type ContractDocumentSigningSessionListItem = {
   contractorLabel: string | null;
   contractorSignatory: string | null;
   signedPackageUrl: string | null;
+  photoReport: SigningPhotoReportItem[];
+  /** Комментарий заказчика при подписании (например, замечания к приёмке). */
+  customerComment: string | null;
   createdAt: string;
 };
 
@@ -99,6 +115,11 @@ export type PublicSigningSession = {
   /** QR-коды для оплаты (до двух), если менеджер приложил их к отправке. */
   paymentQrs?: Array<{ url: string; title?: string }>;
   documents: SigningSessionDocument[];
+  /** Этап сессии (акт сдачи-приёмки — заказчику предлагается комментарий к приёмке). */
+  stage?: PublicSigningStage;
+  /** Фотоотчёт к акту: снимки выполненных работ. */
+  photoReport?: SigningPhotoReportItem[];
+  customerComment?: string | null;
   canSign: boolean;
 };
 
@@ -124,6 +145,8 @@ export async function createPackageSigningSession(
     contractorSignatory?: string;
     /** QR-коды для оплаты (до двух) из карточки исполнителя; показываются заказчику на странице подписания. */
     paymentQrs?: Array<{ url: string; title?: string }>;
+    /** Фотоотчёт к акту (сдачи-приёмки / начала работ). */
+    photoReportFiles?: Array<{ file: Blob; fileName: string }>;
   }
 ): Promise<ContractDocumentSigningSessionCreated> {
   const form = new FormData();
@@ -140,6 +163,9 @@ export async function createPackageSigningSession(
   );
   for (const doc of input.documents) {
     form.append('files', doc.file, doc.fileName);
+  }
+  for (const photo of input.photoReportFiles ?? []) {
+    form.append('photoReportFiles', photo.file, photo.fileName);
   }
   if (input.customerName) form.append('customerName', input.customerName);
   if (input.customerPhone) form.append('customerPhone', input.customerPhone);
@@ -263,7 +289,7 @@ export async function markPublicSigningViewed(token: string): Promise<PublicSign
 
 export async function signPublicSigningSession(
   token: string,
-  body: { otpCode: string; signedName: string; consent: boolean }
+  body: { otpCode: string; signedName: string; consent: boolean; comment?: string }
 ): Promise<PublicSigningSession> {
   const res = await fetch(
     `${getApiBaseUrl()}/contract-document-signing/${encodeURIComponent(token)}/sign`,

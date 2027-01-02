@@ -75,6 +75,12 @@ services:
       REFRESH_COOKIE_NAME: ${REFRESH_COOKIE_NAME:-rt}
       REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
       REFRESH_COOKIE_DOMAIN: ${REFRESH_COOKIE_DOMAIN:-}
+      # 2FA: ключ шифрования секретов (не задан — выводится из JWT_SECRET) и подпись в аутентификаторе
+      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:-}
+      TWO_FACTOR_ISSUER: ${TWO_FACTOR_ISSUER:-}
+      # Онлайн-оплата платёжных ссылок (ЮKassa, необязательно)
+      YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
+      YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
       SITE_URL: ${SITE_URL:-http://localhost:3000}
       # Письма уходят в MailHog (просмотр: http://localhost:8025)
       MAIL_FROM: ${MAIL_FROM:-noreply@localhost}
@@ -107,6 +113,10 @@ services:
     environment:
       NODE_ENV: production
       API_INTERNAL_URL: http://backend:3001
+      # Домены квизов (через запятую) — middleware переписывает их на /quiz; в коде запасных доменов нет
+      QUIZ_DOMAINS: ${QUIZ_DOMAINS:-}
+      # Секрет для POST /api/revalidate без Bearer (CI, webhooks)
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
     depends_on:
       - backend
 

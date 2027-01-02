@@ -13,6 +13,7 @@ import { SigningStampService } from './finalize/signing-stamp.service';
 import { SigningPackageMarkerService } from './signing-package-marker.service';
 import { managerDisplayName, resolveContractorInfo } from './signing-contractor-info';
 import { sendSigningOtpEmail } from './signing-emails';
+import { normalizeSigningPhotoReport, type SigningPhotoReportItem } from './signing-photo-report';
 import { detectSigningStage, validateSigningStageCreation } from './stage/signing-stage';
 import { loadSignedStageTabIds } from './stage/signing-stage-evidence';
 import { SigningStageEffectsService } from './signing-stage-effects.service';
@@ -115,6 +116,8 @@ export class ContractDocumentSigningService {
     contractorSignatory?: string | null;
     /** QR-коды для оплаты (до 2) из карточки исполнителя; показываются заказчику на странице подписания. */
     paymentQrs?: Array<{ url: string; title?: string | null }> | null;
+    /** Фотоотчёт к акту (цифровая приёмка): показывается заказчику на странице подписания. */
+    photoReport?: SigningPhotoReportItem[] | null;
   }) {
     const pkg = await this.prisma.contractDocumentPackage.findFirst({
       where: { id: input.packageId, deletedAt: null },
@@ -200,6 +203,9 @@ export class ContractDocumentSigningService {
         contractorLabel,
         contractorSignatory,
         paymentQrs: normalizePaymentQrs(input.paymentQrs) as unknown as Prisma.InputJsonValue,
+        ...(input.photoReport?.length
+          ? { photoReport: input.photoReport as unknown as Prisma.InputJsonValue }
+          : {}),
         createdById: input.createdById,
       },
     });
@@ -271,6 +277,7 @@ export class ContractDocumentSigningService {
       customerPhone: session.customerPhone,
       customerName: session.customerName,
       documents,
+      photoReport: normalizeSigningPhotoReport(session.photoReport),
       emailSent,
     };
   }

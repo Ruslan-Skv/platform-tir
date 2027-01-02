@@ -30,6 +30,7 @@ export type AdminBellPushEvent =
   | 'measurement'
   | 'measurement_created'
   | 'contract_signing'
+  | 'payment_link'
   | 'contract_concluded_repair'
   | 'contract_concluded_windows'
   | 'contract_concluded_doors'
@@ -134,6 +135,7 @@ export class AdminBellPushService {
       notifyOnIncassations?: boolean;
       notifyOnSalesTotals?: boolean;
       notifyOnInstallerAdvanceSheets?: boolean;
+      notifyOnPaymentLinks?: boolean;
     },
     role: string,
   ) {
@@ -184,6 +186,8 @@ export class AdminBellPushService {
         return settings.notifyOnMeasurementCreated !== false;
       case 'contract_signing':
         return settings.notifyOnContractSigning !== false;
+      case 'payment_link':
+        return settings.notifyOnPaymentLinks !== false;
       case 'contract_concluded_repair':
         return settings.notifyOnContractConcludedRepair !== false;
       case 'contract_concluded_windows':

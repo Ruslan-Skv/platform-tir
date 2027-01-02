@@ -15,6 +15,7 @@ import { ADMIN_PRODUCTS_LIST_QUERY_KEY } from '@/shared/api/admin-products-list'
 import { fetchAdminWeatherstripsList } from '@/shared/api/admin-weatherstrips';
 import { getApiErrorMessage, isNetworkFetchError } from '@/shared/lib/api-error';
 import { apiFetch } from '@/shared/lib/api-fetch';
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 
 import { buildProductsListBackUrl } from '../list/products-list-filters-storage';
 import {
@@ -150,6 +151,8 @@ export function useProductEditPage({ productId }: ProductEditPageProps) {
   const { getAuthHeaders, user } = useAuth();
   const getAuthHeadersRef = useRef(getAuthHeaders);
   getAuthHeadersRef.current = getAuthHeaders;
+  // Название компании — для автоматического SEO-заголовка и описания товара
+  const { name: companyName } = useCompanyProfile();
   const fromCategory = searchParams.get('fromCategory') ?? '';
   const productsListBackUrl = useMemo(() => buildProductsListBackUrl(fromCategory), [fromCategory]);
   const copyProductUrl = useMemo(
@@ -916,10 +919,10 @@ export function useProductEditPage({ productId }: ProductEditPageProps) {
     const updates: { seoTitle?: string; seoDescription?: string } = {};
 
     if (shouldUpdateTitle) {
-      updates.seoTitle = generateSeoTitle(name, categoryName);
+      updates.seoTitle = generateSeoTitle(name, categoryName, companyName);
     }
     if (shouldUpdateDescription) {
-      updates.seoDescription = generateSeoDescription(name, categoryName);
+      updates.seoDescription = generateSeoDescription(name, categoryName, companyName);
     }
 
     return updates;

@@ -5,12 +5,10 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 
+import { TwoFactorChallenge } from '@/features/auth';
+import { type TwoFactorLoginStep, parseLoginResponse } from '@/shared/api/auth/two-factor';
 import { apiFetch } from '@/shared/lib/api-fetch';
-import {
-  type TokenLoginPayload,
-  getApiBaseUrl,
-  persistTokenResponse,
-} from '@/shared/lib/auth-session';
+import { getApiBaseUrl, persistTokenResponse } from '@/shared/lib/auth-session';
 
 import styles from './LoginPage.module.css';
 
@@ -23,6 +21,7 @@ function YandexCallbackContent() {
 
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState('');
+  const [twoFactorStep, setTwoFactorStep] = useState<TwoFactorLoginStep | null>(null);
 
   const processCallback = useCallback(async () => {
     if (errorParam) {
@@ -56,13 +55,19 @@ function YandexCallbackContent() {
         return;
       }
 
-      if (!data.access_token || !data.user) {
+      const parsed = parseLoginResponse(data);
+      if (!parsed) {
         setStatus('error');
         setErrorMessage('Некорректный ответ сервера');
         return;
       }
+      // На аккаунте включена двухфакторная аутентификация — второй шаг входа
+      if (parsed.kind === 'twoFactor') {
+        setTwoFactorStep(parsed.step);
+        return;
+      }
 
-      persistTokenResponse(data as TokenLoginPayload);
+      persistTokenResponse(parsed.payload);
 
       setStatus('success');
       router.replace('/profile');
@@ -75,6 +80,26 @@ function YandexCallbackContent() {
   useEffect(() => {
     processCallback();
   }, [processCallback]);
+
+  if (twoFactorStep) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.card}>
+          <div className={styles.header}>
+            <h1 className={styles.title}>Вход через Яндекс</h1>
+          </div>
+          <TwoFactorChallenge
+            step={twoFactorStep}
+            onCompleted={(payload) => {
+              persistTokenResponse(payload);
+              router.replace('/profile');
+            }}
+            onCancel={() => router.replace('/login')}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (status === 'error') {
     return (

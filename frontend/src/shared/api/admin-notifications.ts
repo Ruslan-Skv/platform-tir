@@ -36,6 +36,7 @@ export interface AdminNotificationsSettings {
   notifyOnMeasurements: boolean;
   notifyOnMeasurementCreated: boolean;
   notifyOnContractSigning: boolean;
+  notifyOnPaymentLinks: boolean;
   notifyOnContractConcludedRepair: boolean;
   notifyOnContractConcludedWindows: boolean;
   notifyOnContractConcludedDoors: boolean;
@@ -90,6 +91,7 @@ const MY_NOTIFY_EVENT_KEYS = [
   'notifyOnMeasurements',
   'notifyOnMeasurementCreated',
   'notifyOnContractSigning',
+  'notifyOnPaymentLinks',
   'notifyOnContractConcludedRepair',
   'notifyOnContractConcludedWindows',
   'notifyOnContractConcludedDoors',
@@ -290,6 +292,7 @@ export async function updateAdminNotificationsSettingsByUser(
     notifyOnMeasurements: data.notifyOnMeasurements,
     notifyOnMeasurementCreated: data.notifyOnMeasurementCreated,
     notifyOnContractSigning: data.notifyOnContractSigning,
+    notifyOnPaymentLinks: data.notifyOnPaymentLinks,
     notifyOnContractConcludedRepair: data.notifyOnContractConcludedRepair,
     notifyOnContractConcludedWindows: data.notifyOnContractConcludedWindows,
     notifyOnContractConcludedDoors: data.notifyOnContractConcludedDoors,
@@ -357,6 +360,7 @@ export async function updateAdminNotificationsSettings(
     notifyOnMeasurements: data.notifyOnMeasurements,
     notifyOnMeasurementCreated: data.notifyOnMeasurementCreated,
     notifyOnContractSigning: data.notifyOnContractSigning,
+    notifyOnPaymentLinks: data.notifyOnPaymentLinks,
     notifyOnContractConcludedRepair: data.notifyOnContractConcludedRepair,
     notifyOnContractConcludedWindows: data.notifyOnContractConcludedWindows,
     notifyOnContractConcludedDoors: data.notifyOnContractConcludedDoors,
@@ -905,6 +909,30 @@ export async function getAdminBellContractSigningNotifications(
     headers: getAdminAuthHeaders(),
   });
   if (!res.ok) throw new Error('Не удалось загрузить уведомления о подписании договоров');
+  const data = await res.json();
+  return Array.isArray(data) ? data : [];
+}
+
+export type AdminBellPaymentLinkNotification = {
+  id: string;
+  kind: 'notified' | 'paid';
+  kindLabel: string;
+  paymentLinkId: string;
+  packageId: string | null;
+  title: string;
+  message: string;
+  href: string;
+  occurredAt: string;
+};
+
+export async function getAdminBellPaymentLinkNotifications(
+  limit = 20
+): Promise<AdminBellPaymentLinkNotification[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  const res = await apiFetch(`${API_URL}/admin/notifications/bell/payment-links?${params}`, {
+    headers: getAdminAuthHeaders(),
+  });
+  if (!res.ok) throw new Error('Не удалось загрузить уведомления по платёжным ссылкам');
   const data = await res.json();
   return Array.isArray(data) ? data : [];
 }

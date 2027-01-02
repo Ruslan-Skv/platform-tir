@@ -12,6 +12,7 @@ import { PrismaService } from '../database/prisma.service';
 import { ContractSigningNotifyService } from './contract-signing-notify.service';
 import { SigningCompletionService } from './finalize/signing-completion.service';
 import { SigningPackageMarkerService } from './signing-package-marker.service';
+import { normalizeSigningPhotoReport } from './signing-photo-report';
 import { normalizePaymentQrs, sha256Hex } from './signing-session-dto';
 import {
   type SigningSessionDocumentMeta,
@@ -94,6 +95,10 @@ export class ContractDocumentSigningPublicService {
       signedAt: row.signedAt?.toISOString() ?? null,
       rejectedAt: row.rejectedAt?.toISOString() ?? null,
       signedName: row.signedName,
+      customerComment: row.customerComment ?? null,
+      /** Этап сессии: интерфейс подсказывает комментарий к приёмке для акта сдачи-приёмки. */
+      stage: detectSigningStage(documents).stage,
+      photoReport: normalizeSigningPhotoReport(row.photoReport),
       paymentQrs: normalizePaymentQrs(
         (Array.isArray(row.paymentQrs) ? row.paymentQrs : []) as Array<{
           url: string;
@@ -140,7 +145,7 @@ export class ContractDocumentSigningPublicService {
 
   async sign(
     token: string,
-    input: { otpCode: string; signedName: string; consent: boolean },
+    input: { otpCode: string; signedName: string; consent: boolean; comment?: string },
     meta: { ip?: string; userAgent?: string },
   ) {
     if (!input.consent) {
@@ -203,6 +208,7 @@ export class ContractDocumentSigningPublicService {
         signedName,
         signedIp: meta.ip?.slice(0, 64) || null,
         signedUserAgent: meta.userAgent?.slice(0, 500) || null,
+        customerComment: input.comment?.trim().slice(0, 1000) || null,
       },
     });
 
@@ -219,6 +225,7 @@ export class ContractDocumentSigningPublicService {
     const notifySigned = () =>
       this.signingNotify.onSessionEvent('signed', row, row.package.title ?? 'Договор', {
         signedName,
+        customerComment: updated.customerComment,
       });
 
     if (stageInfo.stage === 'CONTRACT') {

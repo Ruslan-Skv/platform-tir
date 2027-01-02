@@ -1,0 +1,248 @@
+{
+  "description": "Разряд мастера в договоре: дата якоря — прикрепление к заказ-наряду → самая ранняя ведомость → дата договора; разряд справочника на дату якоря по непрерывной шкале (до первого периода — первый, после последнего — последний).",
+  "frontend": "shared/lib/installer-grades (installerGradeAnchor, installerGradeOn, contractGradeAnchorIso)",
+  "backend": "installer-settlements/installer-grade-resolver (InstallerGradeResolver.anchorDateFor / gradeOn)",
+  "cases": [
+    {
+      "name": "записана дата прикрепления",
+      "form": {
+        "contract": {
+          "date": "01.02.2026"
+        },
+        "installerAttachedAt": {
+          "inst-1": "2026-03-10"
+        }
+      },
+      "sheetDates": {
+        "inst-1": "2026-03-05"
+      },
+      "installerId": "inst-1",
+      "periods": [
+        {
+          "dateFrom": null,
+          "dateTo": "2026-03-31",
+          "grade": "5 разряд"
+        },
+        {
+          "dateFrom": "2026-04-01",
+          "dateTo": null,
+          "grade": "6 разряд"
+        }
+      ],
+      "probes": [
+        "2026-03-31",
+        "2026-04-01"
+      ],
+      "expected": {
+        "anchor": {
+          "date": "2026-03-10",
+          "source": "attached"
+        },
+        "anchorGrade": "5 разряд",
+        "on": {
+          "2026-03-31": "5 разряд",
+          "2026-04-01": "6 разряд"
+        }
+      }
+    },
+    {
+      "name": "даты прикрепления нет — самая ранняя ведомость",
+      "form": {
+        "contract": {
+          "date": "01.02.2026"
+        }
+      },
+      "sheetDates": {
+        "inst-1": "2026-03-05"
+      },
+      "installerId": "inst-1",
+      "periods": [
+        {
+          "dateFrom": null,
+          "dateTo": "2026-03-04",
+          "grade": "4 разряд"
+        },
+        {
+          "dateFrom": "2026-03-05",
+          "dateTo": null,
+          "grade": "5 разряд"
+        }
+      ],
+      "probes": [
+        "2026-03-04",
+        "2026-03-05"
+      ],
+      "expected": {
+        "anchor": {
+          "date": "2026-03-05",
+          "source": "sheet"
+        },
+        "anchorGrade": "5 разряд",
+        "on": {
+          "2026-03-04": "4 разряд",
+          "2026-03-05": "5 разряд"
+        }
+      }
+    },
+    {
+      "name": "ни прикрепления, ни ведомости — дата договора дд.мм.гггг",
+      "form": {
+        "contract": {
+          "date": "15.01.2026"
+        },
+        "contractConcludedAt": "2026-01-20T10:00:00.000Z"
+      },
+      "sheetDates": {},
+      "installerId": "inst-1",
+      "periods": [
+        {
+          "dateFrom": null,
+          "dateTo": null,
+          "grade": "6 разряд"
+        }
+      ],
+      "probes": [
+        "2026-01-15"
+      ],
+      "expected": {
+        "anchor": {
+          "date": "2026-01-15",
+          "source": "contract"
+        },
+        "anchorGrade": "6 разряд",
+        "on": {
+          "2026-01-15": "6 разряд"
+        }
+      }
+    },
+    {
+      "name": "даты договора нет — дата подписания",
+      "form": {
+        "contract": {
+          "date": ""
+        },
+        "contractConcludedAt": "2026-01-20T10:00:00.000Z"
+      },
+      "sheetDates": {},
+      "installerId": "inst-1",
+      "periods": [
+        {
+          "dateFrom": "2026-01-21",
+          "dateTo": null,
+          "grade": "6 разряд"
+        }
+      ],
+      "probes": [
+        "2026-01-20",
+        "2026-01-21"
+      ],
+      "expected": {
+        "anchor": {
+          "date": "2026-01-20",
+          "source": "contract"
+        },
+        "anchorGrade": "6 разряд",
+        "on": {
+          "2026-01-20": "6 разряд",
+          "2026-01-21": "6 разряд"
+        }
+      }
+    },
+    {
+      "name": "дата договора в ISO, до первого периода — первый разряд",
+      "form": {
+        "contract": {
+          "date": "2026-02-05"
+        }
+      },
+      "sheetDates": {},
+      "installerId": "inst-2",
+      "periods": [
+        {
+          "dateFrom": "2026-02-10",
+          "dateTo": null,
+          "grade": "5 разряд"
+        }
+      ],
+      "probes": [
+        "2026-02-01",
+        "2026-02-10"
+      ],
+      "expected": {
+        "anchor": {
+          "date": "2026-02-05",
+          "source": "contract"
+        },
+        "anchorGrade": "5 разряд",
+        "on": {
+          "2026-02-01": "5 разряд",
+          "2026-02-10": "5 разряд"
+        }
+      }
+    },
+    {
+      "name": "дата прикрепления не в ISO — игнорируется, берётся ведомость",
+      "form": {
+        "contract": {
+          "date": "15.01.2026"
+        },
+        "installerAttachedAt": {
+          "inst-1": "05.03.2026"
+        }
+      },
+      "sheetDates": {
+        "inst-1": "2026-04-01"
+      },
+      "installerId": "inst-1",
+      "periods": [
+        {
+          "dateFrom": null,
+          "dateTo": "2026-03-31",
+          "grade": "4 разряд"
+        },
+        {
+          "dateFrom": "2026-04-01",
+          "dateTo": null,
+          "grade": "6 разряд"
+        }
+      ],
+      "probes": [
+        "2026-04-01"
+      ],
+      "expected": {
+        "anchor": {
+          "date": "2026-04-01",
+          "source": "sheet"
+        },
+        "anchorGrade": "6 разряд",
+        "on": {
+          "2026-04-01": "6 разряд"
+        }
+      }
+    },
+    {
+      "name": "у мастера нет истории разряда",
+      "form": {
+        "contract": {
+          "date": "15.01.2026"
+        }
+      },
+      "sheetDates": {},
+      "installerId": "inst-3",
+      "periods": [],
+      "probes": [
+        "2026-01-15"
+      ],
+      "expected": {
+        "anchor": {
+          "date": "2026-01-15",
+          "source": "contract"
+        },
+        "anchorGrade": null,
+        "on": {
+          "2026-01-15": null
+        }
+      }
+    }
+  ]
+}

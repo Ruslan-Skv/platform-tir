@@ -1,11 +1,11 @@
 import { notFound } from 'next/navigation';
 
 import { isNotFoundApiError } from '@/shared/lib/api-error';
+import { siteOriginFromEnv } from '@/shared/lib/seo';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import type { ParsedCatalogSearchParams } from '@/views/catalog/lib/catalog-search-params';
 import { getCatalogPageCached } from '@/views/catalog/lib/get-catalog-page-cached';
 
-const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL || 'https://601270.ru';
 const DEFAULT_SSR_LIMIT = 15;
 
 export function searchParamsRecordToQueryString(
@@ -46,7 +46,9 @@ export async function loadCatalogRoutePage(options: {
   if (options.parsed.page > 1) canonicalQs.set('page', String(options.parsed.page));
   if (options.parsed.branch) canonicalQs.set('branch', options.parsed.branch);
   const canonicalQuery = canonicalQs.toString();
-  const listUrl = `${SITE_ORIGIN}${options.pathname}${canonicalQuery ? `?${canonicalQuery}` : ''}`;
+  // Домен сайта из NEXT_PUBLIC_SITE_URL; без него ссылка остаётся относительной
+  const siteOrigin = siteOriginFromEnv();
+  const listUrl = `${siteOrigin}${options.pathname}${canonicalQuery ? `?${canonicalQuery}` : ''}`;
 
   return {
     initialPage,

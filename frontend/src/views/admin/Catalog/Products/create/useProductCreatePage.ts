@@ -12,6 +12,7 @@ import { fetchAdminManufacturersList } from '@/shared/api/admin-manufacturers';
 import { fetchAdminWeatherstripsList } from '@/shared/api/admin-weatherstrips';
 import { getApiErrorMessage, isNetworkFetchError } from '@/shared/lib/api-error';
 import { apiFetch } from '@/shared/lib/api-fetch';
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 
 import { useProductEditSaveButton } from '../edit/hooks/useProductEditSaveButton';
 import {
@@ -141,6 +142,8 @@ export function useProductCreatePage({
   const { getAuthHeaders } = useAuth();
   const getAuthHeadersRef = useRef(getAuthHeaders);
   getAuthHeadersRef.current = getAuthHeaders;
+  // Название компании — для автоматического SEO-заголовка и описания товара
+  const { name: companyName } = useCompanyProfile();
   const [saving, setSaving] = useState(false);
   const [fetchingPrice, setFetchingPrice] = useState(false);
   const [error, setError] = useState<string | null>(initialCopyError);
@@ -858,10 +861,10 @@ export function useProductCreatePage({
     const updates: { seoTitle?: string; seoDescription?: string } = {};
 
     if (shouldUpdateTitle) {
-      updates.seoTitle = generateSeoTitle(name, categoryName);
+      updates.seoTitle = generateSeoTitle(name, categoryName, companyName);
     }
     if (shouldUpdateDescription) {
-      updates.seoDescription = generateSeoDescription(name, categoryName);
+      updates.seoDescription = generateSeoDescription(name, categoryName, companyName);
     }
 
     return updates;

@@ -77,7 +77,7 @@ export class SubmitFromCartDto {
   deliveryHasElevator?: boolean;
 
   @ApiPropertyOptional({
-    description: 'Расстояние от Мурманска, км (при доставке за пределами города)',
+    description: 'Расстояние от базового города компании, км (при доставке за его пределами)',
   })
   @IsOptional()
   @IsNumber()

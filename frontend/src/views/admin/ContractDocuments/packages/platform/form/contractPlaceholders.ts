@@ -101,6 +101,20 @@ export const PACKAGE_CONTRACT_PLACEHOLDER_GROUPS: PackageContractPlaceholderGrou
     ],
   },
   {
+    title: 'Компания (профиль экземпляра — «Настройки → Компания и бренд»)',
+    items: [
+      { path: 'company.name', label: 'Название компании' },
+      { path: 'company.shortName', label: 'Короткое название' },
+      { path: 'company.domain', label: 'Домен сайта без протокола' },
+      { path: 'company.siteUrl', label: 'Адрес сайта с протоколом' },
+      { path: 'company.email', label: 'E-mail компании' },
+      { path: 'company.phone', label: 'Телефон компании' },
+      { path: 'company.city', label: 'Город' },
+      { path: 'company.inCity', label: 'Город в предложном падеже («в Мурманске»)' },
+      { path: 'company.privacyPolicyUrl', label: 'Адрес Политики конфиденциальности' },
+    ],
+  },
+  {
     title: 'Объект',
     items: [
       { path: 'object.objectAddress', label: 'Адрес объекта' },

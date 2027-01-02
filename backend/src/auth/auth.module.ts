@@ -5,6 +5,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { OriginGuard } from '../common/guards/origin.guard';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
+import { AuthTwoFactorController } from './auth-two-factor.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { LocalStrategy } from './strategies/local.strategy';
 import { UsersModule } from '../users/users.module';
@@ -13,6 +14,10 @@ import { YandexAuthService } from './yandex-auth.service';
 import { SberAuthService } from './sber-auth.service';
 import { AuthSettingsService } from './auth-settings.service';
 import { RefreshCookieService } from './refresh-cookie.service';
+import { LoginAuditService } from './login-audit/login-audit.service';
+import { AuthSecuritySweepService } from './login-audit/auth-security-sweep.service';
+import { TwoFactorCryptoService } from './two-factor/two-factor-crypto.service';
+import { TwoFactorService } from './two-factor/two-factor.service';
 
 @Module({
   imports: [
@@ -30,7 +35,7 @@ import { RefreshCookieService } from './refresh-cookie.service';
       inject: [ConfigService],
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, AuthTwoFactorController],
   providers: [
     AuthService,
     PasswordResetMailService,
@@ -41,7 +46,11 @@ import { RefreshCookieService } from './refresh-cookie.service';
     JwtStrategy,
     LocalStrategy,
     OriginGuard,
+    LoginAuditService,
+    AuthSecuritySweepService,
+    TwoFactorCryptoService,
+    TwoFactorService,
   ],
-  exports: [AuthService, AuthSettingsService],
+  exports: [AuthService, AuthSettingsService, TwoFactorService, LoginAuditService],
 })
 export class AuthModule {}

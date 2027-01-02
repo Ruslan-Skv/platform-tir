@@ -158,6 +158,13 @@ export class UpdateMyAdminNotificationDeliveryDto {
   @IsBoolean()
   notifyOnContractSigning?: boolean;
 
+  @ApiPropertyOptional({
+    description: 'Платёжные ссылки (заказчик сообщил об оплате / оплатил онлайн)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  notifyOnPaymentLinks?: boolean;
+
   @ApiPropertyOptional({ description: 'Личное переопределение: договор подписан — Ремонт' })
   @IsOptional()
   @IsBoolean()

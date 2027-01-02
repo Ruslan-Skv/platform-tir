@@ -10,7 +10,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -19,7 +19,16 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import type { RequestWithUser } from '../common/types/request-with-user.types';
 import { ContractDocumentSigningService } from './contract-document-signing.service';
 import { SigningCompletionService } from './finalize/signing-completion.service';
+import {
+  persistSigningPhotoReport,
+  signingStageAllowsPhotoReport,
+  validateSigningPhotoFiles,
+} from './signing-photo-report';
 import { persistSigningSessionDocuments } from './signing-session-documents';
+import { detectSigningStage } from './stage/signing-stage';
+
+const UPLOAD_FIELD_DOCUMENTS = 'files';
+const UPLOAD_FIELD_PHOTOS = 'photoReportFiles';
 
 const CRM_ROLES = [
   'SUPER_ADMIN',
@@ -68,17 +77,20 @@ export class ContractDocumentSigningAdminController {
 
   @Post(':packageId/signing-sessions')
   @UseInterceptors(
-    FilesInterceptor('files', 20, {
+    // Одна точка входа для двух полей: documents — «files», фотоотчёт — «photoReportFiles».
+    AnyFilesInterceptor({
       storage: memoryStorage(),
-      limits: { fileSize: 25 * 1024 * 1024 },
+      limits: { fileSize: 25 * 1024 * 1024, files: 32 },
     }),
   )
   async create(
     @Param('packageId') packageId: string,
-    @UploadedFiles() files: Express.Multer.File[],
+    @UploadedFiles() uploaded: Express.Multer.File[],
     @Body() body: CreateBody,
     @Req() req: RequestWithUser,
   ) {
+    const files = (uploaded ?? []).filter((f) => f.fieldname === UPLOAD_FIELD_DOCUMENTS);
+    const photoFiles = (uploaded ?? []).filter((f) => f.fieldname === UPLOAD_FIELD_PHOTOS);
     let metas: Array<{
       tabId: string;
       label: string;
@@ -129,7 +141,20 @@ export class ContractDocumentSigningAdminController {
     }
     // До записи файлов на диск: смета «Ремонта» + правила этапов подписания.
     await this.signing.assertCanCreateSigningSession(packageId, metas);
-    const docs = persistSigningSessionDocuments(packageId, metas, files || []);
+    // Фотоотчёт (цифровая приёмка) — только к актам; формат проверяем по содержимому.
+    if (photoFiles.length) {
+      const stageInfo = detectSigningStage(metas);
+      if (!signingStageAllowsPhotoReport(stageInfo.stage)) {
+        throw new BadRequestException(
+          'Фотоотчёт прикрепляется к акту сдачи-приёмки или акту начала работ — выберите акт в составе документов.',
+        );
+      }
+      validateSigningPhotoFiles(photoFiles);
+    }
+    const docs = persistSigningSessionDocuments(packageId, metas, files);
+    const photoReport = photoFiles.length
+      ? await persistSigningPhotoReport(packageId, photoFiles)
+      : [];
     const expiresInDays = body.expiresInDays ? Number(body.expiresInDays) : undefined;
     const sendEmail = body.sendEmail === '1' || body.sendEmail === 'true';
     return this.signing.createSession({
@@ -145,6 +170,7 @@ export class ContractDocumentSigningAdminController {
       contractorLabel: body.contractorLabel?.trim().slice(0, 300) || null,
       contractorSignatory: body.contractorSignatory?.trim().slice(0, 300) || null,
       paymentQrs,
+      photoReport,
     });
   }
 

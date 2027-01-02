@@ -13,7 +13,7 @@ import {
   remoteSigningStatusLabel,
   signPublicSigningSession,
 } from '@/shared/api/contract-documents/admin-contract-document-signing';
-import { publicUploadUrl } from '@/shared/lib/public-upload-url';
+import { publicUploadUrl, uploadImageUrl } from '@/shared/lib/public-upload-url';
 
 import styles from './ContractDocumentSignPage.module.css';
 
@@ -35,6 +35,7 @@ export function ContractDocumentSignPageView() {
   const [otpCode, setOtpCode] = useState('');
   const [signedName, setSignedName] = useState('');
   const [consent, setConsent] = useState(false);
+  const [comment, setComment] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [showReject, setShowReject] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -89,6 +90,7 @@ export function ContractDocumentSignPageView() {
         otpCode: otpCode.trim(),
         signedName: signedName.trim(),
         consent,
+        comment: comment.trim() || undefined,
       });
       setSession(next);
     } catch (err) {
@@ -139,6 +141,8 @@ export function ContractDocumentSignPageView() {
   }
 
   const statusLabel = remoteSigningStatusLabel(session.status) || session.status;
+  const photos = session.photoReport ?? [];
+  const isAcceptance = session.stage === 'ACT_ACCEPTANCE';
 
   return (
     <div className={styles.container}>
@@ -175,6 +179,33 @@ export function ContractDocumentSignPageView() {
           </li>
         ))}
       </ul>
+
+      {photos.length > 0 ? (
+        <section className={styles.photoReport} aria-label="Фотоотчёт">
+          <h2 className={styles.sectionTitle}>Фотоотчёт</h2>
+          <p className={styles.hint}>
+            Снимки выполненных работ. Нажмите на фото, чтобы открыть в полном размере.
+          </p>
+          <ul className={styles.photoGrid}>
+            {photos.map((photo) => (
+              <li key={photo.fileUrl}>
+                <a
+                  href={publicUploadUrl(photo.fileUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={photo.fileName}
+                >
+                  <img
+                    src={uploadImageUrl(photo.fileUrl, 640)}
+                    alt={photo.fileName}
+                    loading="lazy"
+                  />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {session.paymentQrs && session.paymentQrs.length > 0 ? (
         <div className={styles.paymentQrList} aria-label="Оплата по QR-коду">
@@ -222,6 +253,12 @@ export function ContractDocumentSignPageView() {
           Документы подписаны
           {session.signedName ? ` (${session.signedName})` : ''}.
           {session.signedAt ? ` ${new Date(session.signedAt).toLocaleString('ru-RU')}` : null}
+          {session.customerComment ? (
+            <>
+              <br />
+              Ваш комментарий: {session.customerComment}
+            </>
+          ) : null}
         </div>
       ) : null}
 
@@ -259,6 +296,19 @@ export function ContractDocumentSignPageView() {
                 placeholder="6 цифр из сообщения"
               />
             </div>
+            {isAcceptance ? (
+              <div className={styles.field}>
+                <label htmlFor="sign-comment">Комментарий к приёмке (необязательно)</label>
+                <textarea
+                  id="sign-comment"
+                  rows={3}
+                  maxLength={1000}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  placeholder="Замечания — если работы приняты с оговорками"
+                />
+              </div>
+            ) : null}
             <label className={styles.consent}>
               <input
                 type="checkbox"

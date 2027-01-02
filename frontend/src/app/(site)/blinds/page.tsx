@@ -1,4 +1,8 @@
+import { notFound } from 'next/navigation';
+
 import { fetchBlindsSection } from '@/shared/api/blinds';
+import { fetchSitePublicModules } from '@/shared/api/site-public';
+import { isModuleDisabled } from '@/shared/lib/instance-modules';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import { BlindsPage } from '@/views/blinds/ui/BlindsPage';
 import { BlindsFaqJsonLd } from '@/views/blinds/ui/BlindsPage/BlindsFaqJsonLd';
@@ -6,6 +10,8 @@ import { BlindsFaqJsonLd } from '@/views/blinds/ui/BlindsPage/BlindsFaqJsonLd';
 export const revalidate = 60;
 
 export default async function BlindsRoutePage() {
+  // Раздел выключен в «Настройки → Модули экземпляра» — страница не существует
+  if (isModuleDisabled(await fetchSitePublicModules(), 'blinds')) notFound();
   const initialData = await fetchBlindsSection(getServerApiBaseUrl());
 
   return (
@@ -17,6 +23,9 @@ export default async function BlindsRoutePage() {
 }
 
 export async function generateMetadata() {
+  if (isModuleDisabled(await fetchSitePublicModules(), 'blinds')) {
+    return { title: 'Страница не найдена' };
+  }
   const data = await fetchBlindsSection(getServerApiBaseUrl());
   const settings = data?.settings;
   return {

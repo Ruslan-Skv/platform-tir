@@ -15,7 +15,7 @@ export interface QuizAdminConfig {
 export const MEBEL_QUIZ_ADMIN_CONFIG: QuizAdminConfig = {
   slug: 'mebel',
   pageTitle: 'Квиз — Мебель на заказ',
-  domainPlaceholder: 'mebel-na-zakaz-51.ru',
+  domainPlaceholder: 'kviz-mebel.example.ru',
   primaryStepKey: 'furniture_type',
   primaryFilterLabel: 'Все типы мебели',
   prefillHint: 'Для рекламы на кухни: ?type=kitchen — пропускает шаг выбора типа мебели.',
@@ -24,7 +24,7 @@ export const MEBEL_QUIZ_ADMIN_CONFIG: QuizAdminConfig = {
 export const REMONT_QUIZ_ADMIN_CONFIG: QuizAdminConfig = {
   slug: 'remont',
   pageTitle: 'Квиз — Ремонт и отделка',
-  domainPlaceholder: 'remont-kvartir-51.ru',
+  domainPlaceholder: 'kviz-remont.example.ru',
   primaryStepKey: 'service_direction',
   primaryFilterLabel: 'Все направления',
   prefillHint:

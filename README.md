@@ -7,22 +7,26 @@
 - `/backend` — NestJS API (PostgreSQL, Elasticsearch, Prisma)
 - `/nginx` — конфигурация reverse proxy для production
 - `/scripts` — скрипты деплоя (SSL, бэкап)
+- `/deploy` — флот экземпляров: общий edge-nginx и сценарии создания/обновления компании (см. [deploy/README.md](deploy/README.md))
 - `/docs` — документация
 
 ## Документация
 
 | Документ | Содержание |
 |----------|------------|
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Production-деплой |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Production-деплой первого экземпляра |
+| [deploy/README.md](deploy/README.md) | Несколько компаний на одном сервере: экземпляр на компанию, бренд и модули — из профиля компании |
 | [DOCKER.md](DOCKER.md) | Локальная разработка в Docker |
 | [docs/CATALOG.md](docs/CATALOG.md) | **Каталог товаров** — API, SSR, фильтры, SEO, кэш |
 | [docs/TESTING.md](docs/TESTING.md) | Тестирование |
 | [docs/PWA.md](docs/PWA.md) | PWA |
+| [docs/CRM-WORKFLOWS.md](docs/CRM-WORKFLOWS.md) | Договоры и CRM на расстоянии: ЭП-подписание, фотоотчёт к акту, платёжные ссылки (ЮKassa), заявка → замер, импорт из Excel, паритет формул |
 
 ## Быстрый старт
 
 **Локальная разработка:** `DOCKER.md`  
-**Деплой на сервер:** `DEPLOYMENT.md`
+**Деплой на сервер:** `DEPLOYMENT.md`  
+**Новая компания на этом же сервере (отдельный экземпляр):** `deploy/README.md`
 
 ## Подсчёт строк кода
 

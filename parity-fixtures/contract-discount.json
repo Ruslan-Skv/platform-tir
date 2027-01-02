@@ -1,0 +1,353 @@
+{
+  "description": "Эффективный процент скидки договора и Д/с: режим «рубли» пересчитывается от итога сметы (только snapshot.total > 0), иначе поле %; своя скидка Д/с замещает договорную (INHERIT).",
+  "frontend": "resolveContractDiscount / resolveAddendumSlotDiscount / applyPackageContractDiscountToAmount (platform/form/packageContractDiscount.ts)",
+  "backend": "contract-document-packages/shared/package-discount.ts (список договоров, конвейер оплат, начисления мастерам, синхронизация з/п)",
+  "cases": [
+    {
+      "name": "проценты",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "10"
+      },
+      "estimateTotal": 100000,
+      "expected": {
+        "contractPercent": 10,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "запятая как десятичный разделитель",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "5,5"
+      },
+      "estimateTotal": 100000,
+      "expected": {
+        "contractPercent": 5.5,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "больше 100 обрезается до 100",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": " 150 "
+      },
+      "estimateTotal": 100000,
+      "expected": {
+        "contractPercent": 100,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "отрицательный процент — 0",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "-5"
+      },
+      "estimateTotal": 100000,
+      "expected": {
+        "contractPercent": 0,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "не число — 0",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "abc"
+      },
+      "estimateTotal": 100000,
+      "expected": {
+        "contractPercent": 0,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "пусто — 0",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": ""
+      },
+      "estimateTotal": 100000,
+      "expected": {
+        "contractPercent": 0,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "экспоненциальная запись читается как Number",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "1e1"
+      },
+      "estimateTotal": 100000,
+      "expected": {
+        "contractPercent": 10,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "без режима — проценты",
+      "contract": {
+        "discountPercent": "12"
+      },
+      "estimateTotal": 100000,
+      "expected": {
+        "contractPercent": 12,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "рубли от итога сметы",
+      "contract": {
+        "discountType": "AMOUNT",
+        "discountAmount": "10000",
+        "discountPercent": "0"
+      },
+      "estimateTotal": 40000,
+      "expected": {
+        "contractPercent": 25,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "рубли, смета не прикреплена — 0",
+      "contract": {
+        "discountType": "AMOUNT",
+        "discountAmount": "10000"
+      },
+      "estimateTotal": null,
+      "expected": {
+        "contractPercent": 0,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "рубли не меньше базы — 100",
+      "contract": {
+        "discountType": "AMOUNT",
+        "discountAmount": "50000"
+      },
+      "estimateTotal": 40000,
+      "expected": {
+        "contractPercent": 100,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "рубли с разделителем групп",
+      "contract": {
+        "discountType": "AMOUNT",
+        "discountAmount": "1 000"
+      },
+      "estimateTotal": 40000,
+      "expected": {
+        "contractPercent": 2.5,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "нулевые рубли — 0",
+      "contract": {
+        "discountType": "AMOUNT",
+        "discountAmount": 0
+      },
+      "estimateTotal": 40000,
+      "expected": {
+        "contractPercent": 0,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "рубли с пояснением «руб.» не читаются (Number), как поле формы",
+      "contract": {
+        "discountType": "AMOUNT",
+        "discountAmount": "1000 руб."
+      },
+      "estimateTotal": 10000,
+      "expected": {
+        "contractPercent": 0,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "рубли дают дробный процент",
+      "contract": {
+        "discountType": "AMOUNT",
+        "discountAmount": 3333
+      },
+      "estimateTotal": 10000,
+      "expected": {
+        "contractPercent": 33.33,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "база нулевая — 0",
+      "contract": {
+        "discountType": "AMOUNT",
+        "discountAmount": 1000
+      },
+      "estimateTotal": 0,
+      "expected": {
+        "contractPercent": 0,
+        "slotPercents": []
+      }
+    },
+    {
+      "name": "Д/с наследует договорную скидку",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "10"
+      },
+      "estimateTotal": 100000,
+      "slots": [
+        {
+          "discountType": "INHERIT",
+          "snapshotTotal": 5000
+        }
+      ],
+      "expected": {
+        "contractPercent": 10,
+        "slotPercents": [
+          10
+        ]
+      }
+    },
+    {
+      "name": "Д/с без признака режима наследует договорную (поле % игнорируется)",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "10"
+      },
+      "estimateTotal": 100000,
+      "slots": [
+        {
+          "discountPercent": "99",
+          "snapshotTotal": 5000
+        }
+      ],
+      "expected": {
+        "contractPercent": 10,
+        "slotPercents": [
+          10
+        ]
+      }
+    },
+    {
+      "name": "своя процентная скидка Д/с замещает договорную",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "10"
+      },
+      "estimateTotal": 100000,
+      "slots": [
+        {
+          "discountType": "PERCENT",
+          "discountPercent": "15"
+        }
+      ],
+      "expected": {
+        "contractPercent": 10,
+        "slotPercents": [
+          15
+        ]
+      }
+    },
+    {
+      "name": "скидка Д/с в рублях — от итога работ Д/с",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "10"
+      },
+      "estimateTotal": 100000,
+      "slots": [
+        {
+          "discountType": "AMOUNT",
+          "discountAmount": "5000",
+          "snapshotTotal": 20000
+        }
+      ],
+      "expected": {
+        "contractPercent": 10,
+        "slotPercents": [
+          25
+        ]
+      }
+    },
+    {
+      "name": "скидка Д/с в рублях, итог Д/с пуст — 0",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "10"
+      },
+      "estimateTotal": 100000,
+      "slots": [
+        {
+          "discountType": "AMOUNT",
+          "discountAmount": "5000",
+          "snapshotTotal": 0
+        }
+      ],
+      "expected": {
+        "contractPercent": 10,
+        "slotPercents": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "скидка Д/с в рублях, договор в рублях (своя не зависит от договора)",
+      "contract": {
+        "discountType": "AMOUNT",
+        "discountAmount": "20000"
+      },
+      "estimateTotal": 100000,
+      "slots": [
+        {
+          "discountType": "AMOUNT",
+          "discountAmount": "5000",
+          "snapshotTotal": 20000
+        }
+      ],
+      "expected": {
+        "contractPercent": 20,
+        "slotPercents": [
+          25
+        ]
+      }
+    },
+    {
+      "name": "несколько Д/с: каждая со своей скидкой",
+      "contract": {
+        "discountType": "PERCENT",
+        "discountPercent": "10"
+      },
+      "estimateTotal": 100000,
+      "slots": [
+        {
+          "discountType": "INHERIT",
+          "snapshotTotal": 1000
+        },
+        {
+          "discountType": "PERCENT",
+          "discountPercent": "0"
+        },
+        {
+          "discountType": "AMOUNT",
+          "discountAmount": "2500",
+          "snapshotTotal": 5000
+        }
+      ],
+      "expected": {
+        "contractPercent": 10,
+        "slotPercents": [
+          10,
+          0,
+          50
+        ]
+      }
+    }
+  ]
+}

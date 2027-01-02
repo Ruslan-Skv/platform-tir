@@ -19,6 +19,7 @@ import { AdminBellMessengerFeedService } from './admin-bell-messenger-feed.servi
 import { AdminBellRemoteHelpFeedService } from './services/admin-bell-remote-help-feed.service';
 import { AdminBellKanbanFeedService } from './admin-bell-kanban-feed.service';
 import { AdminBellContractSigningFeedService } from './services/admin-bell-contract-signing-feed.service';
+import { AdminBellPaymentLinkFeedService } from './services/admin-bell-payment-link-feed.service';
 import { AdminBellContractConcludedFeedService } from './services/admin-bell-contract-concluded-feed.service';
 import { AdminExternalNotifyService } from '../external-notify/admin-external-notify.service';
 import { AdminNotificationsController } from './admin-notifications.controller';
@@ -49,6 +50,7 @@ import { AdminNotificationsService } from './admin-notifications.service';
     AdminBellRemoteHelpFeedService,
     AdminBellContractSigningFeedService,
     AdminBellContractConcludedFeedService,
+    AdminBellPaymentLinkFeedService,
   ],
   exports: [AdminNotificationsService, BellPushModule],
 })

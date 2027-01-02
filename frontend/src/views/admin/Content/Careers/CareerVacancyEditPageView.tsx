@@ -186,7 +186,7 @@ export function CareerVacancyEditPageView({ vacancyId }: CareerVacancyEditPageVi
             type="email"
             value={form.contactEmail}
             onChange={(e) => updateField('contactEmail', e.target.value)}
-            placeholder="skvirya@mail.ru"
+            placeholder="hr@example.ru"
           />
         </label>
 

@@ -13,6 +13,12 @@ export class SignContractDocumentDto {
 
   @IsBoolean()
   consent!: boolean;
+
+  /** Комментарий заказчика при подписании (например, замечания к приёмке). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  comment?: string;
 }
 
 export class RejectContractDocumentDto {

@@ -30,18 +30,14 @@ export interface SocialLinks {
   vk: SocialLink;
 }
 
-/** Локация компании в шапке публичного сайта: иконка локации + этот город. */
-export const COMPANY_LOCATION = 'г. Мурманск';
-
-export const companyInfo: CompanyInfo = {
-  workingHours: {
-    weekdays: 'пн-пт: 11-19',
-    saturday: 'сб: 12-16',
-    sunday: 'вс: выходной',
-  },
-  phone: '8 (8152) 60-12-70',
-  email: 'skvirya@mail.ru',
-  developer: 'ИП Сквиря Р.В.',
+/**
+ * Пустой режим работы — подставляется, пока общий график из подвала не загрузился.
+ * Контакты и название компании — не здесь, а в профиле («Настройки → Компания и бренд»).
+ */
+export const EMPTY_WORKING_HOURS: CompanyInfo['workingHours'] = {
+  weekdays: '',
+  saturday: '',
+  sunday: '',
 };
 
 export const footerSections: FooterSection[] = [
@@ -66,12 +62,3 @@ export const footerSections: FooterSection[] = [
     ],
   },
 ];
-
-export const socialLinks: SocialLinks = {
-  vk: {
-    name: 'ВКонтакте',
-    href: 'https://vk.com/pskpobeda',
-    icon: '/images/icons-vk.png',
-    ariaLabel: 'ВКонтакте',
-  },
-};

@@ -1,0 +1,423 @@
+{
+  "description": "Сумма к оплате по пакету: договор + итог Д/с (ремонт — поле «Стоимость дог.»; окон/двери/потолки — работы со скидкой + изделия).",
+  "frontend": "computePackagePayableBreakdown (platform/payments/packagePaymentTotals.ts)",
+  "backend": "computePayableBreakdown (contract-document-packages/list-pipeline/package-list-pipeline-status.ts)",
+  "cases": [
+    {
+      "name": "ремонт: только сумма договора",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "350 000"
+        }
+      },
+      "expected": {
+        "mainContractRub": 350000,
+        "addendumTotalsRub": [],
+        "grandTotalRub": 350000
+      }
+    },
+    {
+      "name": "ремонт: Д/с с исключениями наследует скидку договора",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "90 000",
+          "discountPercent": "10"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 20000,
+              "rooms": []
+            },
+            "excludedSnapshot": {
+              "total": 5000,
+              "rooms": []
+            }
+          }
+        ]
+      },
+      "expected": {
+        "mainContractRub": 90000,
+        "addendumTotalsRub": [
+          {
+            "slotIndex1": 1,
+            "totalRub": 13500
+          }
+        ],
+        "grandTotalRub": 103500
+      }
+    },
+    {
+      "name": "ремонт: Д/с-уменьшение (исключений больше) — отрицательный итог без скидки",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "90 000",
+          "discountPercent": "10"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 5000,
+              "rooms": []
+            },
+            "excludedSnapshot": {
+              "total": 12000,
+              "rooms": []
+            }
+          }
+        ]
+      },
+      "expected": {
+        "mainContractRub": 90000,
+        "addendumTotalsRub": [
+          {
+            "slotIndex1": 1,
+            "totalRub": -7000
+          }
+        ],
+        "grandTotalRub": 83000
+      }
+    },
+    {
+      "name": "ремонт: скидка Д/с в рублях пересчитывается от итога работ Д/с",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "90 000",
+          "discountPercent": "0"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 40000,
+              "rooms": []
+            },
+            "discountType": "AMOUNT",
+            "discountAmount": "10 000",
+            "discountPercent": "25"
+          }
+        ]
+      },
+      "expected": {
+        "mainContractRub": 90000,
+        "addendumTotalsRub": [
+          {
+            "slotIndex1": 1,
+            "totalRub": 30000
+          }
+        ],
+        "grandTotalRub": 120000
+      }
+    },
+    {
+      "name": "ремонт: итог Д/с округляется до целых рублей",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "10 000",
+          "discountPercent": "10"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 1283,
+              "rooms": []
+            },
+            "excludedSnapshot": {
+              "total": 0,
+              "rooms": []
+            }
+          }
+        ]
+      },
+      "expected": {
+        "mainContractRub": 10000,
+        "addendumTotalsRub": [
+          {
+            "slotIndex1": 1,
+            "totalRub": 1155
+          }
+        ],
+        "grandTotalRub": 11155
+      }
+    },
+    {
+      "name": "ремонт: сумма договора не читается — итог неизвестен, Д/с считаются",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "abc",
+          "discountPercent": "10"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 1000,
+              "rooms": []
+            }
+          }
+        ]
+      },
+      "expected": {
+        "mainContractRub": null,
+        "addendumTotalsRub": [
+          {
+            "slotIndex1": 1,
+            "totalRub": 900
+          }
+        ],
+        "grandTotalRub": null
+      }
+    },
+    {
+      "name": "ремонт: сумма с копейками и разделителями",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "1 234 567,50"
+        }
+      },
+      "expected": {
+        "mainContractRub": 1234567.5,
+        "addendumTotalsRub": [],
+        "grandTotalRub": 1234567.5
+      }
+    },
+    {
+      "name": "окна: работы со скидкой + спецификация + Д/с со строками изменений",
+      "kind": "WINDOWS",
+      "formData": {
+        "contract": {
+          "totalAmount": "0",
+          "discountPercent": "10"
+        },
+        "estimate": {
+          "snapshot": {
+            "total": 100000,
+            "rooms": []
+          }
+        },
+        "productSpecificationAmount": "50 000",
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "snapshot": {
+              "total": 10000,
+              "rooms": []
+            },
+            "excludedSnapshot": {
+              "total": 2000,
+              "rooms": []
+            },
+            "specificationAddedLines": [
+              {
+                "name": "Подоконник",
+                "quantity": "3",
+                "price": "2000"
+              }
+            ],
+            "specificationExcludedLines": []
+          }
+        ]
+      },
+      "expected": {
+        "mainContractRub": 140000,
+        "addendumTotalsRub": [
+          {
+            "slotIndex1": 1,
+            "totalRub": 13200
+          }
+        ],
+        "grandTotalRub": 153200
+      }
+    },
+    {
+      "name": "потолки: наценка без «Товара» при goodsNoMarkup, затем скидка спецификации",
+      "kind": "CEILINGS",
+      "formData": {
+        "contract": {
+          "totalAmount": "0",
+          "discountPercent": "0"
+        },
+        "estimate": {
+          "snapshot": {
+            "total": 0,
+            "rooms": []
+          }
+        },
+        "ceilingsSpecification": {
+          "extraMarkupPercent": "15",
+          "discountPercent": "5",
+          "goodsNoMarkup": true,
+          "ceilings": [
+            {
+              "fabrics": [
+                {
+                  "qtyM2": "20",
+                  "unitPrice": "500"
+                }
+              ],
+              "tapes": [
+                {
+                  "qtyM": "30",
+                  "unitPrice": "150"
+                }
+              ],
+              "profiles": [
+                {
+                  "qty": "40",
+                  "unitPrice": "200"
+                }
+              ],
+              "extras": [
+                {
+                  "name": "Углы",
+                  "qty": "8",
+                  "unitPrice": ""
+                }
+              ],
+              "goods": [
+                {
+                  "name": "Светильник",
+                  "qty": "4",
+                  "unitPrice": "1500"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "expected": {
+        "mainContractRub": 30281.25,
+        "addendumTotalsRub": [],
+        "grandTotalRub": 30281.25
+      }
+    },
+    {
+      "name": "двери: сумма строк спецификации со скидкой",
+      "kind": "DOORS",
+      "formData": {
+        "contract": {
+          "totalAmount": "0",
+          "discountPercent": "0"
+        },
+        "estimate": {
+          "snapshot": {
+            "total": 0,
+            "rooms": []
+          }
+        },
+        "doorsSpecificationDiscountPercent": "10",
+        "productSpecificationAmount": "70 000",
+        "doorsSpecificationLines": [
+          {
+            "id": "d1",
+            "name": "Дверь",
+            "size": "900×2100",
+            "width": "",
+            "height": "",
+            "color": "",
+            "openingSide": "",
+            "mounting": "",
+            "control": "",
+            "supplierId": "",
+            "supplierName": "",
+            "quantity": "2",
+            "unitPrice": "15000",
+            "lineTotal": ""
+          },
+          {
+            "id": "d1",
+            "name": "Арка",
+            "size": "",
+            "width": "",
+            "height": "",
+            "color": "",
+            "openingSide": "",
+            "mounting": "",
+            "control": "",
+            "supplierId": "",
+            "supplierName": "",
+            "quantity": "1",
+            "unitPrice": "5000",
+            "lineTotal": ""
+          },
+          {
+            "id": "d1",
+            "name": "",
+            "size": "",
+            "width": "",
+            "height": "",
+            "color": "",
+            "openingSide": "",
+            "mounting": "",
+            "control": "",
+            "supplierId": "",
+            "supplierName": "",
+            "quantity": "1",
+            "unitPrice": "",
+            "lineTotal": ""
+          }
+        ]
+      },
+      "expected": {
+        "mainContractRub": 31500,
+        "addendumTotalsRub": [],
+        "grandTotalRub": 31500
+      }
+    },
+    {
+      "name": "двери: пустая спецификация — сумма изделия из поля",
+      "kind": "DOORS",
+      "formData": {
+        "contract": {
+          "totalAmount": "0",
+          "discountPercent": "0"
+        },
+        "estimate": {
+          "snapshot": {
+            "total": 0,
+            "rooms": []
+          }
+        },
+        "productSpecificationAmount": "70 000"
+      },
+      "expected": {
+        "mainContractRub": 70000,
+        "addendumTotalsRub": [],
+        "grandTotalRub": 70000
+      }
+    },
+    {
+      "name": "окна: скидка договора в рублях пересчитывается от итога сметы",
+      "kind": "WINDOWS",
+      "formData": {
+        "contract": {
+          "totalAmount": "0",
+          "discountType": "AMOUNT",
+          "discountAmount": "10000",
+          "discountPercent": "10"
+        },
+        "estimate": {
+          "snapshot": {
+            "total": 100000,
+            "rooms": []
+          }
+        }
+      },
+      "expected": {
+        "mainContractRub": 90000,
+        "addendumTotalsRub": [],
+        "grandTotalRub": 90000
+      }
+    }
+  ]
+}

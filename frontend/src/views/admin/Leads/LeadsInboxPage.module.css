@@ -787,3 +787,37 @@
     min-height: 12rem;
   }
 }
+
+.convertButton {
+  height: 2.25rem;
+  padding: 0 var(--admin-space-xl);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  background: var(--admin-surface);
+  color: var(--admin-info, #2563eb);
+  font-size: var(--admin-font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+
+.convertButton:hover:enabled {
+  background: var(--admin-border);
+}
+
+.convertButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.convertedNotice {
+  margin: var(--admin-space-md) 0 0;
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-success, #166534);
+}
+
+.convertedNotice .detailLink {
+  margin: 0 var(--admin-space-sm) 0 0;
+}

@@ -1,3 +1,4 @@
+import { fetchSiteTexts } from '@/shared/lib/seo';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import { parseNextSearchParamsRecord } from '@/views/catalog/lib/catalog-search-params';
 import { buildCatalogMetadata } from '@/views/catalog/lib/catalog-seo';
@@ -73,9 +74,14 @@ export async function generateAllProductsMetadata({ searchParams }: AllProductsP
     totalPages = catalogPage.totalPages;
   }
 
+  // Название компании и карточка для соцсетей — из профиля («Компания и бренд»)
+  const { siteName, ogImage } = await fetchSiteTexts();
+
   return buildCatalogMetadata({
-    title: 'Каталог | Территория интерьерных решений',
-    description: 'Каталог товаров — Территория интерьерных решений',
+    title: 'Каталог',
+    description: siteName ? `Каталог товаров — ${siteName}` : 'Каталог товаров',
+    siteName,
+    ogImage,
     pathname: '/catalog/products',
     parsed,
     totalPages,

@@ -1,0 +1,185 @@
+{
+  "description": "Распределение оплат журнала по основаниям: договор и Д/с по номерам; возврат (REFUND) хранится положительной суммой и вычитается.",
+  "frontend": "computePackagePaymentAllocations (platform/hub/pipeline/packagePipeline.ts)",
+  "backend": "computePaymentAllocations (package-list-pipeline-status.ts)",
+  "cases": [
+    {
+      "name": "предоплата и окончательный расчёт по договору",
+      "rows": [
+        {
+          "amount": "245000.00",
+          "paymentType": "PREPAYMENT"
+        },
+        {
+          "amount": "105000.00",
+          "paymentType": "FINAL"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 350000,
+        "byAddendum": {},
+        "journalTotalRub": 350000
+      }
+    },
+    {
+      "name": "оплата по основанию Д/с №2",
+      "rows": [
+        {
+          "amount": "30000",
+          "paymentType": "AMENDMENT",
+          "addendumNumber": 2
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 0,
+        "byAddendum": {
+          "2": 30000
+        },
+        "journalTotalRub": 30000
+      }
+    },
+    {
+      "name": "возврат уменьшает оплату по договору",
+      "rows": [
+        {
+          "amount": "100000",
+          "paymentType": "PREPAYMENT"
+        },
+        {
+          "amount": "20000",
+          "paymentType": "REFUND"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 80000,
+        "byAddendum": {},
+        "journalTotalRub": 80000
+      }
+    },
+    {
+      "name": "возврат с номером Д/с относится к договору (тип не AMENDMENT)",
+      "rows": [
+        {
+          "amount": "30000",
+          "paymentType": "AMENDMENT",
+          "addendumNumber": 1
+        },
+        {
+          "amount": "5000",
+          "paymentType": "REFUND",
+          "addendumNumber": 1
+        }
+      ],
+      "expected": {
+        "contractPaidRub": -5000,
+        "byAddendum": {
+          "1": 30000
+        },
+        "journalTotalRub": 25000
+      }
+    },
+    {
+      "name": "Д/с без номера — в договор",
+      "rows": [
+        {
+          "amount": "10000",
+          "paymentType": "AMENDMENT",
+          "addendumNumber": null
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 10000,
+        "byAddendum": {},
+        "journalTotalRub": 10000
+      }
+    },
+    {
+      "name": "Д/с с номером 0 — в договор",
+      "rows": [
+        {
+          "amount": "10000",
+          "paymentType": "AMENDMENT",
+          "addendumNumber": 0
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 10000,
+        "byAddendum": {},
+        "journalTotalRub": 10000
+      }
+    },
+    {
+      "name": "несколько оплат одного Д/с суммируются",
+      "rows": [
+        {
+          "amount": "10000",
+          "paymentType": "AMENDMENT",
+          "addendumNumber": 1
+        },
+        {
+          "amount": "5000",
+          "paymentType": "AMENDMENT",
+          "addendumNumber": 1
+        },
+        {
+          "amount": "7000",
+          "paymentType": "AMENDMENT",
+          "addendumNumber": 3
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 0,
+        "byAddendum": {
+          "1": 15000,
+          "3": 7000
+        },
+        "journalTotalRub": 22000
+      }
+    },
+    {
+      "name": "нечисловая сумма пропускается",
+      "rows": [
+        {
+          "amount": "abc",
+          "paymentType": "PREPAYMENT"
+        },
+        {
+          "amount": "100",
+          "paymentType": "PREPAYMENT"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 100,
+        "byAddendum": {},
+        "journalTotalRub": 100
+      }
+    },
+    {
+      "name": "сумма числом с копейками",
+      "rows": [
+        {
+          "amount": 15000.5,
+          "paymentType": "PREPAYMENT"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 15000.5,
+        "byAddendum": {},
+        "journalTotalRub": 15000.5
+      }
+    },
+    {
+      "name": "без типа — в договор",
+      "rows": [
+        {
+          "amount": "500"
+        }
+      ],
+      "expected": {
+        "contractPaidRub": 500,
+        "byAddendum": {},
+        "journalTotalRub": 500
+      }
+    }
+  ]
+}

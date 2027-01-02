@@ -1,3 +1,4 @@
+import { fetchSiteTexts } from '@/shared/lib/seo';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import {
   getCategoryNameBySlug,
@@ -73,9 +74,16 @@ export async function generateSubcategoryMetadata({ params, searchParams }: Subc
   });
   if (!catalogPage) return NOT_FOUND_CATEGORY_METADATA;
 
+  // Название компании и карточка для соцсетей — из профиля («Компания и бренд»)
+  const { siteName, ogImage } = await fetchSiteTexts();
+
   return buildCatalogMetadata({
-    title: `${displayName} | ${parentCategoryName} | Территория интерьерных решений`,
-    description: `${displayName} — ${parentCategoryName}. Территория интерьерных решений`,
+    title: `${displayName} | ${parentCategoryName}`,
+    description: siteName
+      ? `${displayName} — ${parentCategoryName}. ${siteName}`
+      : `${displayName} — ${parentCategoryName}`,
+    siteName,
+    ogImage,
     pathname: `/catalog/products/${category}/${subcategory}`,
     parsed,
     totalPages: catalogPage.totalPages,

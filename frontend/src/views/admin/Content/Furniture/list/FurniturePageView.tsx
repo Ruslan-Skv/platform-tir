@@ -205,7 +205,7 @@ export function FurnitureAdminPageView({ model }: FurnitureAdminPageViewProps) {
                     type="text"
                     value={settingsForm.seoTitle}
                     onChange={(e) => updateSettingsField('seoTitle', e.target.value)}
-                    placeholder="Мебель на заказ в Мурманске"
+                    placeholder="Мебель на заказ в вашем городе"
                     className={styles.input}
                   />
                 </div>

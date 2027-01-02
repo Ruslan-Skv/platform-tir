@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { apiFetchLookup } from '@/shared/lib/api-error';
+import { fetchSiteTexts } from '@/shared/lib/seo';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import { ProductDetailPage } from '@/views/product/ui/ProductDetailPage';
 import type { ProductData } from '@/views/product/ui/ProductDetailPage/product-detail-page.types';
@@ -19,8 +20,6 @@ type ProductRouteData = ProductData & {
   seoTitle?: string | null;
   seoDescription?: string | null;
 };
-
-const SITE_NAME = 'Территория интерьерных решений';
 
 /** Один запрос товара на рендер — для страницы и для метаданных. */
 const getProductForRoute = cache((slug: string) =>
@@ -43,7 +42,8 @@ export default async function ProductPageRoute({ params }: ProductPageProps) {
 
 export async function generateProductMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const lookup = await getProductForRoute(slug);
+  const [lookup, texts] = await Promise.all([getProductForRoute(slug), fetchSiteTexts()]);
+  const siteName = texts.siteName;
 
   // Явный 404 от бэкенда: страницу заменяет общая 404, title у неё тот же.
   if (lookup.status === 'not-found') return { title: 'Страница не найдена' };
@@ -51,7 +51,7 @@ export async function generateProductMetadata({ params }: ProductPageProps): Pro
   // Бэкенд недоступен: прежний запасной заголовок, страница отрисуется как обычно.
   if (lookup.status !== 'found') {
     return {
-      title: `Товар не найден | ${SITE_NAME}`,
+      title: 'Товар не найден',
       description: 'Запрашиваемый товар не найден',
     };
   }
@@ -60,8 +60,10 @@ export async function generateProductMetadata({ params }: ProductPageProps): Pro
   const categoryName = product.category?.name || '';
   const parentCategoryName = product.category?.parent?.name || '';
 
-  const title =
-    product.seoTitle || `${product.name}${categoryName ? ` - ${categoryName}` : ''} | ${SITE_NAME}`;
+  // Название компании — для Open Graph и описания; в <title> его добавляет корневой layout
+  const brand = siteName ? ` | ${siteName}` : '';
+  const pageTitle = `${product.name}${categoryName ? ` - ${categoryName}` : ''}`;
+  const title = product.seoTitle || `${pageTitle}${brand}`;
 
   let description = product.seoDescription;
   if (!description) {
@@ -69,7 +71,7 @@ export async function generateProductMetadata({ params }: ProductPageProps): Pro
       ? `${parentCategoryName} > ${categoryName}`
       : categoryName;
 
-    description = `Купить ${product.name}${categoryPath ? ` в категории ${categoryPath}` : ''}. Гарантия качества. ${SITE_NAME}`;
+    description = `Купить ${product.name}${categoryPath ? ` в категории ${categoryPath}` : ''}. Гарантия качества.${siteName ? ` ${siteName}` : ''}`;
 
     if (product.description) {
       const shortDesc = product.description.replace(/<[^>]*>/g, '').substring(0, 100);
@@ -77,10 +79,11 @@ export async function generateProductMetadata({ params }: ProductPageProps): Pro
     }
   }
 
-  const ogImage = product.images?.[0] || '/images/og-default.jpg';
+  const ogImage = product.images?.[0] || texts.ogImage.url;
 
+  // SEO-заголовок из админки — как есть, без добавления названия компании
   return {
-    title,
+    title: product.seoTitle ? { absolute: product.seoTitle } : pageTitle,
     description,
     openGraph: {
       title,

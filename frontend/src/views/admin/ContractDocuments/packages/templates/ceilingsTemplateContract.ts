@@ -10,7 +10,7 @@ export const ceilingsTemplateContract = `
     Договор подряда (с элементами купли-продажи) № {{contract.number}}
   </h1>
   <p style="text-align: center; margin: 0 0 10pt;">
-    г. Мурманск &nbsp;&nbsp;&nbsp;&nbsp; «{{contract.date}}»
+    {{company.city}} &nbsp;&nbsp;&nbsp;&nbsp; «{{contract.date}}»
   </p>
 
   <p style="text-align: justify; text-indent: 1.25cm; margin: 0 0 10pt;">

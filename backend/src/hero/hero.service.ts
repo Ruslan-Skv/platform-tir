@@ -1,8 +1,10 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { uploadsBaseUrl } from '../common/utils/uploads-url';
+import { prepositionalCity } from '../common/utils/prepositional-city';
 import * as path from 'path';
 import * as fs from 'fs';
+import { CompanyProfileService } from '../company-profile/company-profile.service';
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads', 'hero');
 
@@ -22,7 +24,16 @@ export interface HeroData {
 
 @Injectable()
 export class HeroService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly companyProfile: CompanyProfileService,
+  ) {}
+
+  /** Акцент заголовка — город компании из профиля в предложном падеже («в Мурманске»). */
+  private async defaultTitleAccent(): Promise<string> {
+    const { city } = await this.companyProfile.getEffective();
+    return prepositionalCity(city);
+  }
 
   async getHeroData(baseUrl?: string): Promise<HeroData> {
     const [block, slides, features] = await Promise.all([
@@ -32,6 +43,7 @@ export class HeroService {
     ]);
 
     const prefix = uploadsBaseUrl(baseUrl);
+    const defaultTitleAccent = await this.defaultTitleAccent();
 
     const rawMode = block?.slideShowMode;
     const slideShowMode: HeroSlideShowMode =
@@ -51,10 +63,9 @@ export class HeroService {
             slideGap,
           }
         : {
-            titleMain: 'Создаем интерьер мечты',
-            titleAccent: 'в Мурманске',
-            subtitle:
-              'Мебель на заказ, ремонт под ключ, двери входные и межкомнатные, натяжные потолки, жалюзи, мягкая мебель, кровати, матрасы .....',
+            titleMain: '',
+            titleAccent: defaultTitleAccent,
+            subtitle: '',
             slideShowMode: 'auto' as HeroSlideShowMode,
             slideGap: 16,
           },
@@ -88,8 +99,8 @@ export class HeroService {
       where: { id: 'main' },
       create: {
         id: 'main',
-        titleMain: data.titleMain ?? 'Создаем интерьер мечты',
-        titleAccent: data.titleAccent ?? 'в Мурманске',
+        titleMain: data.titleMain ?? '',
+        titleAccent: data.titleAccent ?? (await this.defaultTitleAccent()),
         subtitle: data.subtitle ?? '',
         slideShowMode: data.slideShowMode ?? 'auto',
         slideGap: data.slideGap ?? 16,

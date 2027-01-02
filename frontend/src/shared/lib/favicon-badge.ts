@@ -3,34 +3,44 @@
 const DEFAULT_FAVICON_HREF = '/favicon.svg';
 const CANVAS_SIZE = 64;
 
-let baseImagePromise: Promise<HTMLImageElement> | null = null;
-let originalIconHref: string | null = null;
+const baseImages = new Map<string, Promise<HTMLImageElement>>();
+let originalIcon: { href: string; type: string } | null = null;
 let applyGeneration = 0;
 
 function queryIconLinks(): HTMLLinkElement[] {
   return Array.from(
-    document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"], link[rel="shortcut icon"]')
+    document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"], link[rel~="shortcut icon"]')
   );
 }
 
-function rememberOriginalHref(): void {
-  if (originalIconHref) return;
+/**
+ * Исходная иконка сайта — первая ссылка rel="icon" в <head>. У каждой компании она своя
+ * (профиль → «Компания и бренд»), поэтому адрес берём из разметки, а не из константы.
+ */
+function rememberOriginalIcon(): { href: string; type: string } {
+  if (originalIcon) return originalIcon;
   const link = queryIconLinks()[0];
   const href = link?.getAttribute('href');
-  originalIconHref = href && !href.startsWith('data:') ? href : DEFAULT_FAVICON_HREF;
+  originalIcon = {
+    href: href && !href.startsWith('data:') ? href : DEFAULT_FAVICON_HREF,
+    type: link?.getAttribute('type') ?? '',
+  };
+  return originalIcon;
 }
 
-function loadBaseImage(): Promise<HTMLImageElement> {
-  if (!baseImagePromise) {
-    baseImagePromise = new Promise((resolve, reject) => {
+function loadBaseImage(href: string): Promise<HTMLImageElement> {
+  let promise = baseImages.get(href);
+  if (!promise) {
+    promise = new Promise((resolve, reject) => {
       const img = new Image();
       img.decoding = 'async';
       img.onload = () => resolve(img);
       img.onerror = () => reject(new Error('favicon load failed'));
-      img.src = DEFAULT_FAVICON_HREF;
+      img.src = href;
     });
+    baseImages.set(href, promise);
   }
-  return baseImagePromise;
+  return promise;
 }
 
 function setAllIconHrefs(href: string, type?: string): void {
@@ -44,7 +54,9 @@ function setAllIconHrefs(href: string, type?: string): void {
     return;
   }
   for (const link of links) {
+    // Без типа атрибут убираем: после бейджа (image/png) он не должен оставаться у исходной иконки
     if (type) link.type = type;
+    else link.removeAttribute('type');
     link.href = href;
   }
 }
@@ -81,22 +93,22 @@ function drawBadge(ctx: CanvasRenderingContext2D, count: number): void {
 }
 
 /**
- * Обновляет фавикон вкладки: при count > 0 рисует красный бейдж с числом,
+ * Обновляет фавикон вкладки: при count > 0 рисует красный бейдж с числом поверх иконки сайта,
  * при 0 — возвращает исходную иконку.
  */
 export async function setFaviconBadge(count: number): Promise<void> {
   if (typeof document === 'undefined') return;
 
   const generation = ++applyGeneration;
-  rememberOriginalHref();
+  const original = rememberOriginalIcon();
 
   if (count <= 0) {
-    setAllIconHrefs(originalIconHref || DEFAULT_FAVICON_HREF, 'image/svg+xml');
+    setAllIconHrefs(original.href, original.type || undefined);
     return;
   }
 
   try {
-    const img = await loadBaseImage();
+    const img = await loadBaseImage(original.href);
     if (generation !== applyGeneration) return;
 
     const canvas = document.createElement('canvas');

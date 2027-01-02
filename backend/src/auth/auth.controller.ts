@@ -8,12 +8,14 @@ import {
   Res,
   Req,
   UnauthorizedException,
+  HttpException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import { AuthLoginMethod } from '@prisma/client';
 import type { Request as ExpressRequest, Response } from 'express';
 import { OriginGuard } from '../common/guards/origin.guard';
-import { AuthService } from './auth.service';
+import { AuthService, type LoginOutcome } from './auth.service';
 import { LocalAuthGuard } from './guards/local-auth.guard';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { LoginDto } from './dto/login.dto';
@@ -26,6 +28,7 @@ import { SberCallbackDto } from './dto/sber-callback.dto';
 import { SberAuthService } from './sber-auth.service';
 import { AuthSettingsService } from './auth-settings.service';
 import { RefreshCookieService } from './refresh-cookie.service';
+import { LoginAuditService, LoginFailureReason } from './login-audit/login-audit.service';
 import type { RequestWithUser } from '../common/types/request-with-user.types';
 
 @ApiTags('auth')
@@ -37,6 +40,7 @@ export class AuthController {
     private readonly sberAuthService: SberAuthService,
     private readonly authSettings: AuthSettingsService,
     private readonly refreshCookie: RefreshCookieService,
+    private readonly loginAudit: LoginAuditService,
   ) {}
 
   @SkipThrottle()
@@ -49,31 +53,39 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @UseGuards(OriginGuard, LocalAuthGuard)
   @Post('login')
-  @ApiOperation({ summary: 'Вход в систему (refresh в httpOnly cookie)' })
+  @ApiOperation({
+    summary: 'Вход в систему (refresh в httpOnly cookie; при 2FA — промежуточная заявка)',
+  })
   async login(
     @Request() req: RequestWithUser,
     @Res({ passthrough: true }) res: Response,
     @Body() loginDto: LoginDto,
   ) {
     void loginDto; // ValidationPipe; аутентификация по email/паролю — в LocalAuthGuard
-    const data = await this.authService.login(req.user);
-    this.refreshCookie.attach(res, data.refresh_token);
-    return { access_token: data.access_token, user: data.user };
+    const outcome = await this.authService.login(req.user, {
+      method: AuthLoginMethod.PASSWORD,
+      request: req,
+    });
+    return this.finishLogin(res, outcome);
   }
 
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @UseGuards(OriginGuard)
   @Post('register')
   @ApiOperation({ summary: 'Регистрация (refresh в httpOnly cookie)' })
-  async register(@Res({ passthrough: true }) res: Response, @Body() registerDto: RegisterDto) {
-    const data = await this.authService.register(
+  async register(
+    @Req() req: ExpressRequest,
+    @Res({ passthrough: true }) res: Response,
+    @Body() registerDto: RegisterDto,
+  ) {
+    const outcome = await this.authService.register(
       registerDto.email,
       registerDto.password,
       registerDto.firstName,
       registerDto.lastName,
+      req,
     );
-    this.refreshCookie.attach(res, data.refresh_token);
-    return { access_token: data.access_token, user: data.user };
+    return this.finishLogin(res, outcome);
   }
 
   @SkipThrottle()
@@ -145,15 +157,18 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(OriginGuard)
   @Post('yandex/callback')
-  @ApiOperation({ summary: 'Обмен кода Яндекс на JWT (refresh в cookie)' })
+  @ApiOperation({
+    summary: 'Обмен кода Яндекс на JWT (refresh в cookie; при 2FA — промежуточная заявка)',
+  })
   async yandexCallback(
     @Req() req: ExpressRequest,
     @Res({ passthrough: true }) res: Response,
     @Body() dto: YandexCallbackDto,
   ) {
-    const data = await this.yandexAuthService.exchangeCodeForUser(dto.code, req, res);
-    this.refreshCookie.attach(res, data.refresh_token);
-    return { access_token: data.access_token, user: data.user };
+    const outcome = await this.runOAuth(req, AuthLoginMethod.YANDEX, () =>
+      this.yandexAuthService.exchangeCodeForUser(dto.code, req, res),
+    );
+    return this.finishLogin(res, outcome);
   }
 
   @UseGuards(OriginGuard)
@@ -166,14 +181,44 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseGuards(OriginGuard)
   @Post('sber/callback')
-  @ApiOperation({ summary: 'Обмен кода Сбер ID на JWT (refresh в cookie)' })
+  @ApiOperation({
+    summary: 'Обмен кода Сбер ID на JWT (refresh в cookie; при 2FA — промежуточная заявка)',
+  })
   async sberCallback(
     @Req() req: ExpressRequest,
     @Res({ passthrough: true }) res: Response,
     @Body() dto: SberCallbackDto,
   ) {
-    const data = await this.sberAuthService.exchangeCodeForUser(dto.code, req, res);
-    this.refreshCookie.attach(res, data.refresh_token);
-    return { access_token: data.access_token, user: data.user };
+    const outcome = await this.runOAuth(req, AuthLoginMethod.SBER, () =>
+      this.sberAuthService.exchangeCodeForUser(dto.code, req, res),
+    );
+    return this.finishLogin(res, outcome);
+  }
+
+  /** Сессия — с refresh-cookie; заявка 2FA — без cookie, клиент показывает шаг подтверждения. */
+  private finishLogin(res: Response, outcome: LoginOutcome) {
+    if ('twoFactorRequired' in outcome) return outcome;
+    this.refreshCookie.attach(res, outcome.refresh_token);
+    return { access_token: outcome.access_token, user: outcome.user };
+  }
+
+  /** Отказ провайдера OAuth (код не принят, сервис не настроен) попадает в журнал попыток входа. */
+  private async runOAuth(
+    req: ExpressRequest,
+    method: AuthLoginMethod,
+    exchange: () => Promise<LoginOutcome>,
+  ): Promise<LoginOutcome> {
+    try {
+      return await exchange();
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() < 500) {
+        void this.loginAudit.record(req, {
+          method,
+          success: false,
+          failureReason: LoginFailureReason.OAUTH_ERROR,
+        });
+      }
+      throw error;
+    }
   }
 }

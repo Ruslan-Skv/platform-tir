@@ -11,6 +11,7 @@ import type {
   DeliverySettlementOption,
   UserOrder,
 } from '@/shared/api/user-orders';
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 import type { CartSectionId } from '@/views/cart/lib/build-cart-sections';
 
 import { ApprovedOrderBadge, ReviewInProgressBadge } from './CartItemStatusIcons';
@@ -65,6 +66,11 @@ export function CartDeliverySection({
   approvedOrder,
   approvalRemainingMs,
 }: CartDeliverySectionProps) {
+  // Базовый город доставки — город компании из профиля; для него расстояние не спрашиваем
+  const { city: baseCity } = useCompanyProfile();
+  const baseCityKey = baseCity.trim().toLowerCase();
+  const isBaseCity =
+    baseCityKey !== '' && deliveryForm.city.trim().toLowerCase().includes(baseCityKey);
   const showCheckbox = sectionId === 'section1' && !orderWithDelivery;
   const showForm = sectionId === 'section1' && wantDelivery && !orderWithDelivery;
   const showCompact =
@@ -185,7 +191,7 @@ export function CartDeliverySection({
                   type="text"
                   value={deliveryForm.city}
                   onChange={(e) => setDeliveryForm((f) => ({ ...f, city: e.target.value }))}
-                  placeholder="Мурманск"
+                  placeholder={baseCity.trim() || 'Город'}
                 />
               )}
             </div>
@@ -196,11 +202,10 @@ export function CartDeliverySection({
                       (s) => s.name.trim().toLowerCase() === deliveryForm.city.trim().toLowerCase()
                     ))) &&
                 deliveryForm.city !== '__OTHER__'
-              : deliveryForm.city.trim() &&
-                !deliveryForm.city.trim().toLowerCase().includes('мурманск')) && (
+              : deliveryForm.city.trim() && !isBaseCity) && (
               <div className={styles.deliveryFormField}>
                 <label htmlFor={`delivery-distance-${sectionId}`}>
-                  Расстояние от Мурманска, км
+                  Расстояние от нашего города, км
                 </label>
                 <input
                   id={`delivery-distance-${sectionId}`}

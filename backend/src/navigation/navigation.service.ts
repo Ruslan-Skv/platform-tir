@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { isPathInPublicPaths } from '../common/config/instance-modules.config';
+import { InstanceModulesService } from '../instance-modules/instance-modules.service';
 
 export interface DropdownSubItemDto {
   id: string;
@@ -65,7 +67,10 @@ const navInclude = {
 
 @Injectable()
 export class NavigationService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly instanceModules: InstanceModulesService,
+  ) {}
 
   /** Все пункты для админки с вложенными меню */
   async getItems(): Promise<NavigationItemDto[]> {
@@ -84,21 +89,31 @@ export class NavigationService {
     }));
   }
 
-  /** Только активные пункты для публичного меню, с вложенными пунктами */
+  /**
+   * Только активные пункты для публичного меню, с вложенными пунктами.
+   * Ссылки на выключенные модули (их страницы отдают 404) не показываем.
+   */
   async getActiveItems(): Promise<NavigationItemDto[]> {
-    const items = await this.prisma.navigationItem.findMany({
-      where: { isActive: true },
-      orderBy: { sortOrder: 'asc' },
-      include: navInclude,
-    });
-    return items.map((item) => ({
-      id: item.id,
-      name: item.name,
-      href: item.href,
-      sortOrder: item.sortOrder,
-      hasDropdown: item.hasDropdown,
-      dropdownItems: item.dropdownItems.map(mapDropdownItem),
-    }));
+    const [items, modules] = await Promise.all([
+      this.prisma.navigationItem.findMany({
+        where: { isActive: true },
+        orderBy: { sortOrder: 'asc' },
+        include: navInclude,
+      }),
+      this.instanceModules.getEffective(),
+    ]);
+    const disabledPaths = modules.disabledPublicPaths;
+    const isDisabled = (href: string) => isPathInPublicPaths(href, disabledPaths);
+    return items
+      .filter((item) => !isDisabled(item.href))
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        href: item.href,
+        sortOrder: item.sortOrder,
+        hasDropdown: item.hasDropdown,
+        dropdownItems: item.dropdownItems.map(mapDropdownItem).filter((d) => !isDisabled(d.href)),
+      }));
   }
 
   async createItem(data: {

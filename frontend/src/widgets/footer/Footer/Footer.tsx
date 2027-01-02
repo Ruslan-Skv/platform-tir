@@ -5,8 +5,10 @@ import React, { useEffect, useState } from 'react';
 import { getSellerLegal } from '@/shared/api/seller-legal';
 import { getSiteDisclaimer } from '@/shared/api/site-disclaimer';
 import { apiFetch } from '@/shared/lib/api-fetch';
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 import type { SellerLegalInfo } from '@/shared/lib/legal/seller-legal';
 import type { SiteDisclaimerInfo } from '@/shared/lib/legal/site-disclaimer';
+import type { CompanyProfile } from '@/shared/types/company-profile';
 
 import styles from './Footer.module.css';
 import { FooterBottom } from './FooterBottom';
@@ -44,56 +46,63 @@ interface FooterData {
   sections: FooterSectionData[];
 }
 
-const defaultData: FooterData = {
-  block: {
-    workingHours: { weekdays: 'пн-пт: 11-19', saturday: 'сб: 12-16', sunday: 'вс: выходной' },
-    phone: '8 (8152) 60-12-70',
-    email: 'skvirya@mail.ru',
-    developer: 'ИП Сквиря Р.В.',
-    copyrightCompanyName: 'Территория интерьерных решений',
-    socialLinks: {
-      vk: {
-        name: 'ВКонтакте',
-        href: 'https://vk.com/pskpobeda',
-        icon: '/images/icons-vk.png',
-        ariaLabel: 'ВКонтакте',
+/** Ссылки подвала, пока блок из админки не загрузился, — те же, что были до переноса в админку. */
+const FALLBACK_SECTIONS: FooterSectionData[] = [
+  {
+    id: '',
+    title: 'О нас',
+    sortOrder: 0,
+    links: [
+      { id: '1', name: 'Контакты', href: '/contacts', sortOrder: 0 },
+      { id: '2', name: 'Наши работы', href: '/portfolio', sortOrder: 1 },
+      { id: '3', name: 'Вакансии', href: '/careers', sortOrder: 2 },
+      { id: '11', name: 'Реквизиты', href: '/legal', sortOrder: 3 },
+      { id: '12', name: 'Публичная оферта', href: '/offer', sortOrder: 4 },
+    ],
+  },
+  {
+    id: '',
+    title: 'Каталог',
+    sortOrder: 1,
+    links: [
+      { id: '4', name: 'Ремонт квартир', href: '/repair', sortOrder: 0 },
+      { id: '5', name: 'Двери', href: '/doors', sortOrder: 1 },
+      { id: '6', name: 'Окна', href: '/windows', sortOrder: 2 },
+      { id: '7', name: 'Потолки', href: '/ceilings', sortOrder: 3 },
+      { id: '8', name: 'Жалюзи', href: '/blinds', sortOrder: 4 },
+      { id: '9', name: 'Мебель', href: '/furniture', sortOrder: 5 },
+      { id: '10', name: 'Акции', href: '/sales', sortOrder: 6 },
+    ],
+  },
+];
+
+/** Подвал, пока блок из админки не загрузился: контакты и название — из профиля компании. */
+function buildFallbackFooter(company: CompanyProfile): FooterData {
+  return {
+    block: {
+      workingHours: { weekdays: '', saturday: '', sunday: '' },
+      phone: company.phone,
+      email: company.email,
+      developer: '',
+      copyrightCompanyName: company.name,
+      socialLinks: {
+        vk: {
+          name: 'ВКонтакте',
+          href: '',
+          icon: '/images/icons-vk.png',
+          ariaLabel: 'ВКонтакте',
+        },
       },
     },
-  },
-  sections: [
-    {
-      id: '',
-      title: 'О нас',
-      sortOrder: 0,
-      links: [
-        { id: '1', name: 'Контакты', href: '/contacts', sortOrder: 0 },
-        { id: '2', name: 'Наши работы', href: '/portfolio', sortOrder: 1 },
-        { id: '3', name: 'Вакансии', href: '/careers', sortOrder: 2 },
-        { id: '11', name: 'Реквизиты', href: '/legal', sortOrder: 3 },
-        { id: '12', name: 'Публичная оферта', href: '/offer', sortOrder: 4 },
-      ],
-    },
-    {
-      id: '',
-      title: 'Каталог',
-      sortOrder: 1,
-      links: [
-        { id: '4', name: 'Ремонт квартир', href: '/repair', sortOrder: 0 },
-        { id: '5', name: 'Двери', href: '/doors', sortOrder: 1 },
-        { id: '6', name: 'Окна', href: '/windows', sortOrder: 2 },
-        { id: '7', name: 'Потолки', href: '/ceilings', sortOrder: 3 },
-        { id: '8', name: 'Жалюзи', href: '/blinds', sortOrder: 4 },
-        { id: '9', name: 'Мебель', href: '/furniture', sortOrder: 5 },
-        { id: '10', name: 'Акции', href: '/sales', sortOrder: 6 },
-      ],
-    },
-  ],
-};
+    sections: FALLBACK_SECTIONS,
+  };
+}
 
 export const Footer: React.FC = () => {
   const [data, setData] = useState<FooterData | null>(null);
   const [sellerLegal, setSellerLegal] = useState<SellerLegalInfo | null>(null);
   const [siteDisclaimer, setSiteDisclaimer] = useState<SiteDisclaimerInfo | null>(null);
+  const company = useCompanyProfile();
 
   useEffect(() => {
     let cancelled = false;
@@ -104,11 +113,10 @@ export const Footer: React.FC = () => {
           getSellerLegal().catch(() => null),
           getSiteDisclaimer().catch(() => null),
         ]);
+        // Не удалось прочитать блок подвала — останется запасной из профиля компании
         if (!cancelled && footerRes.ok) {
           const d = await footerRes.json();
           setData(d);
-        } else if (!cancelled) {
-          setData(defaultData);
         }
         if (!cancelled) {
           setSellerLegal(sellerLegalData);
@@ -116,7 +124,6 @@ export const Footer: React.FC = () => {
         }
       } catch {
         if (!cancelled) {
-          setData(defaultData);
           setSellerLegal(null);
           setSiteDisclaimer(null);
         }
@@ -128,7 +135,7 @@ export const Footer: React.FC = () => {
     };
   }, []);
 
-  const footerData = data ?? defaultData;
+  const footerData = data ?? buildFallbackFooter(company);
   const uniqueSections = footerData.sections.filter(
     (section, index, arr) => arr.findIndex((s) => s.title === section.title) === index
   );

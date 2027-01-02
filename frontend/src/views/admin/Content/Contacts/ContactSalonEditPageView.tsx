@@ -22,7 +22,7 @@ import {
   uploadContactPhoto,
 } from '@/shared/api/contacts';
 import { type FooterWorkingHours, getFooterWorkingHours } from '@/shared/api/home';
-import { companyInfo } from '@/shared/constants/footer';
+import { EMPTY_WORKING_HOURS } from '@/shared/constants/footer';
 import type {
   ContactEmployeeOption,
   ContactOfficeOption,
@@ -507,7 +507,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
   // Пустая строка на сайте заменяется: у стандартного режима — общим режимом из подвала
   // (пока тот не загрузился или не загрузился вовсе — как в подвале по умолчанию), у временного
   // периода — строкой стандартного режима салона
-  const general = generalWorkingHours ?? companyInfo.workingHours;
+  const general = generalWorkingHours ?? EMPTY_WORKING_HOURS;
   const generalLines = [general.weekdays, general.saturday, general.sunday].join(', ');
   const standardLines: WorkingHoursForm = {
     weekdays: form.workingHours.weekdays.trim() || general.weekdays,
@@ -630,7 +630,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
             value={form.address}
             onChange={(e) => updateField('address', e.target.value)}
             rows={3}
-            placeholder="г. Мурманск, ул. …"
+            placeholder="город, улица, дом"
             required
           />
         </label>
@@ -641,7 +641,7 @@ export function ContactSalonEditPageView({ salonId }: ContactSalonEditPageViewPr
             type="text"
             value={form.phone}
             onChange={(e) => updateField('phone', e.target.value)}
-            placeholder="8 (8152) 60-12-70"
+            placeholder="+7 (900) 000-00-00"
           />
         </label>
 

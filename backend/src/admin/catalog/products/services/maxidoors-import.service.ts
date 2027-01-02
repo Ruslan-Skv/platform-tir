@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 
+import { CompanyProfileService } from '../../../../company-profile/company-profile.service';
 import { PrismaService } from '../../../../database/prisma.service';
 import { getMaxidoorsCatalog, listMaxidoorsCatalogKeys } from './maxidoors-catalogs';
 import {
@@ -30,7 +31,10 @@ export class MaxidoorsImportService {
   private readonly logger = new Logger(MaxidoorsImportService.name);
   private readonly jobs = new Map<string, MaxidoorsImportJob>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly companyProfile: CompanyProfileService,
+  ) {}
 
   listCatalogs() {
     return listMaxidoorsCatalogKeys().map((key) => {
@@ -129,6 +133,7 @@ export class MaxidoorsImportService {
 
     const attrSlots = await ensureMaxidoorsAttrSlots(this.prisma, category.id, catalog.attrRules);
     const categoryName = category.name;
+    const siteName = (await this.companyProfile.getEffective()).name;
 
     await this.prisma.productSupplier.updateMany({
       where: {
@@ -171,6 +176,7 @@ export class MaxidoorsImportService {
           catalog,
           categoryId: category.id,
           categoryName,
+          siteName,
           supplierId,
           delayMs: opts.delayMs,
           skipExisting: opts.skipExisting,

@@ -1,11 +1,21 @@
 import { PrismaService } from '../database/prisma.service';
-import { DEFAULT_SITE_SEO, SiteSeoService } from './site-seo.service';
+import type { CompanyProfileService } from '../company-profile/company-profile.service';
+import {
+  DEFAULT_SITE_SEO_DESCRIPTION,
+  FALLBACK_SITE_TITLE,
+  SiteSeoService,
+} from './site-seo.service';
 
 type Block = {
   id: string;
   metaTitle: string;
   metaDescription: string;
 };
+
+const COMPANY_NAME = 'Тестовая компания';
+
+/** Значения по умолчанию для specs: заголовок — название компании из профиля. */
+const DEFAULTS = { metaTitle: COMPANY_NAME, metaDescription: DEFAULT_SITE_SEO_DESCRIPTION };
 
 /**
  * Поддельный Prisma: строка SEO хранится в памяти, upsert применяется к ней,
@@ -27,16 +37,26 @@ function createPrisma(block: Block | null) {
   };
 }
 
+function createCompanyProfile(name: string) {
+  return { getEffective: jest.fn(async () => ({ name })) } as unknown as jest.Mocked<
+    Pick<CompanyProfileService, 'getEffective'>
+  >;
+}
+
 describe('SiteSeoService — SEO главной страницы', () => {
-  function setup(block: Block | null) {
+  function setup(block: Block | null, companyName: string = COMPANY_NAME) {
     const prisma = createPrisma(block);
-    const service = new SiteSeoService(prisma as unknown as PrismaService);
-    return { prisma, service };
+    const companyProfile = createCompanyProfile(companyName);
+    const service = new SiteSeoService(
+      prisma as unknown as PrismaService,
+      companyProfile as unknown as CompanyProfileService,
+    );
+    return { prisma, companyProfile, service };
   }
 
   const stored = (overrides: Partial<Block> = {}): Block => ({
     id: 'main',
-    ...DEFAULT_SITE_SEO,
+    ...DEFAULTS,
     ...overrides,
   });
 
@@ -44,7 +64,7 @@ describe('SiteSeoService — SEO главной страницы', () => {
     it('без строки — значения по умолчанию', async () => {
       const { service } = setup(null);
 
-      expect(await service.getPublic()).toEqual(DEFAULT_SITE_SEO);
+      expect(await service.getPublic()).toEqual(DEFAULTS);
     });
 
     it('отдаёт сохранённые значения', async () => {
@@ -68,7 +88,25 @@ describe('SiteSeoService — SEO главной страницы', () => {
 
       expect(await service.getPublic()).toEqual({
         metaTitle: 'Заголовок в две строки',
-        metaDescription: DEFAULT_SITE_SEO.metaDescription,
+        metaDescription: DEFAULT_SITE_SEO_DESCRIPTION,
+      });
+    });
+
+    it('заголовок по умолчанию — название компании из профиля', async () => {
+      const { service } = setup(stored({ metaTitle: '' }), 'Другая компания');
+
+      expect(await service.getPublic()).toEqual({
+        metaTitle: 'Другая компания',
+        metaDescription: DEFAULT_SITE_SEO_DESCRIPTION,
+      });
+    });
+
+    it('без строки и без названия компании — запасной заголовок', async () => {
+      const { service } = setup(null, '');
+
+      expect(await service.getPublic()).toEqual({
+        metaTitle: FALLBACK_SITE_TITLE,
+        metaDescription: DEFAULT_SITE_SEO_DESCRIPTION,
       });
     });
   });
@@ -79,15 +117,15 @@ describe('SiteSeoService — SEO главной страницы', () => {
 
       expect(await service.getAdmin()).toEqual({
         metaTitle: 'Текущий заголовок',
-        metaDescription: DEFAULT_SITE_SEO.metaDescription,
-        defaults: DEFAULT_SITE_SEO,
+        metaDescription: DEFAULT_SITE_SEO_DESCRIPTION,
+        defaults: DEFAULTS,
       });
     });
 
     it('без строки текущими значениями становятся значения по умолчанию', async () => {
       const { service } = setup(null);
 
-      expect(await service.getAdmin()).toEqual({ ...DEFAULT_SITE_SEO, defaults: DEFAULT_SITE_SEO });
+      expect(await service.getAdmin()).toEqual({ ...DEFAULTS, defaults: DEFAULTS });
     });
   });
 
@@ -117,15 +155,15 @@ describe('SiteSeoService — SEO главной страницы', () => {
         expect.objectContaining({
           create: {
             id: 'main',
-            metaTitle: DEFAULT_SITE_SEO.metaTitle,
+            metaTitle: COMPANY_NAME,
             metaDescription: 'Новое описание',
           },
         }),
       );
       expect(result).toEqual({
-        metaTitle: DEFAULT_SITE_SEO.metaTitle,
+        metaTitle: COMPANY_NAME,
         metaDescription: 'Новое описание',
-        defaults: DEFAULT_SITE_SEO,
+        defaults: DEFAULTS,
       });
     });
 
@@ -134,8 +172,8 @@ describe('SiteSeoService — SEO главной страницы', () => {
 
       expect(await service.update({ metaTitle: 'Заголовок' })).toEqual({
         metaTitle: 'Заголовок',
-        metaDescription: DEFAULT_SITE_SEO.metaDescription,
-        defaults: DEFAULT_SITE_SEO,
+        metaDescription: DEFAULT_SITE_SEO_DESCRIPTION,
+        defaults: DEFAULTS,
       });
     });
   });

@@ -1,14 +1,9 @@
 import { PrismaClient } from '@prisma/client';
-import {
-  DEFAULT_QUIZ_CONSENT,
-  DEFAULT_QUIZ_THEME,
-  REMONT_QUIZ_SLUG,
-} from '../src/quiz/quiz.types';
+import { DEFAULT_QUIZ_CONSENT, DEFAULT_QUIZ_THEME, REMONT_QUIZ_SLUG } from '../src/quiz/quiz.types';
 import { remontQuizStepCreateInput, REMONT_QUIZ_STEPS } from './seed-quiz-remont-steps';
+import type { QuizSeedOverrides } from './seed-quiz-overrides';
 
-const REMONT_DOMAIN = 'remont-kvartir-51.ru';
-
-export async function seedQuizRemont(prisma: PrismaClient) {
+export async function seedQuizRemont(prisma: PrismaClient, overrides: QuizSeedOverrides = {}) {
   const existing = await prisma.quizLanding.findUnique({
     where: { slug: REMONT_QUIZ_SLUG },
     include: { steps: true },
@@ -20,16 +15,15 @@ export async function seedQuizRemont(prisma: PrismaClient) {
         slug: REMONT_QUIZ_SLUG,
         direction: 'multi',
         title: 'Ремонт и отделка',
-        domain: REMONT_DOMAIN,
+        domain: overrides.domain?.trim() || null,
         isActive: true,
         headline: 'Рассчитайте стоимость ремонта и отделки',
-        subheadline:
-          'Ремонт квартир · окна · двери · натяжные потолки · жалюзи · мебель на заказ',
+        subheadline: 'Ремонт квартир · окна · двери · натяжные потолки · жалюзи · мебель на заказ',
         promoText: 'Держим выгодные цены. Гарантия лучшей цены. Рассрочка.',
         primaryColor: DEFAULT_QUIZ_THEME.accentColor,
         theme: DEFAULT_QUIZ_THEME as object,
-        displayPhone: '+7 (911) 300-35-03',
-        city: 'Мурманск',
+        displayPhone: overrides.displayPhone ?? '',
+        city: overrides.city ?? '',
         successTitle: 'Спасибо за уделённое время!',
         successText:
           'Менеджер уже приступил к расчёту стоимости. Мы перезвоним в течение 1 часа для уточнения деталей.',

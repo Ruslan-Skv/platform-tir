@@ -78,6 +78,7 @@ export const ADMIN_RESOURCES: AdminResourceItem[] = [
     path: '/admin/crm/waybills/my',
   },
   { id: 'admin.crm.customers', label: 'Заказчики', path: '/admin/customers' },
+  { id: 'admin.crm.import', label: 'Импорт из Excel', path: '/admin/crm/import' },
   { id: 'admin.forms', label: 'Входящие заявки', path: '/admin/leads' },
   {
     id: 'admin.forms.director',
@@ -453,8 +454,18 @@ export const ADMIN_RESOURCES: AdminResourceItem[] = [
   },
   {
     id: 'admin.settings.auth',
-    label: 'Авторизация на сайте',
+    label: 'Авторизация и безопасность',
     path: '/admin/settings/auth',
+  },
+  {
+    id: 'admin.settings.company',
+    label: 'Компания и бренд',
+    path: '/admin/settings/company',
+  },
+  {
+    id: 'admin.settings.modules',
+    label: 'Модули экземпляра',
+    path: '/admin/settings/modules',
   },
   { id: 'admin.users', label: 'Управление пользователями', path: '/admin/users' },
 ];

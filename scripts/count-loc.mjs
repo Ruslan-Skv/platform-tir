@@ -37,8 +37,6 @@ const EXCLUDED_DIRS = [
   "playwright-report",
   "test-results",
   "workbox",
-  ".tmp-category-import",
-  ".tmp-tests-docx",
   ".zcode",
   ".cursor",
 ];

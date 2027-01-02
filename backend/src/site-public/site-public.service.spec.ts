@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../database/prisma.service';
+import type { CompanyProfileService } from '../company-profile/company-profile.service';
+import type { InstanceModulesService } from '../instance-modules/instance-modules.service';
 import { UpdateSitePublicDto } from './dto/update-site-public.dto';
 import { SitePublicService } from './site-public.service';
 
@@ -39,15 +41,41 @@ function createPrisma(config: Config | null) {
   return prisma;
 }
 
+const COMPANY = {
+  name: 'Тестовая компания',
+  shortName: 'Тест',
+  city: 'Тестовск',
+  phone: '+7 900 000-00-00',
+  email: 'info@example.ru',
+  domain: 'example.ru',
+  siteUrl: 'https://example.ru',
+  logoUrl: null,
+  logoDarkUrl: null,
+  icon192Url: null,
+  icon512Url: null,
+};
+
 function dto(partial: Partial<UpdateSitePublicDto>): UpdateSitePublicDto {
   return { ...partial };
 }
 
+const MODULES = {
+  disabled: ['blinds'],
+  disabledResourceIds: ['admin.content.blinds'],
+  disabledPublicPaths: ['/blinds'],
+};
+
 describe('SitePublicService — варианты шапки и мобильного меню', () => {
   function setup(config: Config | null) {
     const prisma = createPrisma(config);
-    const service = new SitePublicService(prisma as unknown as PrismaService);
-    return { prisma, service };
+    const companyProfile = { getEffective: jest.fn(async () => ({ ...COMPANY })) };
+    const instanceModules = { getEffective: jest.fn(async () => ({ ...MODULES })) };
+    const service = new SitePublicService(
+      prisma as unknown as PrismaService,
+      companyProfile as unknown as CompanyProfileService,
+      instanceModules as unknown as InstanceModulesService,
+    );
+    return { prisma, companyProfile, instanceModules, service };
   }
 
   const stored = (overrides: Partial<Config> = {}): Config => ({
@@ -83,6 +111,24 @@ describe('SitePublicService — варианты шапки и мобильно�
       const config = await service.getPublicConfig();
 
       expect(config.mobileViewVariant).toBe('classic');
+    });
+
+    it('отдаёт профиль компании одним запросом с конфигурацией', async () => {
+      const { companyProfile, service } = setup(stored());
+
+      const config = await service.getPublicConfig();
+
+      expect(companyProfile.getEffective).toHaveBeenCalledTimes(1);
+      expect(config.company).toEqual(COMPANY);
+    });
+
+    it('отдаёт выключенные модули тем же запросом, что и конфигурацию', async () => {
+      const { instanceModules, service } = setup(stored());
+
+      const config = await service.getPublicConfig();
+
+      expect(instanceModules.getEffective).toHaveBeenCalledTimes(1);
+      expect(config.modules).toEqual(MODULES);
     });
   });
 

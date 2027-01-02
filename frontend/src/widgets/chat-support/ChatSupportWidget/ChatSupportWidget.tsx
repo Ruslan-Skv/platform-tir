@@ -11,6 +11,7 @@ import {
   updateUserNotificationSettings,
 } from '@/shared/api/user-notifications';
 import { apiFetch } from '@/shared/lib/api-fetch';
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 
 import { useChatSupportOpen } from '../context/ChatSupportOpenContext';
 import styles from './ChatSupportWidget.module.css';
@@ -47,6 +48,7 @@ interface Message {
 export function ChatSupportWidget() {
   const { isAuthenticated, getAuthHeaders, user } = useUserAuth();
   const chatContext = useChatSupportOpen();
+  const { faviconUrl } = useCompanyProfile();
   const [localOpen, setLocalOpen] = useState(false);
 
   const open = chatContext ? chatContext.open : localOpen;
@@ -152,14 +154,14 @@ export function ChatSupportWidget() {
               conversationIds.length === 1
                 ? 'Вам ответили в чате поддержки'
                 : `Новые ответы в ${conversationIds.length} диалогах`,
-            icon: '/favicon.svg',
+            icon: faviconUrl || '/favicon.svg',
           });
         }
       }
     } catch {
       // ignore
     }
-  }, [user?.id, notifyOnSupportReply]);
+  }, [user?.id, notifyOnSupportReply, faviconUrl]);
 
   useEffect(() => {
     if (!isAuthenticated || !user || !notifyOnSupportReply) return;

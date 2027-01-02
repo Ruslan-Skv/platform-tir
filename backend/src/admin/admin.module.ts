@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CustomersModule } from './customers/customers.module';
+import { ContractDocumentPaymentLinksModule } from './contract-document-payment-links/contract-document-payment-links.module';
+import { CrmImportModule } from './crm-import/crm-import.module';
 import { CrmDirectionsModule } from './crm-directions/crm-directions.module';
 import { MeasurementsModule } from './measurements/measurements.module';
 import { MoneyMovementsModule } from './money-movements/money-movements.module';
@@ -79,6 +81,8 @@ import { AdminProjectStatsModule } from './project-stats/admin-project-stats.mod
     // CRM
     CustomersModule,
     CrmDirectionsModule,
+    CrmImportModule,
+    ContractDocumentPaymentLinksModule,
     InstallersModule,
     WaybillsModule,
     InstallationSchedulesModule,
@@ -148,6 +152,8 @@ import { AdminProjectStatsModule } from './project-stats/admin-project-stats.mod
     AdminAccessModule,
     CustomersModule,
     CrmDirectionsModule,
+    CrmImportModule,
+    ContractDocumentPaymentLinksModule,
     InstallersModule,
     WaybillsModule,
     InstallationSchedulesModule,

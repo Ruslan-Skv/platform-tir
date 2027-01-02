@@ -2,6 +2,8 @@ import * as cheerio from 'cheerio';
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { importerUserAgent } from './importer-user-agent';
+
 export const STROYKOM_BASE = 'https://436830.ru';
 export const STROYKOM_HANDLES_SITE_CATEGORY_ID = 53;
 export const STROYKOM_HANDLES_LIST_PATH = '/furnitura/2024-08-06-08-51-35.html';
@@ -172,8 +174,7 @@ export async function downloadStroykomImagesToUploads(
     try {
       const res = await fetch(remote, {
         headers: {
-          'User-Agent':
-            'Mozilla/5.0 (compatible; TerritoryInteriorImporter/1.0; +https://601270.ru)',
+          'User-Agent': importerUserAgent(),
           Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
           Referer: `${STROYKOM_BASE}/`,
         },
@@ -258,7 +259,7 @@ export function normalizeSlug(slug: string): string {
 export async function fetchHtml(url: string): Promise<string> {
   const res = await fetch(url, {
     headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; TerritoryInteriorImporter/1.0; +https://601270.ru)',
+      'User-Agent': importerUserAgent(),
       Accept: 'text/html,application/xhtml+xml',
     },
     redirect: 'follow',

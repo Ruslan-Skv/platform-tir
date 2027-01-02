@@ -1,7 +1,12 @@
 'use client';
 
-import { BUILTIN_TEMPLATES } from '@/features/photo-template/document/builtin-templates';
+import {
+  BUILTIN_TEMPLATES,
+  LEGACY_BRAND_PRESET,
+  PSK_BUILTIN_TEMPLATE,
+} from '@/features/photo-template/document/builtin-templates';
 import { isPskPresetDocument } from '@/features/photo-template/lib/photo-template-psk-preset';
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 import { ConfirmModal } from '@/shared/ui/ConfirmModal';
 import { AdminFormMessage } from '@/shared/ui/admin/AdminFormMessage';
 
@@ -11,8 +16,6 @@ import { CreateTemplateModal } from './CreateTemplateModal';
 import styles from './PhotoTemplateLibraryView.module.css';
 import { TemplateCard } from './TemplateCard';
 import type { PhotoTemplateLibraryModel } from './hooks/usePhotoTemplateLibrary';
-
-const PSK_BUILTIN_ID = 'builtin-psk';
 
 /** Действия с библиотекой в шапке раздела: импорт файла и новый шаблон. */
 export function PhotoTemplateLibraryActions({ model }: { model: PhotoTemplateLibraryModel }) {
@@ -76,9 +79,15 @@ export function PhotoTemplateLibraryView({ model }: PhotoTemplateLibraryViewProp
     downloadFile,
   } = model;
 
-  // фирменный макет ПСК предлагаем, только пока его нет в библиотеке
+  const { brandPreset } = useCompanyProfile();
+
+  // Фирменный макет ПСК предлагаем, только пока его нет в библиотеке, — и только экземпляру
+  // с пресетом «tir»: в графике макета вшит его бренд
   const hasPsk = templates.some((template) => isPskPresetDocument(template.document));
-  const builtins = BUILTIN_TEMPLATES.filter((item) => item.id !== PSK_BUILTIN_ID || !hasPsk);
+  const builtins = [
+    ...BUILTIN_TEMPLATES,
+    ...(brandPreset === LEGACY_BRAND_PRESET && !hasPsk ? [PSK_BUILTIN_TEMPLATE] : []),
+  ];
 
   return (
     <>

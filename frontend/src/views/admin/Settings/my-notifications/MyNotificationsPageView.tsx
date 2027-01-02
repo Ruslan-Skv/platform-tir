@@ -43,8 +43,8 @@ const EVENT_TOGGLES: EventToggle[] = [
   { key: 'notifyOnCallbackForm', label: 'Заказ обратного звонка' },
   { key: 'notifyOnDirectorForm', label: 'Письмо директору' },
   { key: 'notifyOnQuoteForm', label: 'Рассчитать стоимость' },
-  { key: 'notifyOnQuizMebel', label: 'Квиз — Мебель на заказ (mebel-na-zakaz-51.ru)' },
-  { key: 'notifyOnQuizRemont', label: 'Квиз — Ремонт и отделка (remont-kvartir-51.ru)' },
+  { key: 'notifyOnQuizMebel', label: 'Квиз — Мебель на заказ' },
+  { key: 'notifyOnQuizRemont', label: 'Квиз — Ремонт и отделка' },
   {
     key: 'notifyOnKnowledgeTraining',
     label: 'Динамика изучения материалов на обучающей платформе',
@@ -85,6 +85,10 @@ const EVENT_TOGGLES: EventToggle[] = [
   {
     key: 'notifyOnContractSigning',
     label: 'Электронное подписание договоров (подписан / отклонён / открыт клиентом)',
+  },
+  {
+    key: 'notifyOnPaymentLinks',
+    label: 'Платёжные ссылки (заказчик сообщил об оплате / оплатил онлайн)',
   },
   {
     key: 'notifyOnContractConcludedRepair',

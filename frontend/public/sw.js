@@ -60,8 +60,9 @@ self.addEventListener('push', (event) => {
       body: payload.body,
       tag: payload.tag,
       data: { url: payload.url },
-      icon: '/favicon.svg',
-      badge: '/favicon.svg',
+      // Значок — из профиля компании (бэкенд добавляет в payload), иначе стандартный
+      icon: payload.icon || '/favicon.svg',
+      badge: payload.badge || payload.icon || '/favicon.svg',
     })
   );
 });

@@ -1,15 +1,14 @@
 import type { Metadata } from 'next';
 
+import { DEFAULT_OG_IMAGE, siteOriginFromEnv } from '@/shared/lib/seo';
+import type { OgImage } from '@/shared/lib/seo';
 import type { ParsedCatalogSearchParams } from '@/views/catalog/lib/catalog-search-params';
 
-const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL || 'https://601270.ru';
-
-/** Дефолтная OG-карточка (наследуется страницами без своего изображения). */
-export const DEFAULT_OG_IMAGE = {
-  url: '/images/og-default.jpg',
-  width: 1200,
-  height: 630,
-} as const;
+/** Домен сайта из NEXT_PUBLIC_SITE_URL; без него ссылки остаются относительными. */
+function withSiteOrigin(urlPath: string): string {
+  const origin = siteOriginFromEnv();
+  return origin ? `${origin}${urlPath}` : urlPath;
+}
 
 /** Категории нет: страницу маршрута заменяет 404, метаданные нужны лишь чтобы рендер не упал. */
 export const NOT_FOUND_CATEGORY_METADATA: Metadata = { title: 'Страница не найдена' };
@@ -48,7 +47,7 @@ export function buildCatalogPaginationUrl(input: CatalogPaginationLinksInput): {
       params.set('page', String(targetPage));
     }
     const q = params.toString();
-    return `${SITE_ORIGIN}${pathname}${q ? `?${q}` : ''}`;
+    return withSiteOrigin(`${pathname}${q ? `?${q}` : ''}`);
   };
 
   const page = parsed.page;
@@ -81,13 +80,17 @@ export function buildCatalogRobots(parsed: ParsedCatalogSearchParams): Metadata[
 export function buildCatalogMetadata(input: {
   title: string;
   description: string;
+  /** Название компании для Open Graph: в <title> его добавляет корневой layout, в OG — нет. */
+  siteName?: string;
+  /** Карточка для соцсетей из профиля компании; без неё — стандартная */
+  ogImage?: OgImage;
   pathname: string;
   parsed: ParsedCatalogSearchParams;
   totalPages?: number;
   searchQueryString?: string;
 }): Metadata {
   const canonicalPath = buildCatalogCanonicalPath(input.pathname, input.parsed);
-  const canonical = `${SITE_ORIGIN}${canonicalPath}`;
+  const canonical = withSiteOrigin(canonicalPath);
   const pagination =
     input.totalPages != null && input.totalPages > 1
       ? buildCatalogPaginationUrl({
@@ -97,6 +100,8 @@ export function buildCatalogMetadata(input: {
           searchQueryString: input.searchQueryString,
         })
       : {};
+
+  const ogTitle = input.siteName ? `${input.title} | ${input.siteName}` : input.title;
 
   return {
     title: input.title,
@@ -108,11 +113,11 @@ export function buildCatalogMetadata(input: {
     },
     robots: buildCatalogRobots(input.parsed),
     openGraph: {
-      title: input.title,
+      title: ogTitle,
       description: input.description,
       url: canonical,
       type: 'website',
-      images: [{ ...DEFAULT_OG_IMAGE, alt: input.title }],
+      images: [{ ...(input.ogImage ?? DEFAULT_OG_IMAGE), alt: ogTitle }],
     },
     twitter: {
       card: 'summary_large_image',
@@ -131,7 +136,7 @@ export function buildCatalogItemListJsonLd(
     itemListElement: products.map((p, index) => ({
       '@type': 'ListItem',
       position: index + 1,
-      url: `${SITE_ORIGIN}/product/${p.slug}`,
+      url: withSiteOrigin(`/product/${p.slug}`),
       name: p.name,
     })),
   };

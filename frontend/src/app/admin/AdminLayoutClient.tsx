@@ -8,6 +8,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { AdminWebPushManager } from '@/features/admin-push';
 import { AdminSectionAccessShell } from '@/features/admin/components/AdminSectionAccessShell';
 import { AdminAccessibleResourcesProvider } from '@/features/admin/contexts/AdminAccessibleResourcesContext';
+import { useInstanceSetupRedirect } from '@/features/admin/hooks/useInstanceSetupRedirect';
 import { WorkDayGate, WorkDayProvider } from '@/features/admin/work-day';
 import { AuthProvider, useAuth } from '@/features/auth';
 import { RemoteHelpReceiver } from '@/features/remote-help';
@@ -22,6 +23,7 @@ import {
   readStoredAdminSidebarWidth,
 } from '@/shared/lib/admin-sidebar-layout';
 import { QueryProvider } from '@/shared/lib/react-query/QueryProvider';
+import { useCompanyTemplateDataSync } from '@/views/admin/ContractDocuments/core/company-template-data';
 import { AdminHeader } from '@/widgets/admin/Header/AdminHeader';
 import { AdminPresenceHeartbeat } from '@/widgets/admin/Header/AdminPresenceHeartbeat';
 import { AdminSidebar } from '@/widgets/admin/Sidebar/AdminSidebar';
@@ -39,6 +41,9 @@ function syncSidebarCssVars(width: number, collapsed: boolean, isMobile: boolean
 }
 
 function AdminLayoutContent({ children }: { children: React.ReactNode }) {
+  // Профиль компании — в плейсхолдеры {{company.*}} шаблонов документов
+  useCompanyTemplateDataSync();
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(ADMIN_SIDEBAR_DEFAULT_WIDTH);
   const [isResizing, setIsResizing] = useState(false);
@@ -126,6 +131,9 @@ function AdminLayoutContent({ children }: { children: React.ReactNode }) {
       router.push('/admin/login');
     }
   }, [isAuthenticated, isAdmin, isLoading, isLoginPage, router]);
+
+  // Новый экземпляр: супер-администратора с пустым профилем компании ведём в мастер первого входа
+  useInstanceSetupRedirect(pathname);
 
   if (isLoginPage) {
     return <>{children}</>;

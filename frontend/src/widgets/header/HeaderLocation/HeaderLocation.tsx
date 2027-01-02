@@ -9,7 +9,7 @@ import { usePathname } from 'next/navigation';
 
 import { useAnySalonOpen } from '@/features/contacts/useAnySalonOpen';
 import { usePublicContacts } from '@/features/contacts/usePublicContacts';
-import { COMPANY_LOCATION } from '@/shared/constants/footer';
+import { useCompanyContacts } from '@/shared/lib/contexts/SitePublicConfigContext';
 import tooltipStyles from '@/shared/ui/BadgeTooltip/BadgeTooltip.module.css';
 
 import { ContactsPopover } from './ContactsPopover';
@@ -81,10 +81,13 @@ export function LocationLabel({
   /** Сейчас открыт хотя бы один салон — кружок метки зелёный */
   anySalonOpen?: boolean;
 }) {
+  // Город компании — из профиля («Настройки → Компания и бренд»)
+  const { cityLabel } = useCompanyContacts();
+
   return (
     <span className={className}>
       <MapPinIcon className={locationIconClass(iconClassName, anySalonOpen)} aria-hidden />
-      {COMPANY_LOCATION}
+      {cityLabel}
     </span>
   );
 }
@@ -126,6 +129,7 @@ export function HeaderLocation({
   // Контакты — сразу при загрузке шапки: по ним иконка знает, открыт ли салон, а окошко
   // открывается уже с данными
   const contacts = usePublicContacts();
+  const { cityLabel } = useCompanyContacts();
   const anySalonOpen = useAnySalonOpen();
 
   const hovered = hoveredTrigger || hoveredPopover;
@@ -260,7 +264,7 @@ export function HeaderLocation({
         ref={triggerRef}
         type="button"
         className={triggerClassName}
-        aria-label={showLabel ? undefined : COMPANY_LOCATION}
+        aria-label={showLabel ? undefined : cityLabel || 'Контакты компании'}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}

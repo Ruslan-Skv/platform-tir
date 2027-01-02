@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, SiteDecoration } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
+import { CompanyProfileService } from '../company-profile/company-profile.service';
+import { InstanceModulesService } from '../instance-modules/instance-modules.service';
 import { UpdateSiteDecorationDto } from './dto/update-site-decoration.dto';
 import { UpdateSitePublicDto } from './dto/update-site-public.dto';
 import { resolveAdminLinkRolesForPublic } from './admin-link-roles.util';
@@ -12,14 +14,25 @@ import {
 
 @Injectable()
 export class SitePublicService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly companyProfile: CompanyProfileService,
+    private readonly instanceModules: InstanceModulesService,
+  ) {}
+
+  /** Какие модули выключены: публичные страницы отдают 404, сайдбар админки — без их разделов. */
+  getPublicModules() {
+    return this.instanceModules.getEffective();
+  }
 
   async getPublicConfig() {
-    const [block, decorationRows] = await Promise.all([
+    const [block, decorationRows, company, modules] = await Promise.all([
       this.prisma.sitePublicConfig.findUnique({
         where: { id: 'main' },
       }),
       this.prisma.siteDecoration.findMany({ where: { isActive: true } }),
+      this.companyProfile.getEffective(),
+      this.instanceModules.getEffective(),
     ]);
     const raw = block?.rolesShowAdminLink;
     const { desktop, mobile } = resolveAdminLinkRolesForPublic(raw);
@@ -37,6 +50,10 @@ export class SitePublicService {
         endsAt: row.endsAt?.toISOString() ?? null,
         variant: resolveSiteDecorationVariant(row.code, row.variant),
       })),
+      /** Профиль компании: название, контакты, домен, логотипы. */
+      company,
+      /** Выключенные модули: их разделы скрыты на сайте и в админке. */
+      modules,
     };
   }
 

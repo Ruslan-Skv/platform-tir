@@ -120,6 +120,11 @@ model User {
   serviceOrdersCreated                    ServiceOrder[]                            @relation("ServiceOrdersCreatedByManager")
   passwordResetTokens                     PasswordResetToken[]
   refreshSessions                         UserRefreshToken[]
+  twoFactor                               UserTwoFactor?
+  twoFactorChallenges                     AuthTwoFactorChallenge[]
+  loginEvents                             AuthLoginEvent[]
+  companyProfileUpdates                   CompanyProfile[]                          @relation("CompanyProfileUpdatedBy")
+  instanceModulesUpdated                  InstanceModule[]                          @relation("InstanceModuleUpdatedBy")
   productsCreated                         Product[]                                 @relation("ProductCreatedBy")
   productsUpdated                         Product[]                                 @relation("ProductUpdatedBy")
   categoriesCreated                       Category[]                                @relation("CategoryCreatedBy")
@@ -127,6 +132,7 @@ model User {
   contractDocumentPackagesResponsible     ContractDocumentPackage[]                 @relation("ContractDocumentPackagesResponsible")
   contractDocumentPackagesDeleted         ContractDocumentPackage[]                 @relation("ContractDocumentPackagesDeleted")
   contractDocumentSigningSessionsCreated  ContractDocumentSigningSession[]          @relation("ContractDocumentSigningSessionsCreated")
+  crmImportRuns                           CrmImportRun[]                            @relation("CrmImportRunsCreatedBy")
   contractDocumentPackagePaymentsRecorded ContractDocumentPackagePayment[]          @relation("ContractDocumentPackagePaymentRecordedBy")
   contractInstallerAdvancesCreated        ContractDocumentPackageInstallerAdvance[] @relation("ContractDocumentPackageInstallerAdvanceCreatedBy")
   installerAdvanceSheetsCreated           InstallerAdvanceSheet[]                   @relation("InstallerAdvanceSheetCreatedBy")
@@ -196,6 +202,9 @@ model User {
   waybillTaskBellEvents                   WaybillTaskBellEvent[]
   contractSigningBellEvents               ContractSigningBellEvent[]
   contractConcludedBellEvents             ContractConcludedBellEvent[]
+  paymentLinkBellEvents                   PaymentLinkBellEvent[]
+  contractDocumentPaymentLinksCreated     ContractDocumentPaymentLink[]             @relation("ContractDocumentPaymentLinksCreatedBy")
+  contractDocumentPaymentLinksConfirmed   ContractDocumentPaymentLink[]             @relation("ContractDocumentPaymentLinksConfirmedBy")
   measurementBellEvents                   MeasurementBellEvent[]
   managerIncassationBellEvents            ManagerIncassationBellEvent[]
   installerAdvanceSheetBellEvents         InstallerAdvanceSheetBellEvent[]
@@ -277,6 +286,78 @@ model UserRefreshToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("user_refresh_tokens")
+}
+
+/// Двухфакторная аутентификация (TOTP) пользователя. Секрет хранится зашифрованным (AES-256-GCM, ключ из окружения).
+model UserTwoFactor {
+  id           String    @id @default(cuid())
+  userId       String    @unique
+  /// Секрет TOTP (base32) в виде «v1:<iv>:<tag>:<ciphertext>»
+  secret       String
+  /// Последний принятый шаг TOTP (30 с): код этого шага и более ранних больше не принимается
+  lastUsedStep Int       @default(0)
+  /// SHA-256 резервных кодов; код удаляется из списка после использования
+  backupCodes  String[]  @default([])
+  /// null — секрет сформирован, но ещё не подтверждён кодом (настройка не завершена)
+  enabledAt    DateTime?
+  lastUsedAt   DateTime?
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_two_factor")
+}
+
+/// Промежуточный шаг входа: пароль (или OAuth) принят, но нужно подтвердить 2FA или настроить её.
+/// Клиенту выдаётся opaque-токен, в БД — только его SHA-256 (как у refresh-токенов).
+model AuthTwoFactorChallenge {
+  id          String                     @id @default(cuid())
+  userId      String
+  tokenHash   String                     @unique
+  /// VERIFY — ввести код; ENROLL — настроить 2FA (обязательна для роли, ещё не включена)
+  kind        AuthTwoFactorChallengeKind
+  /// Способ, которым пользователь аутентифицировался (для журнала входов)
+  loginMethod AuthLoginMethod
+  attempts    Int                        @default(0)
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime                   @default(now())
+  user        User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_two_factor_challenges")
+}
+
+/// Журнал попыток входа: пароль, регистрация, OAuth и шаг 2FA.
+model AuthLoginEvent {
+  id            String          @id @default(cuid())
+  userId        String?
+  /// Email, введённый при попытке (заполняется и для неизвестных пользователей)
+  email         String?
+  method        AuthLoginMethod
+  success       Boolean
+  failureReason String?
+  /// Попытка завершена после шага 2FA
+  twoFactor     Boolean         @default(false)
+  ip            String?
+  userAgent     String?
+  createdAt     DateTime        @default(now())
+  user          User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("auth_login_events")
+}
+
+enum AuthTwoFactorChallengeKind {
+  VERIFY
+  ENROLL
+}
+
+enum AuthLoginMethod {
+  PASSWORD
+  REGISTER
+  YANDEX
+  SBER
 }
 
 model AdminResourcePermission {
@@ -3411,6 +3492,54 @@ model SitePublicConfig {
   @@map("site_public_config")
 }
 
+/// Профиль компании — владелец экземпляра (singleton-строка id='main'): бренд, контакты и домен.
+/// Все места, где раньше название, телефон и город были вшиты в код, берут их отсюда.
+model CompanyProfile {
+  id                     String   @id @default("main")
+  /// Полное название компании-владельца экземпляра
+  name                   String   @default("")
+  /// Короткое название для логотипа и PWA
+  shortName              String   @default("")
+  /// Город присутствия — для договоров, доставки и SEO
+  city                   String   @default("")
+  phone                  String   @default("")
+  email                  String   @default("")
+  /// Домен сайта без протокола; пусто — берётся из SITE_URL
+  domain                 String   @default("")
+  logoUrl                String?
+  logoDarkUrl            String?
+  /// Пресет встроенных фирменных материалов («tir» — логотип и фото-макет, вшитые в интерфейс,
+  /// для экземпляра, работавшего до профиля компании); пусто — логотип из logoUrl или короткое название
+  brandPreset            String   @default("")
+  /// Иконки PWA; пусто — стандартные /icons/icon-192.png и /icons/icon-512.png
+  icon192Url             String?
+  icon512Url             String?
+  /// Фавикон (ICO, PNG или SVG); пусто — стандартный /favicon.ico
+  faviconUrl             String?
+  /// Изображение для соцсетей (Open Graph), 1200×630; пусто — стандартная карточка
+  ogImageUrl             String?
+  /// Номер счётчика Яндекс.Метрики (цифры); пусто — счётчик не подключается
+  yandexMetrikaCounterId String?
+  updatedAt              DateTime @updatedAt
+  updatedById            String?
+  updatedBy              User?    @relation("CompanyProfileUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("company_profile")
+}
+
+/// Включённость модулей экземпляра (направления бизнеса и инструменты админки); реестр —
+/// common/config/instance-modules.config.ts. Строка с enabled=false скрывает модуль: ресурсы админки
+/// пропадают из сайдбара и API раздела отвечает 403, публичные разделы отдают 404. Нет строки — включён.
+model InstanceModule {
+  code        String   @id
+  enabled     Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+  updatedBy   User?    @relation("InstanceModuleUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("instance_modules")
+}
+
 /// Украшения публичного сайта (снег, гирлянды и т.п.).
 /// Строки создаются автоматически из реестра кодов в backend/src/site-public/site-decorations.registry.ts.
 model SiteDecoration {
@@ -3427,9 +3556,11 @@ model SiteDecoration {
 
 /// Настройки авторизации на сайте (singleton-строка id='main').
 model AuthSettings {
-  id              String   @id @default("main")
-  sberAuthEnabled Boolean  @default(true) // Разрешить вход через Сбер ID
-  updatedAt       DateTime @updatedAt
+  id                     String   @id @default("main")
+  sberAuthEnabled        Boolean  @default(true) // Разрешить вход через Сбер ID
+  /// Роли, для которых вход без двухфакторной аутентификации невозможен (при первом входе предлагается настроить)
+  twoFactorRequiredRoles String[] @default([])
+  updatedAt              DateTime @updatedAt
 
   @@map("auth_settings")
 }
@@ -3485,6 +3616,7 @@ model UserAdminNotificationOverride {
   notifyOnIncassations               Boolean  @default(true) // Инкассации наличных (журнал ДП)
   notifyOnSalesTotals                Boolean  @default(true) // Итоги продаж — каждый 1 млн ₽ за месяц (журнал ДП)
   notifyOnInstallerAdvanceSheets     Boolean  @default(true) // Ведомости авансов монтажников (создание новой ведомости)
+  notifyOnPaymentLinks               Boolean  @default(true) // Платёжные ссылки: заказчик сообщил об оплате
   updatedAt                          DateTime @updatedAt
   user                               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -3574,6 +3706,7 @@ model AdminNotificationsBlock {
   notifyOnIncassations               Boolean  @default(true) // Инкассации наличных (журнал ДП)
   notifyOnSalesTotals                Boolean  @default(true) // Итоги продаж — каждый 1 млн ₽ за месяц (журнал ДП)
   notifyOnInstallerAdvanceSheets     Boolean  @default(true) // Ведомости авансов монтажников (создание новой ведомости)
+  notifyOnPaymentLinks               Boolean  @default(true) // Платёжные ссылки: заказчик сообщил об оплате
   updatedAt                          DateTime @updatedAt
 
   @@map("admin_notifications_block")
@@ -4351,6 +4484,7 @@ model ContractDocumentPackage {
   versions                  ContractDocumentPackageVersion[]
   payments                  ContractDocumentPackagePayment[]
   paymentInvoices           ContractDocumentPaymentInvoice[]
+  paymentLinks              ContractDocumentPaymentLink[]
   installationSchedules     InstallationScheduleEntry[]
   waybillTasks              WaybillTask[]
   installerAdvances         ContractDocumentPackageInstallerAdvance[]
@@ -4389,8 +4523,10 @@ model ContractDocumentPackagePayment {
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
-  package    ContractDocumentPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
-  recordedBy User?                   @relation("ContractDocumentPackagePaymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  package     ContractDocumentPackage      @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  recordedBy  User?                        @relation("ContractDocumentPackagePaymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  /// Платёжная ссылка, по которой записана эта оплата.
+  paymentLink ContractDocumentPaymentLink?
 
   @@index([packageId])
   @@index([paymentDate])
@@ -4882,10 +5018,11 @@ model ContractDocumentPaymentInvoice {
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
 
-  package   ContractDocumentPackage? @relation(fields: [packageId], references: [id], onDelete: Cascade)
-  issuedBy  User?                    @relation("ContractDocumentPaymentInvoiceIssuedBy", fields: [issuedById], references: [id], onDelete: SetNull)
-  signedBy  User?                    @relation("ContractDocumentPaymentInvoiceSignedBy", fields: [signedById], references: [id], onDelete: SetNull)
-  deletedBy User?                    @relation("ContractDocumentPaymentInvoiceDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+  package      ContractDocumentPackage?      @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  paymentLinks ContractDocumentPaymentLink[]
+  issuedBy     User?                         @relation("ContractDocumentPaymentInvoiceIssuedBy", fields: [issuedById], references: [id], onDelete: SetNull)
+  signedBy     User?                         @relation("ContractDocumentPaymentInvoiceSignedBy", fields: [signedById], references: [id], onDelete: SetNull)
+  deletedBy    User?                         @relation("ContractDocumentPaymentInvoiceDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
 
   @@unique([packageId, legacyFormId])
   @@index([packageId])
@@ -4946,6 +5083,28 @@ model ContractDocumentNumberHold {
 }
 
 /// Глобальная занятость номеров договоров (уникальность по всей системе).
+/// Журнал импортов из Excel в CRM: одна строка на применение файла (кто, когда, что и с какими ошибками).
+model CrmImportRun {
+  id          String   @id @default(cuid())
+  /// customers | measurements | contracts
+  kind        String
+  fileName    String   @map("file_name")
+  total       Int      @default(0)
+  created     Int      @default(0)
+  updated     Int      @default(0)
+  skipped     Int      @default(0)
+  failed      Int      @default(0)
+  /// Ошибки по строкам: [{ row, message }]
+  errors      Json?
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  createdBy User? @relation("CrmImportRunsCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@map("crm_import_runs")
+}
+
 model ContractDocumentNumberAssignment {
   id            String   @id @default(cuid())
   /// Ключ сравнения: trim, без схлопывания регистра цифр/букв кода.
@@ -5004,6 +5163,10 @@ model ContractDocumentSigningSession {
   paymentQrs          Json?
   /// Путь к единому PDF подписанного комплекта (документы с отметками + протокол).
   signedPackageUrl    String?
+  /// Фотоотчёт к акту (сдачи-приёмки / начала работ): [{ fileUrl, fileName }] — показывается заказчику на странице подписания.
+  photoReport         Json?
+  /// Комментарий заказчика при подписании (например, «принято с замечаниями»).
+  customerComment     String?                              @db.Text
   createdById         String?
   createdAt           DateTime                             @default(now())
   updatedAt           DateTime                             @updatedAt
@@ -5016,6 +5179,81 @@ model ContractDocumentSigningSession {
   @@index([status])
   @@index([expiresAt])
   @@map("contract_document_signing_sessions")
+}
+
+/// Статус платёжной ссылки: активна, заказчик сообщил об оплате, оплачена, отозвана, истекла.
+enum ContractDocumentPaymentLinkStatus {
+  ACTIVE
+  NOTIFIED
+  PAID
+  CANCELLED
+  EXPIRED
+}
+
+/// Платёжная ссылка для заказчика (/pay/<token>): сумма, реквизиты исполнителя, QR для оплаты,
+/// «Я оплатил(а)» и (при настройке) онлайн-оплата через ЮKassa.
+model ContractDocumentPaymentLink {
+  id                String                            @id @default(cuid())
+  /// Счёт, по которому выставлена ссылка (null — ссылка только по пакету).
+  invoiceId         String?
+  packageId         String?
+  /// Публичный токен в ссылке (уникальный, непрозрачный).
+  token             String                            @unique
+  status            ContractDocumentPaymentLinkStatus @default(ACTIVE)
+  amount            Decimal                           @db.Decimal(12, 2)
+  /// За что платим: «Счёт № 12 к договору № …» (видно заказчику).
+  purpose           String                            @db.Text
+  customerName      String?
+  /// Снимок реквизитов исполнителя для оплаты переводом: { companyName, inn, … }.
+  executorSnapshot  Json?
+  /// QR-коды для оплаты (СБП и др.): [{ url, title }].
+  paymentQrs        Json?
+  expiresAt         DateTime?
+  /// Заказчик нажал «Я оплатил(а)».
+  notifiedAt        DateTime?
+  notifierName      String?
+  notifierComment   String?                           @db.Text
+  paidAt            DateTime?
+  /// Журнал оплат: запись, созданная при подтверждении ссылки менеджером.
+  paymentId         String?                           @unique
+  confirmedAt       DateTime?
+  confirmedById     String?
+  /// Онлайн-оплата: идентификатор платежа у провайдера (ЮKassa).
+  providerPaymentId String?                           @unique
+  createdById       String?
+  createdAt         DateTime                          @default(now())
+  updatedAt         DateTime                          @updatedAt
+
+  package     ContractDocumentPackage?        @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  invoice     ContractDocumentPaymentInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  payment     ContractDocumentPackagePayment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  createdBy   User?                           @relation("ContractDocumentPaymentLinksCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  confirmedBy User?                           @relation("ContractDocumentPaymentLinksConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+
+  @@index([packageId, createdAt])
+  @@index([invoiceId])
+  @@index([status])
+  @@map("contract_document_payment_links")
+}
+
+/// События платёжных ссылок для колокольчика: заказчик сообщил об оплате / оплатил онлайн.
+/// kind — notified | paid.
+model PaymentLinkBellEvent {
+  id            String   @id @default(cuid())
+  recipientId   String
+  paymentLinkId String
+  packageId     String?
+  kind          String
+  title         String
+  message       String   @db.Text
+  href          String
+  createdAt     DateTime @default(now())
+
+  recipient User @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, createdAt])
+  @@index([paymentLinkId])
+  @@map("payment_link_bell_events")
 }
 
 /// Снимок пакета документов (история версий при явном сохранении и при восстановлении).

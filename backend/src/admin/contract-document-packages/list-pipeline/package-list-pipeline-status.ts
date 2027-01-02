@@ -1,6 +1,13 @@
 import { ContractDocumentPackageKind, ContractDocumentPackageStatus } from '@prisma/client';
 
 import { normalizeSearchText } from '../../../common/utils/search-text.util';
+import {
+  applyContractDiscountToAmount,
+  parseContractDiscountPercent,
+  parseNonNegativeNumber,
+  resolveAddendumSlotDiscountPercent,
+  resolveContractDiscountPercentFromForm,
+} from '../shared/package-discount';
 
 /** Статусы колонки/фильтров списка договоров (паритет с фронтом). */
 export type PackageListPipelineStatus =
@@ -109,57 +116,6 @@ function parseRubAmount(raw: unknown): number | null {
   return n;
 }
 
-function parseDiscountPercent(raw: unknown): number {
-  return Math.min(100, parseRubAmount(raw) ?? 0);
-}
-
-/** Эффективный % скидки договора: «рубли» пересчитываются от итога сметы, иначе поле %. */
-function contractDiscountPercent(
-  formData: Record<string, unknown>,
-  contract: Record<string, unknown> | null,
-): number {
-  if (contract?.discountType === 'AMOUNT') {
-    const amount = parseRubAmount(contract?.discountAmount) ?? 0;
-    const snap = asObj(asObj(formData.estimate)?.snapshot);
-    const base =
-      snap && typeof snap.total === 'number' && Number.isFinite(snap.total) ? snap.total : null;
-    if (base == null || base <= 0 || amount <= 0) return 0;
-    return Math.min(100, (amount / base) * 100);
-  }
-  return parseDiscountPercent(contract?.discountPercent);
-}
-
-/** Скидка Д/с, %: своя (%/рубли от итога работ Д/с) или договоровая (INHERIT). */
-function addendumSlotDiscountPercent(
-  slot: Record<string, unknown> | null,
-  contractDiscountPct: number,
-): number {
-  if (!slot) return contractDiscountPct;
-  if (slot.discountType === 'AMOUNT') {
-    const amount = parseRubAmount(slot.discountAmount) ?? 0;
-    const snap = asObj(slot.snapshot);
-    const base =
-      snap && typeof snap.total === 'number' && Number.isFinite(snap.total) ? snap.total : null;
-    if (base == null || base <= 0 || amount <= 0) return 0;
-    return Math.min(100, (amount / base) * 100);
-  }
-  if (slot.discountType === 'PERCENT') {
-    return parseDiscountPercent(slot.discountPercent);
-  }
-  return contractDiscountPct;
-}
-
-/** Процент наценки: ≥ 0 без верхнего предела — наценка может превышать 100. */
-function parseMarkupPercent(raw: unknown): number {
-  return parseRubAmount(raw) ?? 0;
-}
-
-function applyDiscount(amount: number, discountPercent: number): number {
-  if (!Number.isFinite(amount) || amount < 0) return 0;
-  const p = Math.min(100, Math.max(0, discountPercent));
-  return amount * Math.max(0, 1 - p / 100);
-}
-
 function clampAddendumSlotCount(raw: unknown): number {
   const x =
     typeof raw === 'number'
@@ -192,7 +148,8 @@ function paymentDateIso(row: PackageListPaymentRow): string {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 }
 
-function computePaymentAllocations(rows: PackageListPaymentRow[]): {
+/** Оплаты по основаниям: договор и Д/с по номерам; возвраты (REFUND) вычитаются. */
+export function computePaymentAllocations(rows: PackageListPaymentRow[]): {
   contractPaidRub: number;
   byAddendum: Map<number, number>;
   journalTotal: number;
@@ -299,7 +256,8 @@ function productAddendumSpecLinesHaveContent(raw: unknown): boolean {
   return false;
 }
 
-function sumDoorsProducts(formData: Record<string, unknown>): number {
+/** Сумма строк спецификации дверей: qty × price, только строки с данными. */
+export function sumDoorsProducts(formData: Record<string, unknown>): number {
   const lines = formData.doorsSpecificationLines;
   if (!Array.isArray(lines)) return 0;
   let sum = 0;
@@ -323,7 +281,11 @@ function sumDoorsProducts(formData: Record<string, unknown>): number {
   return sum;
 }
 
-function sumCeilingsProducts(formData: Record<string, unknown>): number {
+/**
+ * Сумма спецификации потолков: наценка (`extraMarkupPercent`, без верхнего предела) не
+ * применяется к блоку «Товар» при `goodsNoMarkup`, затем скидка спецификации.
+ */
+export function sumCeilingsProducts(formData: Record<string, unknown>): number {
   const spec = asObj(formData.ceilingsSpecification);
   if (!spec) return 0;
   const ceilings = Array.isArray(spec.ceilings) ? spec.ceilings : [];
@@ -347,7 +309,7 @@ function sumCeilingsProducts(formData: Record<string, unknown>): number {
       }
     }
   }
-  const withMarkupPct = parseMarkupPercent(spec.extraMarkupPercent);
+  const withMarkupPct = parseNonNegativeNumber(spec.extraMarkupPercent);
   /*
    * Доп. наценка не применяется к блоку «Товар (светильники, LED…)» при
    * goodsNoMarkup — паритет с frontend-расчётом спецификации потолков
@@ -358,7 +320,10 @@ function sumCeilingsProducts(formData: Record<string, unknown>): number {
   const markupable = gross - noMarkupTotal;
   const withMarkup =
     withMarkupPct > 0 ? markupable * (1 + withMarkupPct / 100) + noMarkupTotal : gross;
-  return applyDiscount(withMarkup, parseDiscountPercent(spec.discountPercent));
+  return applyContractDiscountToAmount(
+    withMarkup,
+    parseContractDiscountPercent(spec.discountPercent),
+  );
 }
 
 function computeProductMainContractRub(formData: Record<string, unknown>): number | null {
@@ -366,15 +331,19 @@ function computeProductMainContractRub(formData: Record<string, unknown>): numbe
   const snap = asObj(estimate?.snapshot);
   const worksRaw =
     typeof snap?.total === 'number' && Number.isFinite(snap.total) ? snap.total : null;
-  const contract = asObj(formData.contract);
   const worksAmount =
-    worksRaw != null ? applyDiscount(worksRaw, contractDiscountPercent(formData, contract)) : 0;
+    worksRaw != null
+      ? applyContractDiscountToAmount(worksRaw, resolveContractDiscountPercentFromForm(formData))
+      : 0;
 
   const ceilingsNet = sumCeilingsProducts(formData);
   const doorsGross = sumDoorsProducts(formData);
   const doorsNet =
     doorsGross > 0
-      ? applyDiscount(doorsGross, parseDiscountPercent(formData.doorsSpecificationDiscountPercent))
+      ? applyContractDiscountToAmount(
+          doorsGross,
+          parseContractDiscountPercent(formData.doorsSpecificationDiscountPercent),
+        )
       : 0;
   const productsAmount =
     ceilingsNet > 0
@@ -387,15 +356,15 @@ function computeProductMainContractRub(formData: Record<string, unknown>): numbe
   return total > 0 ? total : null;
 }
 
-function computePayableBreakdown(
+/** Сумма к оплате: договор + итог Д/с (null — сумма неизвестна). */
+export function computePayableBreakdown(
   kind: ContractDocumentPackageKind,
   formData: Record<string, unknown>,
 ): PayableBreakdown {
-  const contract = asObj(formData.contract);
-  const discountPct = contractDiscountPercent(formData, contract);
+  const discountPct = resolveContractDiscountPercentFromForm(formData);
   const mainContractRub = isProductKind(kind)
     ? computeProductMainContractRub(formData)
-    : parseRubAmount(contract?.totalAmount);
+    : parseRubAmount(asObj(formData.contract)?.totalAmount);
 
   const slots = readAddendumSlots(formData);
   const count = resolveAddendumSlotCount(formData);
@@ -431,7 +400,7 @@ export function computeAddendumSlotTotalRub(
   contractDiscountPct: number,
 ): number | null {
   // Скидка Д/с замещает договорную (INHERIT → договорная).
-  const slotDiscountPct = addendumSlotDiscountPercent(slot, contractDiscountPct);
+  const slotDiscountPct = resolveAddendumSlotDiscountPercent(slot, contractDiscountPct);
   const snap = asObj(slot?.snapshot);
   const rawTotal =
     typeof snap?.total === 'number' && Number.isFinite(snap.total) ? snap.total : null;
@@ -451,7 +420,7 @@ export function computeAddendumSlotTotalRub(
      */
     if (rawTotal == null && rawExcluded == null) return null;
     const net = (rawTotal ?? 0) - (rawExcluded ?? 0);
-    return wholeRubles(net < 0 ? net : applyDiscount(net, slotDiscountPct));
+    return wholeRubles(net < 0 ? net : applyContractDiscountToAmount(net, slotDiscountPct));
   }
   /*
    * Паритет с frontend `resolveProductAddendumSlotTotalRub`: строки
@@ -462,7 +431,7 @@ export function computeAddendumSlotTotalRub(
   const accountGrossNet = (rawTotal ?? 0) - (rawExcluded ?? 0);
   const accountNetAfterDiscount =
     slotDiscountPct > 0 && accountGrossNet > 0
-      ? applyDiscount(accountGrossNet, slotDiscountPct)
+      ? applyContractDiscountToAmount(accountGrossNet, slotDiscountPct)
       : accountGrossNet;
   const specNetTotal =
     sumProductAddendumSpecLines(slot?.specificationAddedLines) -
@@ -481,8 +450,7 @@ export function computePackageSignedAddendaTotalRub(
   formData: unknown,
 ): number {
   const data = asObj(formData) ?? {};
-  const contract = asObj(data.contract);
-  const discountPct = contractDiscountPercent(data, contract);
+  const discountPct = resolveContractDiscountPercentFromForm(data);
   let sum = 0;
   for (const slot of readAddendumSlots(data)) {
     if (!slot || (slot.status !== 'SIGNED' && slot.status !== 'PAID')) continue;
@@ -531,7 +499,12 @@ function closeActComplete(formData: Record<string, unknown>): boolean {
   return formData.repairContractClosed === true || formData.contractClosed === true;
 }
 
-function inferWindowsPrepayment70StartDate(
+/**
+ * Дата выхода оплат на ≥70% стоимости (для срока по «Окнам»): день первой проводки,
+ * на которой накопленная сумма нетто достигла порога. Возврат (REFUND) уменьшает
+ * накопленную оплату — паритет с frontend `inferWindowsPrepayment70StartDate`.
+ */
+export function inferWindowsPrepayment70StartDate(
   payments: PackageListPaymentRow[],
   grandTotalRub: number | null,
 ): string | null {
@@ -550,7 +523,7 @@ function inferWindowsPrepayment70StartDate(
   for (const row of sorted) {
     const n = paymentAmount(row);
     if (!Number.isFinite(n) || n <= 0) continue;
-    cumulative += n;
+    cumulative += row.paymentType === 'REFUND' ? -n : n;
     if (cumulative >= threshold) {
       const d = paymentDateIso(row);
       return d || null;

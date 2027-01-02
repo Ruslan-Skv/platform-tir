@@ -32,6 +32,11 @@ const ADMIN_API_ROUTE_RESOURCE_PREFIXES_RAW: ReadonlyArray<{
     prefix: '/api/v1/admin/contract-document-packages/payment-invoices',
     resourceId: 'admin.accounting.invoices',
   },
+  // Бухгалтерия — платёжные ссылки (по счетам / договорам)
+  {
+    prefix: '/api/v1/admin/contract-document-payment-links',
+    resourceId: 'admin.accounting.invoices',
+  },
   // Бухгалтерия — поступления на расчётные счета банков
   {
     prefix: '/api/v1/admin/bank-entries',
@@ -150,6 +155,7 @@ const ADMIN_API_ROUTE_RESOURCE_PREFIXES_RAW: ReadonlyArray<{
   { prefix: '/api/v1/admin/money-movements', resourceId: 'admin.crm.dp' },
   { prefix: '/api/v1/admin/measurements', resourceId: 'admin.crm.measurements' },
   { prefix: '/api/v1/admin/customers', resourceId: 'admin.crm.customers' },
+  { prefix: '/api/v1/admin/crm-import', resourceId: 'admin.crm.import' },
   { prefix: '/api/v1/admin/installers', resourceId: 'admin.crm.installers' },
   // Расчётники мастеров — ведомости авансов (создают ВС/бригадиры, выплаты — супер-админ)
   {
@@ -210,6 +216,8 @@ const ADMIN_API_ROUTE_RESOURCE_PREFIXES_RAW: ReadonlyArray<{
   { prefix: '/api/v1/admin/user-cabinet', resourceId: 'admin.settings.user-cabinet' },
   { prefix: '/api/v1/admin/reviews', resourceId: 'admin.settings.reviews' },
   { prefix: '/api/v1/admin/auth-settings', resourceId: 'admin.settings.auth' },
+  { prefix: '/api/v1/admin/company-profile', resourceId: 'admin.settings.company' },
+  { prefix: '/api/v1/admin/instance-modules', resourceId: 'admin.settings.modules' },
   { prefix: '/api/v1/admin/dashboard', resourceId: 'admin' },
   { prefix: '/api/v1/admin/site-public', resourceId: 'admin.settings' },
   { prefix: '/api/v1/admin/site-feedback', resourceId: 'admin.settings' },

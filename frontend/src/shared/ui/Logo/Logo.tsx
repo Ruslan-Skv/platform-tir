@@ -1,7 +1,10 @@
+'use client';
+
 import React from 'react';
 
 import Link from 'next/link';
 
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 import { BadgeTooltip } from '@/shared/ui/BadgeTooltip';
 
 import styles from './Logo.module.css';
@@ -220,13 +223,62 @@ function PobedaMark() {
     >
       <span aria-hidden className={styles.pobedaBadge}>
         <img
-          src="/images/logo-pobeda-p.png"
+          src="/brand/logo-pobeda-p.png"
           alt=""
           className={styles.pobedaBadgeLetter}
           decoding="async"
         />
       </span>
     </BadgeTooltip>
+  );
+}
+
+/**
+ * Логотип компании — из профиля («Настройки → Компания и бренд»):
+ * 1. загруженный файл — показывается всегда, у тёмной темы может быть своя версия;
+ * 2. встроенный пресет «tir» — фирменная графика, с которой работал экземпляр до профиля;
+ * 3. ничего не загружено — короткое название компании вместо чужой графики.
+ */
+function LogoImage({ className }: { className?: string }) {
+  const { logoUrl, logoDarkUrl, shortName, name } = useCompanyProfile();
+  const alt = shortName.trim() || name.trim() || 'Логотип';
+  const imageClassName = [styles.logo, className].filter(Boolean).join(' ');
+
+  if (!logoDarkUrl) {
+    return <img src={logoUrl ?? ''} alt={alt} className={imageClassName} decoding="async" />;
+  }
+
+  return (
+    <span className={styles.logoImagePair}>
+      <img
+        src={logoUrl ?? ''}
+        alt={alt}
+        className={[imageClassName, styles.logoImageLight].join(' ')}
+        decoding="async"
+      />
+      <img
+        src={logoDarkUrl}
+        alt=""
+        aria-hidden
+        className={[imageClassName, styles.logoImageDark].join(' ')}
+        decoding="async"
+      />
+    </span>
+  );
+}
+
+/** Без логотипа — знак из первой буквы и короткое название; пустое название — только пустой знак. */
+function LogoWordmark({ markOnly }: { markOnly: boolean }) {
+  const { shortName, name } = useCompanyProfile();
+  const text = shortName.trim() || name.trim();
+
+  return (
+    <span className={styles.wordmark}>
+      <span className={styles.wordmarkMark} aria-hidden>
+        {text ? text[0]?.toUpperCase() : ''}
+      </span>
+      {!markOnly && text ? <span className={styles.wordmarkText}>{text}</span> : null}
+    </span>
   );
 }
 
@@ -237,16 +289,29 @@ export const Logo: React.FC<LogoProps> = ({
   markOnly = false,
   unlinked = false,
   hoverSphere = false,
-  ariaLabel = 'На главную — Территория интерьерных решений',
+  ariaLabel,
 }) => {
-  const svg = <LogoSvg className={className} markOnly={markOnly} hoverSphere={hoverSphere} />;
+  const { logoUrl, brandPreset, name } = useCompanyProfile();
+
+  let content: React.ReactNode;
+  if (logoUrl) {
+    content = <LogoImage className={className} />;
+  } else if (brandPreset === 'tir') {
+    content = (
+      <>
+        <LogoSvg className={className} markOnly={markOnly} hoverSphere={hoverSphere} />
+        {!markOnly && <PobedaMark />}
+      </>
+    );
+  } else {
+    content = <LogoWordmark markOnly={markOnly} />;
+  }
+
+  const label = ariaLabel ?? (name.trim() ? `На главную — ${name.trim()}` : 'На главную');
 
   if (unlinked) {
     return (
-      <span className={[styles.logoLink, linkClassName].filter(Boolean).join(' ')}>
-        {svg}
-        {!markOnly && <PobedaMark />}
-      </span>
+      <span className={[styles.logoLink, linkClassName].filter(Boolean).join(' ')}>{content}</span>
     );
   }
 
@@ -254,10 +319,9 @@ export const Logo: React.FC<LogoProps> = ({
     <Link
       href={href}
       className={[styles.logoLink, linkClassName].filter(Boolean).join(' ')}
-      aria-label={ariaLabel}
+      aria-label={label}
     >
-      {svg}
-      {!markOnly && <PobedaMark />}
+      {content}
     </Link>
   );
 };

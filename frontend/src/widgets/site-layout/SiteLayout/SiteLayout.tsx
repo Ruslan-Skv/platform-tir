@@ -14,10 +14,7 @@ import {
 import { useTheme } from '@/features/theme';
 import { ApprovedOrderGuardProvider } from '@/shared/lib/contexts/ApprovedOrderGuardContext';
 import { CompareProvider } from '@/shared/lib/contexts/CompareContext';
-import {
-  SitePublicConfigProvider,
-  useSitePublicConfig,
-} from '@/shared/lib/contexts/SitePublicConfigContext';
+import { useSitePublicConfig } from '@/shared/lib/contexts/SitePublicConfigContext';
 import { Background } from '@/widgets/background';
 import { ChatSupportOpenProvider, ChatSupportWidget } from '@/widgets/chat-support';
 import { Footer } from '@/widgets/footer';
@@ -53,41 +50,40 @@ export const SiteLayout: React.FC<SiteLayoutProps> = ({ children }) => {
       <YandexMetrikaVisitParams />
       <MobileCatalogColumnsSync />
       <CompareProvider>
-        <SitePublicConfigProvider>
-          <ApprovedOrderGuardProvider>
-            <FormProvider>
-              <ChatSupportOpenProvider>
-                <SiteFeedbackProvider>
-                  <div
-                    className="App"
-                    data-app-theme={isDarkTheme ? 'dark' : 'light'}
-                    suppressHydrationWarning
-                  >
-                    <Background />
-                    <PublicSiteHeader />
+        {/* Публичная конфигурация и профиль компании приходят из корневого layout'а */}
+        <ApprovedOrderGuardProvider>
+          <FormProvider>
+            <ChatSupportOpenProvider>
+              <SiteFeedbackProvider>
+                <div
+                  className="App"
+                  data-app-theme={isDarkTheme ? 'dark' : 'light'}
+                  suppressHydrationWarning
+                >
+                  <Background />
+                  <PublicSiteHeader />
 
-                    <div className="mainContent">
-                      <InsideSiteLayoutContext.Provider value>
-                        {children}
-                      </InsideSiteLayoutContext.Provider>
-                    </div>
-
-                    <Footer />
-                    <MobileBottomNav />
-                    <ScrollToTopButton />
-                    <ChatSupportWidget />
-                    {/* На телефоне вход в обратную связь — кнопка в подвале, эта иконка скрыта */}
-                    <SitePlatformFeedbackButton />
-                    <SiteFeedbackModal />
-                    <FormModals />
-                    <PWAUpdatePrompt />
-                    <SiteDecorations />
+                  <div className="mainContent">
+                    <InsideSiteLayoutContext.Provider value>
+                      {children}
+                    </InsideSiteLayoutContext.Provider>
                   </div>
-                </SiteFeedbackProvider>
-              </ChatSupportOpenProvider>
-            </FormProvider>
-          </ApprovedOrderGuardProvider>
-        </SitePublicConfigProvider>
+
+                  <Footer />
+                  <MobileBottomNav />
+                  <ScrollToTopButton />
+                  <ChatSupportWidget />
+                  {/* На телефоне вход в обратную связь — кнопка в подвале, эта иконка скрыта */}
+                  <SitePlatformFeedbackButton />
+                  <SiteFeedbackModal />
+                  <FormModals />
+                  <PWAUpdatePrompt />
+                  <SiteDecorations />
+                </div>
+              </SiteFeedbackProvider>
+            </ChatSupportOpenProvider>
+          </FormProvider>
+        </ApprovedOrderGuardProvider>
       </CompareProvider>
     </UserAuthProvider>
   );

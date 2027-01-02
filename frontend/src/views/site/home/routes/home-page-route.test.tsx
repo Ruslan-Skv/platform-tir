@@ -1,14 +1,20 @@
+import { fetchCompanyProfile } from '@/shared/api/company';
 import { fetchSiteSeo } from '@/shared/api/site-seo';
 import { serverFetch } from '@/shared/lib/fetch-with-timeout';
 import { normalizeHomeSectionsVisibility } from '@/shared/lib/home-sections-visibility';
 import { HomePage } from '@/widgets/home';
 
-import HomePageRoute, { HOME_SEO_FALLBACK, generateHomePageMetadata } from './home-page-route';
+import HomePageRoute, { generateHomePageMetadata } from './home-page-route';
 
+jest.mock('@/shared/api/company', () => ({
+  ...jest.requireActual('@/shared/api/company'),
+  fetchCompanyProfile: jest.fn(),
+}));
 jest.mock('@/shared/api/site-seo', () => ({ fetchSiteSeo: jest.fn() }));
 jest.mock('@/shared/lib/fetch-with-timeout', () => ({ serverFetch: jest.fn() }));
 jest.mock('@/widgets/home', () => ({ HomePage: () => null }));
 
+const fetchCompanyProfileMock = fetchCompanyProfile as jest.Mock;
 const fetchSiteSeoMock = fetchSiteSeo as jest.Mock;
 const serverFetchMock = serverFetch as jest.Mock;
 
@@ -61,30 +67,45 @@ describe('метаданные главной страницы', () => {
     metaTitle: 'Мебель, ремонт, потолки, двери, жалюзи в Мурманске',
     metaDescription: 'Описание главной страницы из админки',
   };
+  const COMPANY = {
+    name: 'Тестовая компания',
+    shortName: 'Тест',
+    city: 'Тестовск',
+    phone: '',
+    email: '',
+    domain: 'example.ru',
+    siteUrl: 'https://example.ru',
+    logoUrl: null,
+    logoDarkUrl: null,
+    icon192Url: null,
+    icon512Url: null,
+  };
 
   afterEach(() => {
     jest.clearAllMocks();
   });
 
-  it('берёт заголовок и описание из настройки админки', async () => {
+  it('берёт заголовок и описание из настройки админки — заголовок целиком, без суффикса', async () => {
     fetchSiteSeoMock.mockResolvedValue(ADMIN_SEO);
+    fetchCompanyProfileMock.mockResolvedValue(COMPANY);
 
     const metadata = await generateHomePageMetadata();
 
-    expect(metadata.title).toBe(ADMIN_SEO.metaTitle);
+    expect(metadata.title).toEqual({ absolute: ADMIN_SEO.metaTitle });
     expect(metadata.description).toBe(ADMIN_SEO.metaDescription);
   });
 
   it('openGraph задан целиком: страница заменяет им openGraph корневого layout', async () => {
     fetchSiteSeoMock.mockResolvedValue(ADMIN_SEO);
+    fetchCompanyProfileMock.mockResolvedValue(COMPANY);
 
     const metadata = await generateHomePageMetadata();
 
     expect(metadata.openGraph).toEqual({
       title: ADMIN_SEO.metaTitle,
-      description: 'Двери · Окна · Потолки · Жалюзи · Мебель · Ремонт — продажа и монтаж под ключ',
+      description: ADMIN_SEO.metaDescription,
       url: '/',
-      siteName: 'Территория интерьерных решений',
+      siteName: 'Тестовая компания',
       locale: 'ru_RU',
       type: 'website',
       images: [
@@ -92,19 +113,30 @@ describe('метаданные главной страницы', () => {
           url: '/images/og-default.jpg',
           width: 1200,
           height: 630,
-          alt: 'Территория интерьерных решений — 601270.ru',
+          alt: ADMIN_SEO.metaTitle,
         },
       ],
     });
   });
 
-  it('когда бэкенд недоступен — значения по умолчанию, как были зашиты в layout', async () => {
+  it('SEO не заполнено — названием становится название компании из профиля', async () => {
     fetchSiteSeoMock.mockResolvedValue(null);
+    fetchCompanyProfileMock.mockResolvedValue(COMPANY);
 
     const metadata = await generateHomePageMetadata();
 
-    expect(metadata.title).toBe(HOME_SEO_FALLBACK.metaTitle);
-    expect(metadata.description).toBe(HOME_SEO_FALLBACK.metaDescription);
-    expect(metadata.openGraph?.title).toBe(HOME_SEO_FALLBACK.metaTitle);
+    expect(metadata.title).toEqual({ absolute: 'Тестовая компания' });
+    expect(metadata.openGraph?.siteName).toBe('Тестовая компания');
+  });
+
+  it('когда бэкенд недоступен — запасной заголовок и описание, как в корневом layout', async () => {
+    fetchSiteSeoMock.mockResolvedValue(null);
+    fetchCompanyProfileMock.mockResolvedValue(null);
+
+    const metadata = await generateHomePageMetadata();
+
+    expect(metadata.title).toEqual({ absolute: 'Сайт' });
+    expect(metadata.description).toBe('Платформа для дизайна интерьеров и покупки товаров');
+    expect(metadata.openGraph?.title).toBe('Сайт');
   });
 });

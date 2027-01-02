@@ -9,10 +9,14 @@ import React, {
   useState,
 } from 'react';
 
+import {
+  type TwoFactorLoginPayload,
+  type TwoFactorLoginStep,
+  parseLoginResponse,
+} from '@/shared/api/auth/two-factor';
 import { setPublicSiteEditMode } from '@/shared/lib/admin';
 import { apiFetch } from '@/shared/lib/api-fetch';
 import {
-  type TokenLoginPayload,
   bindAuthRefreshOnPageVisible,
   canAttemptSilentRefresh,
   clearStoredAuthSession,
@@ -60,7 +64,13 @@ interface AuthContextType {
   isLoading: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  /** twoFactor — пароль принят, но нужно подтвердить (или настроить) двухфакторную аутентификацию */
+  login: (
+    email: string,
+    password: string
+  ) => Promise<{ success: boolean; error?: string; twoFactor?: TwoFactorLoginStep }>;
+  /** Завершение входа после шага 2FA: сохранить сессию и обновить контекст */
+  completeLogin: (payload: TwoFactorLoginPayload) => { success: boolean; error?: string };
   logout: () => void;
   refreshUser: () => Promise<void>;
   getAuthHeaders: () => { Authorization: string } | Record<string, string>;
@@ -238,54 +248,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const login = useCallback(async (email: string, password: string) => {
-    try {
-      const response = await apiFetch(`${getApiBaseUrl()}/auth/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ email, password }),
-      });
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        return {
-          success: false,
-          error: formatAuthHttpError(response, error, {
-            unauthorizedFallback: 'Неверный email или пароль',
-            defaultFallback: 'Не удалось войти',
-          }),
-        };
+  /** Сохраняет сессию сотрудника; роли без доступа к админке не проходят. */
+  const applySession = useCallback(
+    (payload: TwoFactorLoginPayload): { success: boolean; error?: string } => {
+      if (!ADMIN_ROLES.includes(payload.user.role as (typeof ADMIN_ROLES)[number])) {
+        return { success: false, error: 'У вас нет доступа к административной панели' };
       }
-
-      const data = await response.json();
-
-      const allowedRoles: string[] = [
-        'SUPER_ADMIN',
-        'ADMIN',
-        'CONTENT_MANAGER',
-        'MODERATOR',
-        'SUPPORT',
-        'PARTNER',
-        'BRIGADIER',
-        'LEAD_SPECIALIST_FURNITURE',
-        'LEAD_SPECIALIST_WINDOWS_DOORS',
-        'SURVEYOR',
-        'DRIVER',
-        'INSTALLER',
-        'MANAGER',
-        'TECHNOLOGIST',
-        'TRAINEE',
-      ];
-      if (!allowedRoles.includes(data.user.role)) {
-        return {
-          success: false,
-          error: 'У вас нет доступа к административной панели',
-        };
-      }
-
-      const payload = data as TokenLoginPayload;
       persistTokenResponse(payload);
       setToken(payload.access_token);
       setUser({
@@ -293,16 +261,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         firstName: payload.user.firstName ?? null,
         lastName: payload.user.lastName ?? null,
       } as User);
-
       return { success: true };
-    } catch (error) {
-      console.error('Login error:', error);
-      return {
-        success: false,
-        error: 'Ошибка подключения к серверу',
-      };
-    }
-  }, []);
+    },
+    []
+  );
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      try {
+        const response = await apiFetch(`${getApiBaseUrl()}/auth/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ email, password }),
+        });
+
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          return {
+            success: false,
+            error: formatAuthHttpError(response, error, {
+              unauthorizedFallback: 'Неверный email или пароль',
+              defaultFallback: 'Не удалось войти',
+            }),
+          };
+        }
+
+        const parsed = parseLoginResponse(await response.json());
+
+        if (!parsed) {
+          return { success: false, error: 'Некорректный ответ сервера' };
+        }
+        if (parsed.kind === 'twoFactor') {
+          return { success: false, twoFactor: parsed.step };
+        }
+        return applySession(parsed.payload);
+      } catch (error) {
+        console.error('Login error:', error);
+        return {
+          success: false,
+          error: 'Ошибка подключения к серверу',
+        };
+      }
+    },
+    [applySession]
+  );
 
   const refreshUser = useCallback(async () => {
     const savedToken = getStoredAccessToken();
@@ -419,6 +423,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       'TRAINEE',
     ].includes(user?.role ?? ''),
     login,
+    completeLogin: applySession,
     logout,
     refreshUser,
     getAuthHeaders,

@@ -110,8 +110,8 @@ const INITIAL: ChannelsState = {
 };
 
 const TABS: { id: TabId; label: string; hint: string }[] = [
-  { id: 'forms', label: 'Формы сайта', hint: '601270.ru' },
-  { id: 'quizzes', label: 'Квизы', hint: 'mebel-na-zakaz-51.ru · remont-kvartir-51.ru' },
+  { id: 'forms', label: 'Формы сайта', hint: 'Заявки с публичного сайта' },
+  { id: 'quizzes', label: 'Квизы', hint: '«Мебель на заказ» · «Ремонт и отделка»' },
   {
     id: 'other',
     label: 'Заказы и обратная связь',
@@ -154,14 +154,14 @@ const EVENTS_BY_TAB: Record<
       key: 'quizMebel',
       label: 'Мебель на заказ',
       title: 'Квиз «Мебель на заказ»',
-      description: 'Заявки с квиза mebel-na-zakaz-51.ru.',
+      description: 'Заявки с квиза «Мебель на заказ».',
       quizPhones: true,
     },
     {
       key: 'quizRemont',
       label: 'Ремонт и отделка',
       title: 'Квиз «Ремонт и отделка»',
-      description: 'Заявки с квиза remont-kvartir-51.ru.',
+      description: 'Заявки с квиза «Ремонт и отделка».',
       quizPhones: true,
     },
   ],

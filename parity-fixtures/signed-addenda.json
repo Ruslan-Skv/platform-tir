@@ -1,0 +1,82 @@
+{
+  "description": "Сумма подписанных Д/с («СД итог.» в списке договоров): только SIGNED/PAID, отрицательный итог вычитается.",
+  "frontend": "contractsListSignedAddendumRub (packages/pages/contracts/list/contractsListUtils.ts)",
+  "backend": "computePackageSignedAddendaTotalRub / computeAddendumSlotTotalRub (package-list-pipeline-status.ts)",
+  "cases": [
+    {
+      "name": "подписанные и оплаченные Д/с суммируются, отрицательный вычитается",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "90 000",
+          "discountPercent": "10"
+        },
+        "addendumSlotCount": 3,
+        "addendumSlots": [
+          {
+            "status": "SIGNED",
+            "snapshot": {
+              "total": 20000,
+              "rooms": []
+            },
+            "excludedSnapshot": {
+              "total": 5000,
+              "rooms": []
+            }
+          },
+          {
+            "status": "OPEN",
+            "snapshot": {
+              "total": 99999,
+              "rooms": []
+            }
+          },
+          {
+            "status": "PAID",
+            "snapshot": {
+              "total": 5000,
+              "rooms": []
+            },
+            "excludedSnapshot": {
+              "total": 12000,
+              "rooms": []
+            }
+          }
+        ]
+      },
+      "expected": {
+        "perSlotRub": [
+          13500,
+          null,
+          -7000
+        ],
+        "totalRub": 6500
+      }
+    },
+    {
+      "name": "без подписанных Д/с — ноль",
+      "kind": "REPAIR",
+      "formData": {
+        "contract": {
+          "totalAmount": "1000"
+        },
+        "addendumSlotCount": 1,
+        "addendumSlots": [
+          {
+            "status": "OPEN",
+            "snapshot": {
+              "total": 500,
+              "rooms": []
+            }
+          }
+        ]
+      },
+      "expected": {
+        "perSlotRub": [
+          null
+        ],
+        "totalRub": 0
+      }
+    }
+  ]
+}

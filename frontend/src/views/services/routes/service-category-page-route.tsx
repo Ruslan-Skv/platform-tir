@@ -26,7 +26,7 @@ const getServiceCategoryForRoute = cache((slug: string) =>
 );
 
 const FALLBACK_METADATA = {
-  title: 'Ремонт квартир | Территория интерьерных решений',
+  title: 'Ремонт квартир',
 };
 
 export default async function ServiceCategoryPageRoute({ params }: ServiceCategoryPageProps) {
@@ -48,7 +48,7 @@ export async function generateServiceCategoryMetadata({
   const lookup = await getServiceCategoryForRoute(slug);
   if (lookup.status === 'found') {
     return {
-      title: `${lookup.data.name} | Ремонт квартир | Территория интерьерных решений`,
+      title: `${lookup.data.name} | Ремонт квартир`,
       description: lookup.data.description || `Виды работ: ${lookup.data.name}`,
     };
   }

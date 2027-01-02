@@ -1,0 +1,167 @@
+# Экземпляр платформы: один compose-проект = одна компания (своя база, поиск, загрузки и .env).
+#
+# Каталог экземпляра: /opt/platform/instances/<имя>/ — в нём .env (шаблон deploy/instance/.env.example)
+# и копия этого файла. Создание: deploy/scripts/provision-instance.sh <имя> <домен> [домены…];
+# обновление: deploy/scripts/deploy-instance.sh <имя>.
+#
+# Образы — из GHCR, один и тот же набор на все экземпляры: название, домен, логотип и счётчик Метрики
+# каждый экземпляр берёт из своего профиля компании, а не из сборки.
+#
+# HTTPS терминирует внешний прокси deploy/edge и проксирует на контейнер <имя>-nginx:80, поэтому
+# порт наружу не публикуется, а контейнер nginx подключён к сети platform-edge.
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql://${POSTGRES_USER:?POSTGRES_USER не задан}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB не задан}?schema=public
+  ELASTICSEARCH_NODE: http://elasticsearch:9200
+  CORS_ORIGIN: ${SITE_ORIGIN:?SITE_ORIGIN не задан}
+  API_BASE_URL: ${SITE_ORIGIN}/api/v1
+  SITE_URL: ${SITE_ORIGIN}
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET не задан}
+  JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+  JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-30d}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-}
+  REFRESH_COOKIE_NAME: ${REFRESH_COOKIE_NAME:-rt}
+  REFRESH_COOKIE_SECURE: 'true'
+  REFRESH_COOKIE_DOMAIN: ${REFRESH_COOKIE_DOMAIN:-}
+  NODE_ENV: production
+  # Двухфакторная аутентификация: ключ шифрования секретов (32 байта, base64) и подпись в приложении-аутентификаторе
+  TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:?TWO_FACTOR_ENCRYPTION_KEY не задан}
+  TWO_FACTOR_ISSUER: ${TWO_FACTOR_ISSUER:-}
+  # Онлайн-оплата платёжных ссылок (ЮKassa, необязательно): без ключей — оплата по реквизитам/QR
+  YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
+  YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
+  # OAuth-вход (необязательно): без пар ключей соответствующий вход просто недоступен
+  YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
+  YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
+  SBER_CLIENT_ID: ${SBER_CLIENT_ID:-}
+  SBER_CLIENT_SECRET: ${SBER_CLIENT_SECRET:-}
+  SBER_CLIENT_CERT_FILE: ${SBER_CLIENT_CERT_FILE:-}
+  SBER_CLIENT_KEY_FILE: ${SBER_CLIENT_KEY_FILE:-}
+  SBER_CLIENT_PFX_FILE: ${SBER_CLIENT_PFX_FILE:-}
+  SBER_CLIENT_PFX_PASSPHRASE: ${SBER_CLIENT_PFX_PASSPHRASE:-}
+  SBER_AUTH_URL: ${SBER_AUTH_URL:-}
+  SBER_TOKEN_URL: ${SBER_TOKEN_URL:-}
+  SBER_USERINFO_URL: ${SBER_USERINFO_URL:-}
+  # Для prisma/create-super-admin.cjs; без пароля скрипт генерирует случайный и печатает один раз
+  SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-admin@localhost}
+  SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD:-}
+  # Письма (восстановление пароля, заказ на email). Без SMTP письма не отправятся
+  MAIL_FROM: ${MAIL_FROM:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASS: ${SMTP_PASS:-}
+  # Уведомления о заявках в мессенджеры. Без токенов — только email
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+  MAX_BOT_TOKEN: ${MAX_BOT_TOKEN:-}
+  MAX_API_BASE_URL: ${MAX_API_BASE_URL:-https://platform-api2.max.ru}
+  NODE_USE_SYSTEM_CA: '1'
+  # Web Push (уведомления админки в установленном PWA на телефоне)
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER не задан}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD не задан}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB не задан}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=${ES_JAVA_OPTS:--Xms512m -Xmx512m}
+      - bootstrap.memory_lock=true
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://localhost:9200/_cluster/health || exit 1']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  # Миграции применяются при старте (npx prisma migrate deploy), поэтому обновление = pull + up -d
+  backend:
+    image: ${GHCR_IMAGE_PREFIX:?GHCR_IMAGE_PREFIX не задан}/platform-tir-backend:${IMAGE_TAG:-latest}
+    mem_limit: ${BACKEND_MEM_LIMIT:-1g}
+    environment: *backend-env
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3001/api/v1/site-public/config',r=>{let d='';r.on('data',c=>d+=c);r.on('end',()=>process.exit(r.statusCode===200?0:1))}).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  frontend:
+    image: ${GHCR_IMAGE_PREFIX:?GHCR_IMAGE_PREFIX не задан}/platform-tir-frontend:${IMAGE_TAG:-latest}
+    mem_limit: ${FRONTEND_MEM_LIMIT:-1g}
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_URL: http://backend:3001
+      # Домены квизов (через запятую): middleware переписывает их на /quiz. В коде запасных доменов нет
+      QUIZ_DOMAINS: ${QUIZ_DOMAINS:-}
+      # Сброс кэша Next.js из админки (POST /api/revalidate); без секрета допускается Bearer сотрудника
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3000/',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # nginx образа платформы: раздача frontend, /api/v1 и /uploads → backend (nginx/nginx.conf в образе)
+  nginx:
+    image: ${GHCR_IMAGE_PREFIX:?GHCR_IMAGE_PREFIX не задан}/platform-tir-nginx:${IMAGE_TAG:-latest}
+    container_name: ${INSTANCE:?INSTANCE не задан}-nginx
+    depends_on:
+      frontend:
+        condition: service_healthy
+    networks:
+      - default
+      - edge
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://localhost/health || exit 1']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  pgdata:
+  esdata:
+  uploads:
+
+networks:
+  edge:
+    name: platform-edge
+    external: true

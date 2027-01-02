@@ -8,7 +8,9 @@ import { useAuth } from '@/features/auth';
 import {
   type LeadSource,
   type LeadStatus,
+  type LeadToMeasurementResult,
   type UnifiedLeadItem,
+  convertLeadToMeasurement,
   deleteAdminLead,
   getAdminLeads,
   updateAdminLead,
@@ -40,6 +42,8 @@ export function useLeadsInboxPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [converted, setConverted] = useState<LeadToMeasurementResult | null>(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -134,12 +138,29 @@ export function useLeadsInboxPage() {
     }
   };
 
+  /** Заявка → замер: клиент и замер создаются на сервере, заявка уходит в «В работе». */
+  const handleConvertToMeasurement = async (lead: UnifiedLeadItem) => {
+    setConvertingId(lead.id);
+    resetSaveFeedback();
+    try {
+      const result = await convertLeadToMeasurement(lead.id);
+      setConverted(result);
+      await loadLeads();
+    } catch (err) {
+      showSaveError(err instanceof Error ? err.message : 'Не удалось создать замер');
+    } finally {
+      setConvertingId(null);
+    }
+  };
+
   return {
     leads,
     loading,
     refreshing,
     savingId,
     deletingId,
+    convertingId,
+    converted,
     canDelete,
     page,
     setPage,
@@ -165,6 +186,7 @@ export function useLeadsInboxPage() {
     handleStatusChange,
     handleNoteSave,
     handleDelete,
+    handleConvertToMeasurement,
     errorMessage,
   };
 }

@@ -23,21 +23,39 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ companyInfo, soc
     directorMessageModal.open();
   };
 
+  // Пустые строки (новый экземпляр, профиль ещё не заполнен) не показываем
+  const hours = [
+    companyInfo.workingHours.weekdays,
+    companyInfo.workingHours.saturday,
+    companyInfo.workingHours.sunday,
+  ]
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const vkHref = getSafeHref(socialLinks.vk.href);
+
   return (
     <div className={styles.section}>
       <h3 className={styles.title}>Контакты</h3>
 
       <div className={styles.contactInfo}>
-        <p className={styles.phone}>{companyInfo.phone}</p>
-        <p className={styles.email}>
-          <a href={`mailto:${companyInfo.email}`} className={styles.emailLink}>
-            {companyInfo.email}
-          </a>
-        </p>
-        <h4 className={styles.subtitle}>Режим работы</h4>
-        <p className={styles.text}>{companyInfo.workingHours.weekdays}</p>
-        <p className={styles.text}>{companyInfo.workingHours.saturday}</p>
-        <p className={styles.text}>{companyInfo.workingHours.sunday}</p>
+        {companyInfo.phone ? <p className={styles.phone}>{companyInfo.phone}</p> : null}
+        {companyInfo.email ? (
+          <p className={styles.email}>
+            <a href={`mailto:${companyInfo.email}`} className={styles.emailLink}>
+              {companyInfo.email}
+            </a>
+          </p>
+        ) : null}
+        {hours.length > 0 ? (
+          <>
+            <h4 className={styles.subtitle}>Режим работы</h4>
+            {hours.map((line) => (
+              <p key={line} className={styles.text}>
+                {line}
+              </p>
+            ))}
+          </>
+        ) : null}
 
         <Button
           variant="outline"
@@ -52,18 +70,21 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ companyInfo, soc
         <SiteFeedbackFooterButton />
       </div>
 
-      <div className={styles.social}>
-        <p className={styles.socialText}>Мы в соцсетях:</p>
-        <a
-          href={getSafeHref(socialLinks.vk.href)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={styles.socialLink}
-          aria-label={socialLinks.vk.ariaLabel}
-        >
-          <img src={socialLinks.vk.icon} alt="VK" className={styles.socialIcon} loading="lazy" />
-        </a>
-      </div>
+      {/* Без ссылки на соцсеть весь блок не показываем */}
+      {vkHref ? (
+        <div className={styles.social}>
+          <p className={styles.socialText}>Мы в соцсетях:</p>
+          <a
+            href={vkHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.socialLink}
+            aria-label={socialLinks.vk.ariaLabel}
+          >
+            <img src={socialLinks.vk.icon} alt="VK" className={styles.socialIcon} loading="lazy" />
+          </a>
+        </div>
+      ) : null}
     </div>
   );
 };

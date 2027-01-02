@@ -38,6 +38,7 @@ export class ContractDocumentSigningPublicController {
         otpCode: body.otpCode,
         signedName: body.signedName,
         consent: body.consent,
+        comment: body.comment,
       },
       {
         ip: req.ip,

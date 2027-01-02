@@ -196,7 +196,7 @@ export function QuizAdminPageView({ model }: { model: Model }) {
               <input
                 value={quiz.city ?? ''}
                 onChange={(e) => setQuizField('city', e.target.value)}
-                placeholder="Мурманск, ул. Самойловой, 21"
+                placeholder="ул. Примерная, д. 1"
               />
             </label>
           </div>
@@ -273,11 +273,8 @@ export function QuizAdminPageView({ model }: { model: Model }) {
           }}
         >
           <p className={styles.hint}>
-            Настройте цвета, шрифты и фон. По умолчанию — фон как на{' '}
-            <a href="https://601270.ru/" target="_blank" rel="noopener noreferrer">
-              601270.ru
-            </a>{' '}
-            (<code>/images/light-fon.png</code>).
+            Настройте цвета, шрифты и фон. По умолчанию — светлый фон (
+            <code>/images/light-fon.png</code>).
           </p>
           <div className={styles.themePreviewBar}>
             <MebelQuizThemePreview

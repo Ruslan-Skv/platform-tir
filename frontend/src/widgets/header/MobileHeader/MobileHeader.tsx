@@ -18,14 +18,15 @@ import { useUserAuth } from '@/features/auth/context/UserAuthContext';
 import { useAnySalonOpen } from '@/features/contacts/useAnySalonOpen';
 import { useFormContext } from '@/features/forms';
 import { useTheme } from '@/features/theme';
-import { companyInfo } from '@/shared/constants/footer';
 import {
   MOBILE_PILL_SCROLL_HYSTERESIS,
   MOBILE_PILL_SCROLL_THRESHOLD,
 } from '@/shared/constants/mobile-nav';
 import { getAvatarUrl, getInitials } from '@/shared/lib/avatar';
-import { formatContactPhoneHref } from '@/shared/lib/contacts';
-import { useSitePublicConfig } from '@/shared/lib/contexts/SitePublicConfigContext';
+import {
+  useCompanyContacts,
+  useSitePublicConfig,
+} from '@/shared/lib/contexts/SitePublicConfigContext';
 import { renderMobileNavSystemIcon } from '@/shared/lib/navigationIcon';
 import { Logo } from '@/shared/ui/Logo';
 import { useMobileNavPopupDismiss } from '@/widgets/mobile-menu';
@@ -36,8 +37,6 @@ import { MobileMoreButton } from '../MobileMoreButton';
 import { type CatalogHeaderSearchState } from '../useCatalogHeaderSearch';
 import { useHeaderScrolled } from '../useHeaderScrolled';
 import styles from './MobileHeader.module.css';
-
-const PHONE_LINK = formatContactPhoneHref(companyInfo.phone);
 
 export interface MobileHeaderProps {
   /** Одно состояние поиска на весь header; null — плейсхолдер до Suspense */
@@ -124,6 +123,7 @@ function FloatingMobileHeader({ catalogSearch }: MobileHeaderProps) {
 function LocationRow({ hidden = false }: { hidden?: boolean }) {
   // Пока открыт хотя бы один салон, кружок метки локации зелёный — как в кнопке локации
   const anySalonOpen = useAnySalonOpen();
+  const { phone, phoneHref } = useCompanyContacts();
 
   return (
     <div className={styles.locationRow} aria-hidden={hidden || undefined}>
@@ -132,10 +132,12 @@ function LocationRow({ hidden = false }: { hidden?: boolean }) {
         iconClassName={styles.locationIcon}
         anySalonOpen={anySalonOpen}
       />
-      <a href={PHONE_LINK} className={styles.phone}>
-        <PhoneIcon className={styles.phoneIcon} aria-hidden />
-        {companyInfo.phone}
-      </a>
+      {phone ? (
+        <a href={phoneHref} className={styles.phone}>
+          <PhoneIcon className={styles.phoneIcon} aria-hidden />
+          {phone}
+        </a>
+      ) : null}
     </div>
   );
 }
@@ -155,6 +157,8 @@ function MobileHeaderIcons({
   const { isAuthenticated, user } = useUserAuth();
   const { isDarkTheme, toggleTheme } = useTheme();
   const [avatarLoadError, setAvatarLoadError] = useState(false);
+  // Иконка телефона набирает номер компании из профиля; номера нет — иконки нет
+  const { phoneHref } = useCompanyContacts();
 
   useEffect(() => {
     setAvatarLoadError(false);
@@ -166,8 +170,8 @@ function MobileHeaderIcons({
 
   return (
     <>
-      {showPhone && (
-        <a href={PHONE_LINK} className={`${iconClass} ${styles.pillPhone}`} aria-label="Позвонить">
+      {showPhone && phoneHref && (
+        <a href={phoneHref} className={`${iconClass} ${styles.pillPhone}`} aria-label="Позвонить">
           <PhoneIcon className={headerStyles.mobileHeaderIconSvg} />
         </a>
       )}

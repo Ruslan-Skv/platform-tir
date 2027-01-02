@@ -1,5 +1,3 @@
-const SITE_NAME = 'Территория интерьерных решений';
-
 const TRANSLITERATION_MAP: Record<string, string> = {
   а: 'a',
   б: 'b',
@@ -88,11 +86,20 @@ export function generateSku(): string {
   return `${timestamp}${random}`;
 }
 
-export function generateSeoTitle(productName: string, categoryName: string): string {
+/** Название компании в конце — как в <title> страниц сайта; пустое название не добавляется. */
+function brandSuffix(siteName: string, separator = ' | '): string {
+  const name = siteName.trim();
+  return name ? `${separator}${name}` : '';
+}
+
+export function generateSeoTitle(
+  productName: string,
+  categoryName: string,
+  siteName: string
+): string {
   if (!productName) return '';
-  const title = categoryName
-    ? `${productName} - ${categoryName} | ${SITE_NAME}`
-    : `${productName} | ${SITE_NAME}`;
+  const base = categoryName ? `${productName} - ${categoryName}` : productName;
+  const title = `${base}${brandSuffix(siteName)}`;
   return title.substring(0, 70);
 }
 
@@ -127,9 +134,13 @@ export function emptyCardVariant(sortOrder = 0): ProductCardVariantForm {
   };
 }
 
-export function generateSeoDescription(productName: string, categoryName: string): string {
+export function generateSeoDescription(
+  productName: string,
+  categoryName: string,
+  siteName: string
+): string {
   if (!productName) return '';
   const categoryText = categoryName ? ` в категории ${categoryName}` : '';
-  const description = `Купить ${productName}${categoryText}. Гарантия качества. ${SITE_NAME}`;
+  const description = `Купить ${productName}${categoryText}. Гарантия качества.${brandSuffix(siteName, '. ')}`;
   return description.substring(0, 160);
 }

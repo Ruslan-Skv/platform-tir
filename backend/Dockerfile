@@ -101,6 +101,9 @@ COPY prisma/seed-product-card-badges.cjs ./prisma/seed-product-card-badges.cjs
 COPY prisma/seed-quiz-remont.cjs ./prisma/seed-quiz-remont.cjs
 # Сид библиотеки шаблонов договоров + снимки для запуска в контейнере
 COPY prisma/seed-contract-template-presets.cjs ./prisma/seed-contract-template-presets.cjs
+# Системный сид нового экземпляра (настройки, бейджи, мобильное меню, библиотека шаблонов, квизы) — общая логика с демо-сидом
+COPY prisma/seed-system.cjs ./prisma/seed-system.cjs
+COPY prisma/contract-template-presets.core.cjs ./prisma/contract-template-presets.core.cjs
 # Сид раздела «Окна» (настройки + бренды/системы REHAU, VEKA, WHS)
 COPY prisma/seed-windows.cjs ./prisma/seed-windows.cjs
 # Сид раздела «Натяжные потолки» (настройки + виды полотен, для запуска в контейнере)

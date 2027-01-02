@@ -270,3 +270,45 @@
   color: #92400e;
   font-size: 0.9rem;
 }
+
+/* --- фотоотчёт к акту (цифровая приёмка) --- */
+.photoReport {
+  margin: 0 0 1.75rem;
+}
+
+.sectionTitle {
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #111827;
+}
+
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photoGrid a {
+  display: block;
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #f3f4f6;
+}
+
+.photoGrid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 480px) {
+  .photoGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

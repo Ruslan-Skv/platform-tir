@@ -8,6 +8,7 @@ import {
   type FrameApplyInput,
   type FrameTemplateOption,
 } from '@/features/photo-template/components/FramePhotoDialog';
+import { getFallbackFrame } from '@/features/photo-template/document/builtin-templates';
 import {
   templateCanvasSize,
   templateDefaultFit,
@@ -25,7 +26,6 @@ import {
 import { defaultFraming, normalizeFraming } from '@/features/photo-template/lib/framing';
 import { loadImageElement, loadImageFromFile } from '@/features/photo-template/lib/images';
 import type { AnyReadyTemplate } from '@/features/photo-template/lib/load-template';
-import { createPskPresetConfig } from '@/features/photo-template/lib/photo-template-psk-preset';
 import type {
   AdminPhotoCategory,
   AdminPhotoProject,
@@ -46,6 +46,7 @@ import {
   uploadPhoto,
 } from '@/shared/api/admin-photo';
 import type { PhotoFraming } from '@/shared/api/photo';
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 import { publicUploadUrl, uploadImageUrl } from '@/shared/lib/public-upload-url';
 
 import {
@@ -87,9 +88,6 @@ export type PhotoFrameDialogState = {
 };
 
 export type TemplateLibraryStatus = 'loading' | 'ready' | 'error';
-
-/** Когда в библиотеке нет ни одного шаблона, работает фирменный макет — как до библиотеки. */
-const PSK_FALLBACK_NAME = 'Фирменный макет ПСК';
 
 function createPendingId(): string {
   return `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -140,10 +138,11 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
   );
   const libraryEmpty = templatesStatus === 'ready' && templates.length === 0;
 
-  /** Фирменный макет как запасной шаблон без id — пока в библиотеке ничего нет. */
+  // Запасная рамка без id — пока в библиотеке ничего нет; какая именно — зависит от пресета бренда
+  const { brandPreset } = useCompanyProfile();
   const pskFallback = useMemo<FrameTemplateOption>(
-    () => ({ id: null, name: PSK_FALLBACK_NAME, document: createPskPresetConfig() }),
-    []
+    () => ({ id: null, ...getFallbackFrame(brandPreset) }),
+    [brandPreset]
   );
 
   /** Что можно выбрать в диалоге подгонки: доступные шаблоны или один фирменный макет. */
@@ -163,10 +162,10 @@ export function usePhotoProjectFormPage({ projectId }: UsePhotoProjectFormPageOp
     () => [
       { value: NO_FRAME_VALUE, label: 'Без рамки' },
       ...(libraryEmpty
-        ? [{ value: PSK_FALLBACK_VALUE, label: PSK_FALLBACK_NAME }]
+        ? [{ value: PSK_FALLBACK_VALUE, label: pskFallback.name }]
         : enabledTemplates.map((template) => ({ value: template.id, label: template.name }))),
     ],
-    [libraryEmpty, enabledTemplates]
+    [libraryEmpty, pskFallback.name, enabledTemplates]
   );
 
   const loadTemplates = useCallback(async () => {

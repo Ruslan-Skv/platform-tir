@@ -4,6 +4,7 @@
  */
 import {
   YANDEX_METRIKA_GOALS,
+  getYandexMetrikaCounterId,
   setYandexMetrikaVisitParams,
   startYandexMetrika,
   stopYandexMetrika,
@@ -37,6 +38,26 @@ afterEach(() => {
   stopYandexMetrika(COUNTER_ID);
   jest.runOnlyPendingTimers();
   jest.useRealTimers();
+});
+
+describe('getYandexMetrikaCounterId — номер из профиля важнее переменной сборки', () => {
+  const original = process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID;
+
+  afterEach(() => {
+    if (original === undefined) delete process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID;
+    else process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID = original;
+  });
+
+  it('профиль → счётчик; пустой профиль → переменная сборки; ни того, ни другого — null', () => {
+    process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID = '111';
+    expect(getYandexMetrikaCounterId(' 42 ')).toBe(42);
+    expect(getYandexMetrikaCounterId(null)).toBe(111);
+
+    delete process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID;
+    expect(getYandexMetrikaCounterId(null)).toBeNull();
+    expect(getYandexMetrikaCounterId('abc')).toBeNull();
+    expect(getYandexMetrikaCounterId('')).toBeNull();
+  });
 });
 
 describe('цели Метрики', () => {

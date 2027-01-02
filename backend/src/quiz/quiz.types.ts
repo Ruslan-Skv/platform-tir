@@ -28,7 +28,7 @@ export const FURNITURE_TYPE_VALUES = [
 
 export type FurnitureTypeValue = (typeof FURNITURE_TYPE_VALUES)[number];
 
-/** Направления квиза remont-kvartir-51.ru (первый шаг service_direction) */
+/** Направления квиза «Ремонт и отделка» (первый шаг service_direction) */
 export const SERVICE_DIRECTION_VALUES = [
   'repair',
   'windows',
@@ -101,7 +101,7 @@ export interface QuizTheme {
   cityBadgeShadowOpacity: number;
 }
 
-/** Фон как на 601270.ru (светлая тема, light-fon.png) */
+/** Светлая тема квиза по умолчанию: фон из light-fon.png */
 export const DEFAULT_QUIZ_THEME: QuizTheme = {
   background: '#f8fafc',
   backgroundImageUrl: '/images/light-fon.png',

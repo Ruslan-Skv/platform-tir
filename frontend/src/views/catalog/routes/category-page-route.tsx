@@ -1,3 +1,4 @@
+import { fetchSiteTexts } from '@/shared/lib/seo';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import { resolveCatalogCategoryName } from '@/views/catalog/lib/catalog-category-names';
 import { parseNextSearchParamsRecord } from '@/views/catalog/lib/catalog-search-params';
@@ -63,9 +64,16 @@ export async function generateCategoryMetadata({ params, searchParams }: Categor
   });
   if (!catalogPage) return NOT_FOUND_CATEGORY_METADATA;
 
+  // Название компании и карточка для соцсетей — из профиля («Компания и бренд»)
+  const { siteName, ogImage } = await fetchSiteTexts();
+
   return buildCatalogMetadata({
-    title: `${categoryName} | Территория интерьерных решений`,
-    description: `${categoryName} — каталог товаров. Территория интерьерных решений`,
+    title: categoryName,
+    description: siteName
+      ? `${categoryName} — каталог товаров. ${siteName}`
+      : `${categoryName} — каталог товаров`,
+    siteName,
+    ogImage,
     pathname: `/catalog/products/${category}`,
     parsed,
     totalPages: catalogPage.totalPages,

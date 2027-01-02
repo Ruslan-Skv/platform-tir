@@ -202,7 +202,7 @@ export function BlindsAdminPageView({ model }: BlindsAdminPageViewProps) {
                     type="text"
                     value={settingsForm.seoTitle}
                     onChange={(e) => updateSettingsField('seoTitle', e.target.value)}
-                    placeholder="Жалюзи в Мурманске"
+                    placeholder="Жалюзи в вашем городе"
                     className={styles.input}
                   />
                 </div>

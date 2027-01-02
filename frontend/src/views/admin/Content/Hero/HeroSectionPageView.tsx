@@ -88,7 +88,7 @@ export function HeroSectionPageView({ model }: HeroSectionPageViewProps) {
             value={data.block.titleAccent}
             onChange={(e) => handleBlockChange('titleAccent', e.target.value)}
             className={styles.input}
-            placeholder="в Мурманске"
+            placeholder="в вашем городе"
           />
         </div>
         <div className={styles.formGroup}>

@@ -212,7 +212,7 @@ export function StretchCeilingsAdminPageView({ model }: StretchCeilingsAdminPage
                     type="text"
                     value={settingsForm.seoTitle}
                     onChange={(e) => updateSettingsField('seoTitle', e.target.value)}
-                    placeholder="Натяжные потолки в Мурманске"
+                    placeholder="Натяжные потолки в вашем городе"
                     className={styles.input}
                   />
                 </div>

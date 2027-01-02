@@ -1,12 +1,15 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
+import { AuthLoginMethod } from '@prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { UsersService } from '../users/users.service';
 import { PasswordResetMailService } from './password-reset-mail.service';
-import { AuthService } from './auth.service';
+import { LoginAuditService } from './login-audit/login-audit.service';
+import { TwoFactorService } from './two-factor/two-factor.service';
+import { AccountDisabledException, AuthService } from './auth.service';
 
 jest.mock('bcrypt');
 
@@ -26,7 +29,7 @@ describe('AuthService', () => {
 
   const mockPrisma = {
     passwordResetToken: { create: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
-    user: { update: jest.fn() },
+    user: { update: jest.fn(), findUnique: jest.fn() },
     userRefreshToken: {
       create: jest.fn().mockResolvedValue({}),
       delete: jest.fn().mockResolvedValue({}),
@@ -46,6 +49,16 @@ describe('AuthService', () => {
     sendPasswordResetEmail: jest.fn().mockResolvedValue(true),
   };
 
+  const mockTwoFactor = {
+    resolveLoginRequirement: jest.fn().mockResolvedValue(null),
+    createChallenge: jest.fn().mockResolvedValue('challenge-token'),
+    consumeChallenge: jest.fn().mockResolvedValue({ count: 1 }),
+  };
+
+  const mockLoginAudit = {
+    record: jest.fn().mockResolvedValue(undefined),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
@@ -56,6 +69,8 @@ describe('AuthService', () => {
         { provide: PrismaService, useValue: mockPrisma },
         { provide: ConfigService, useValue: mockConfigService },
         { provide: PasswordResetMailService, useValue: mockPasswordResetMail },
+        { provide: TwoFactorService, useValue: mockTwoFactor },
+        { provide: LoginAuditService, useValue: mockLoginAudit },
       ],
     }).compile();
 
@@ -76,6 +91,7 @@ describe('AuthService', () => {
         email: 'user@test.com',
         password: 'hashed',
         role: 'USER',
+        isActive: true,
       });
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
       const result = await service.validateUser('user@test.com', 'wrong');
@@ -91,6 +107,7 @@ describe('AuthService', () => {
         firstName: 'John',
         lastName: 'Doe',
         role: 'USER',
+        isActive: true,
       };
       mockUsersService.findByEmail.mockResolvedValue(user);
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
@@ -99,17 +116,39 @@ describe('AuthService', () => {
       expect(result).not.toHaveProperty('password');
       expect(result?.email).toBe('user@test.com');
     });
+
+    it('отключённая учётная запись: неверный пароль не раскрывает состояние, верный — AccountDisabledException', async () => {
+      mockUsersService.findByEmail.mockResolvedValue({
+        id: 'u1',
+        email: 'user@test.com',
+        password: 'hashed',
+        role: 'MANAGER',
+        isActive: false,
+      });
+
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      await expect(service.validateUser('user@test.com', 'wrong')).resolves.toBeNull();
+
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      await expect(service.validateUser('user@test.com', 'correct')).rejects.toThrow(
+        AccountDisabledException,
+      );
+    });
   });
 
   describe('login', () => {
+    const activeUser = {
+      id: 'u1',
+      email: 'user@test.com',
+      role: 'USER',
+      firstName: 'John',
+      lastName: 'Doe',
+    };
+
     it('возвращает access_token и данные пользователя', async () => {
-      const result = await service.login({
-        id: 'u1',
-        email: 'user@test.com',
-        role: 'USER',
-        firstName: 'John',
-        lastName: 'Doe',
-      });
+      const result = await service.login(activeUser);
+      expect('twoFactorRequired' in result).toBe(false);
+      if ('twoFactorRequired' in result) throw new Error('ожидались токены');
       expect(result.access_token).toBe('jwt-token');
       expect(typeof result.refresh_token).toBe('string');
       expect(result.refresh_token.length).toBeGreaterThan(32);
@@ -127,6 +166,90 @@ describe('AuthService', () => {
         expect.objectContaining({ expiresIn: expect.any(String) }),
       );
       expect(mockPrisma.userRefreshToken.create).toHaveBeenCalled();
+    });
+
+    it('записывает успешный вход в журнал', async () => {
+      await service.login(activeUser, { method: AuthLoginMethod.PASSWORD });
+      expect(mockLoginAudit.record).toHaveBeenCalledWith(
+        undefined,
+        expect.objectContaining({
+          method: AuthLoginMethod.PASSWORD,
+          success: true,
+          userId: 'u1',
+          email: 'user@test.com',
+        }),
+      );
+    });
+
+    it('не выдаёт сессию, а возвращает заявку 2FA, когда 2FA настроена или обязательна', async () => {
+      mockTwoFactor.resolveLoginRequirement.mockResolvedValueOnce('VERIFY');
+      const result = await service.login(activeUser);
+      expect(result).toEqual({
+        twoFactorRequired: true,
+        challengeToken: 'challenge-token',
+        enrollment: false,
+      });
+      expect(mockTwoFactor.createChallenge).toHaveBeenCalledWith(
+        'u1',
+        'VERIFY',
+        AuthLoginMethod.PASSWORD,
+      );
+      expect(mockJwtService.sign).not.toHaveBeenCalled();
+      expect(mockPrisma.userRefreshToken.create).not.toHaveBeenCalled();
+      expect(mockLoginAudit.record).not.toHaveBeenCalled();
+    });
+
+    it('обязательная для роли настройка 2FA — заявка ENROLL', async () => {
+      mockTwoFactor.resolveLoginRequirement.mockResolvedValueOnce('ENROLL');
+      const result = await service.login({ ...activeUser, role: 'ADMIN' });
+      expect(result).toEqual({
+        twoFactorRequired: true,
+        challengeToken: 'challenge-token',
+        enrollment: true,
+      });
+    });
+  });
+
+  describe('completeTwoFactorLogin', () => {
+    const challenge = {
+      id: 'c1',
+      userId: 'u1',
+      loginMethod: AuthLoginMethod.YANDEX,
+    };
+
+    it('выдаёт сессию, закрывает заявку и пишет в журнал вход с отметкой 2FA', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'u1',
+        email: 'user@test.com',
+        role: 'USER',
+        firstName: 'John',
+        lastName: 'Doe',
+        isActive: true,
+        isGuest: false,
+      });
+
+      const result = await service.completeTwoFactorLogin(challenge as never);
+
+      expect(result.access_token).toBe('jwt-token');
+      expect(mockTwoFactor.consumeChallenge).toHaveBeenCalledWith('c1');
+      expect(mockLoginAudit.record).toHaveBeenCalledWith(
+        undefined,
+        expect.objectContaining({
+          method: AuthLoginMethod.YANDEX,
+          success: true,
+          userId: 'u1',
+          twoFactor: true,
+        }),
+      );
+    });
+
+    it('отключённый или удалённый пользователь не получает сессию', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({ id: 'u1', isActive: false, isGuest: false });
+      await expect(service.completeTwoFactorLogin(challenge as never)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(mockTwoFactor.consumeChallenge).toHaveBeenCalledWith('c1');
+      expect(mockJwtService.sign).not.toHaveBeenCalled();
     });
   });
 
@@ -161,6 +284,7 @@ describe('AuthService', () => {
 
       const result = await service.register('new@test.com', 'password123', 'New', 'User');
 
+      if ('twoFactorRequired' in result) throw new Error('ожидались токены');
       expect(result.access_token).toBe('jwt-token');
       expect(result.user.email).toBe('new@test.com');
       expect(usersService.create).toHaveBeenCalledWith(
@@ -170,6 +294,10 @@ describe('AuthService', () => {
           firstName: 'New',
           lastName: 'User',
         }),
+      );
+      expect(mockLoginAudit.record).toHaveBeenCalledWith(
+        undefined,
+        expect.objectContaining({ method: AuthLoginMethod.REGISTER, success: true }),
       );
     });
   });

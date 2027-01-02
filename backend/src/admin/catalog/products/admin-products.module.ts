@@ -8,11 +8,12 @@ import { StroykomHandlesImportService } from './services/stroykom-handles-import
 import { MaxidoorsHandlesImportService } from './services/maxidoors-handles-import.service';
 import { MaxidoorsImportService } from './services/maxidoors-import.service';
 import { AdminProductsController } from './admin-products.controller';
+import { CompanyProfileModule } from '../../../company-profile/company-profile.module';
 import { DatabaseModule } from '../../../database/database.module';
 import { ProductsModule } from '../../../products/products.module';
 
 @Module({
-  imports: [DatabaseModule, ProductsModule],
+  imports: [DatabaseModule, ProductsModule, CompanyProfileModule],
   controllers: [AdminProductsController],
   providers: [
     AdminProductsService,

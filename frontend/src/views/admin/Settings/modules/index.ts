@@ -1,0 +1,1 @@
+export { InstanceModulesPageView } from './InstanceModulesPageView';

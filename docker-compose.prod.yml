@@ -69,6 +69,14 @@ services:
       REFRESH_COOKIE_NAME: ${REFRESH_COOKIE_NAME:-rt}
       REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-true}
       REFRESH_COOKIE_DOMAIN: ${REFRESH_COOKIE_DOMAIN:-}
+      # Двухфакторная аутентификация: ключ шифрования секретов 2FA (openssl rand -hex 32); не задан —
+      # выводится из JWT_SECRET. TWO_FACTOR_ISSUER — подпись аккаунта в приложении-аутентификаторе
+      # (по умолчанию домен сайта). Копию .env храните вне сервера: утеря ключа = всем настроить 2FA заново.
+      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:-}
+      TWO_FACTOR_ISSUER: ${TWO_FACTOR_ISSUER:-}
+      # Онлайн-оплата платёжных ссылок (ЮKassa, необязательно)
+      YOOKASSA_SHOP_ID: ${YOOKASSA_SHOP_ID:-}
+      YOOKASSA_SECRET_KEY: ${YOOKASSA_SECRET_KEY:-}
       NODE_ENV: production
       # Yandex ID OAuth (вход через Яндекс). Без них — 400 на GET /auth/yandex
       YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
@@ -129,6 +137,10 @@ services:
     environment:
       NODE_ENV: production
       API_INTERNAL_URL: http://backend:3001
+      # Домены квизов (через запятую) — middleware переписывает их на /quiz; в коде запасных доменов нет
+      QUIZ_DOMAINS: ${QUIZ_DOMAINS:-}
+      # Секрет для POST /api/revalidate без Bearer (CI, webhooks); в админке достаточно сессии
+      REVALIDATE_SECRET: ${REVALIDATE_SECRET:-}
     ports: []  # Доступ только через nginx
     restart: unless-stopped
     depends_on:

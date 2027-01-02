@@ -1,4 +1,8 @@
+import { notFound } from 'next/navigation';
+
 import { fetchPhotoGalleryInitialData } from '@/shared/api/photo';
+import { fetchSitePublicModules } from '@/shared/api/site-public';
+import { isModuleDisabled } from '@/shared/lib/instance-modules';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import { PhotoPage } from '@/views/photo/ui/PhotoPage/PhotoPage';
 
@@ -8,13 +12,15 @@ import { PhotoPage } from '@/views/photo/ui/PhotoPage/PhotoPage';
 export const dynamic = 'force-dynamic';
 
 export default async function PhotoListPage() {
+  // Раздел выключен в «Настройки → Модули экземпляра» — страница не существует
+  if (isModuleDisabled(await fetchSitePublicModules(), 'photo')) notFound();
   const initialData = await fetchPhotoGalleryInitialData(getServerApiBaseUrl());
   return <PhotoPage initialData={initialData} />;
 }
 
 export function generateMetadata() {
   return {
-    title: 'Наши работы | Территория интерьерных решений',
+    title: 'Наши работы',
     description:
       'Фотогалерея выполненных проектов: ремонт квартир, санузлов, кухни, гардеробные, двери, окна, натяжные потолки, жалюзи.',
   };

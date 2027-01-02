@@ -2,7 +2,8 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CookieOptions, Request, Response } from 'express';
 import * as crypto from 'crypto';
-import { AuthService } from './auth.service';
+import { AuthLoginMethod } from '@prisma/client';
+import { AuthService, LoginOutcome } from './auth.service';
 import { hashPassword } from './password-crypto';
 import { UsersService } from '../users/users.service';
 import { PrismaService } from '../database/prisma.service';
@@ -76,7 +77,7 @@ export class YandexAuthService {
     }
   }
 
-  async exchangeCodeForUser(code: string, req: Request, res: Response) {
+  async exchangeCodeForUser(code: string, req: Request, res: Response): Promise<LoginOutcome> {
     this.assertStateCookie(req, (req.body as { state?: string } | undefined)?.state);
     res.clearCookie(YANDEX_OAUTH_STATE_COOKIE, { path: '/api/v1/auth' });
 
@@ -220,14 +221,17 @@ export class YandexAuthService {
       };
     }
 
-    return this.authService.login({
-      id: loginUser.id,
-      email: loginUser.email,
-      role: loginUser.role,
-      firstName: loginUser.firstName,
-      lastName: loginUser.lastName,
-      avatar: loginUser.avatar,
-    } as Parameters<typeof this.authService.login>[0] & { avatar?: string | null });
+    return this.authService.login(
+      {
+        id: loginUser.id,
+        email: loginUser.email,
+        role: loginUser.role,
+        firstName: loginUser.firstName,
+        lastName: loginUser.lastName,
+        avatar: loginUser.avatar,
+      } as Parameters<typeof this.authService.login>[0] & { avatar?: string | null },
+      { method: AuthLoginMethod.YANDEX, request: req },
+    );
   }
 
   private getYandexAvatarUrl(yandexUser: YandexUserInfo): string | null {

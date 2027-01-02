@@ -5,6 +5,10 @@ import type {
 } from '@/shared/api/admin-contract-document-packages';
 
 import { amountToRussianWords } from '../../../core/amountToRussianWords';
+import {
+  type CompanyTemplateData,
+  getCompanyTemplateData,
+} from '../../../core/company-template-data';
 import { todayContractDateDdMmYyyy } from '../../../core/contractDateFormat';
 import { getPackageDirectionConfig } from '../../config';
 import { isProductDirectionPackageKind } from '../../config/productDirectionPackageKind';
@@ -117,6 +121,8 @@ export function packageFormForTemplate(
   }
 ): PackageFormData & {
   meta: { currentDate: string };
+  /** Профиль компании — для плейсхолдеров {{company.*}} (сайт, почта, город). */
+  company: CompanyTemplateData;
   contract: PackageContractBlock & {
     grandTotalAmount: string;
     grandTotalAmountWords: string;
@@ -607,6 +613,7 @@ export function packageFormForTemplate(
       /** Текущая календарная дата в формате дд.мм.гггг (момент предпросмотра/печати). Шаблон: `{{meta.currentDate}}`. */
       currentDate: todayContractDateDdMmYyyy(),
     },
+    company: getCompanyTemplateData(),
     /** Плейсхолдеры: {{furniture.manufactureNumber}} / {{furniture.montageNumber}} / {{furniture.appliancesNumber}}. */
     furniture: {
       ...form.furniture,

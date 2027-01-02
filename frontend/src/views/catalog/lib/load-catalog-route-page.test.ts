@@ -46,7 +46,7 @@ describe('loadCatalogRoutePage', () => {
     expect(notFoundMock).not.toHaveBeenCalled();
   });
 
-  it('категория есть → данные страницы и адрес списка', async () => {
+  it('категория есть → данные страницы и относительный адрес списка', async () => {
     const initialPage = { products: [], total: 30, page: 1, limit: 15, totalPages: 2 };
     getCatalogPageCachedMock.mockResolvedValue(initialPage);
 
@@ -55,9 +55,24 @@ describe('loadCatalogRoutePage', () => {
     expect(notFoundMock).not.toHaveBeenCalled();
     expect(route).toMatchObject({
       initialPage,
-      listUrl: 'https://601270.ru/catalog/products/no-such',
+      // NEXT_PUBLIC_SITE_URL не задан — адрес без домена
+      listUrl: '/catalog/products/no-such',
       limit: 15,
       pagination: { totalPages: 2 },
     });
+  });
+
+  it('адрес списка — с доменом из NEXT_PUBLIC_SITE_URL', async () => {
+    getCatalogPageCachedMock.mockResolvedValue({ products: [], total: 0, totalPages: 0 });
+    const previous = process.env.NEXT_PUBLIC_SITE_URL;
+    process.env.NEXT_PUBLIC_SITE_URL = 'https://example.ru/';
+
+    try {
+      const route = await loadCatalogRoutePage({ ...options, searchQueryString: 'page=2' });
+      expect(route.listUrl).toBe('https://example.ru/catalog/products/no-such');
+    } finally {
+      if (previous === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+      else process.env.NEXT_PUBLIC_SITE_URL = previous;
+    }
   });
 });

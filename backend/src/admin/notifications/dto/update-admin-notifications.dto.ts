@@ -80,12 +80,12 @@ export class UpdateAdminNotificationsDto {
   @IsBoolean()
   notifyOnQuoteForm?: boolean;
 
-  @ApiPropertyOptional({ description: 'Заявки с квиза mebel-na-zakaz-51.ru' })
+  @ApiPropertyOptional({ description: 'Заявки с квиза «Мебель на заказ»' })
   @IsOptional()
   @IsBoolean()
   notifyOnQuizMebel?: boolean;
 
-  @ApiPropertyOptional({ description: 'Заявки с квиза remont-kvartir-51.ru' })
+  @ApiPropertyOptional({ description: 'Заявки с квиза «Ремонт и отделка»' })
   @IsOptional()
   @IsBoolean()
   notifyOnQuizRemont?: boolean;
@@ -160,6 +160,13 @@ export class UpdateAdminNotificationsDto {
   @IsOptional()
   @IsBoolean()
   notifyOnContractSigning?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Платёжные ссылки (заказчик сообщил об оплате / оплатил онлайн)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  notifyOnPaymentLinks?: boolean;
 
   @ApiPropertyOptional({ description: 'Договор подписан — Ремонт' })
   @IsOptional()

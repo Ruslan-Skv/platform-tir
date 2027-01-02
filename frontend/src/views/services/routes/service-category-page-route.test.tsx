@@ -73,7 +73,7 @@ describe('метаданные категории услуг', () => {
     });
 
     await expect(generateServiceCategoryMetadata(props)).resolves.toEqual({
-      title: 'Малярные работы | Ремонт квартир | Территория интерьерных решений',
+      title: 'Малярные работы | Ремонт квартир',
       description: 'Стены и потолки под покраску',
     });
   });
@@ -94,11 +94,11 @@ describe('метаданные категории услуг', () => {
     });
   });
 
-  it('сбой бэкенда → прежний запасной заголовок', async () => {
+  it('сбой бэкенда → запасной заголовок (название компании добавит template корневого layout)', async () => {
     lookupMock.mockResolvedValue({ status: 'failed' });
 
     await expect(generateServiceCategoryMetadata(props)).resolves.toEqual({
-      title: 'Ремонт квартир | Территория интерьерных решений',
+      title: 'Ремонт квартир',
     });
   });
 });

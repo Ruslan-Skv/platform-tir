@@ -1,27 +1,21 @@
 import type { ContractDocumentPackagePayment } from '@/shared/api/admin-contract-document-packages';
 
+import { computePackagePaymentAllocations } from '../pipeline/packagePipeline';
+
+/**
+ * Оплачено по основаниям (договор / Д/с) — тот же расчёт, что в журнале оплат и конвейере:
+ * возвраты (REFUND) уменьшают оплаченное, иначе после возврата подсказанная сумма счёта занижена.
+ */
 export function computePackageIssueInvoicePaidAllocations(
   paymentRows: ContractDocumentPackagePayment[]
 ) {
-  let contractPaidRub = 0;
-  const byAddendum = new Map<number, number>();
-
-  for (const row of paymentRows) {
-    const amt = Number(row.amount);
-    if (!Number.isFinite(amt)) continue;
-
-    if (row.paymentType === 'AMENDMENT' && row.addendumNumber != null) {
-      byAddendum.set(row.addendumNumber, (byAddendum.get(row.addendumNumber) ?? 0) + amt);
-    } else if (row.paymentType !== 'AMENDMENT') {
-      contractPaidRub += amt;
-    }
-  }
-
-  return { contractPaidRub, byAddendum };
+  return computePackagePaymentAllocations(paymentRows);
 }
 
+/** Итог журнала нетто: возвраты вычитаются. */
 export function sumPackageIssueInvoiceJournalPaidRub(
   paymentRows: ContractDocumentPackagePayment[]
 ): number {
-  return paymentRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+  const { contractPaidRub, byAddendum } = computePackagePaymentAllocations(paymentRows);
+  return contractPaidRub + [...byAddendum.values()].reduce((a, b) => a + b, 0);
 }

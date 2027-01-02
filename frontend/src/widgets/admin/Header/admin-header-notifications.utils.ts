@@ -28,6 +28,7 @@ export type AdminBellNotificationType =
   | 'furnitureSchedules'
   | 'measurements'
   | 'contractSigning'
+  | 'paymentLink'
   | 'contractConcluded'
   | 'incassations'
   | 'installerAdvanceSheets'
@@ -223,6 +224,18 @@ export type AdminBellContractSigningNotification = {
   kindLabel: string;
   packageId: string;
   sessionId: string;
+  title: string;
+  message: string;
+  href: string;
+  occurredAt: string;
+};
+
+export type AdminBellPaymentLinkNotification = {
+  id: string;
+  kind: 'notified' | 'paid';
+  kindLabel: string;
+  paymentLinkId: string;
+  packageId: string | null;
   title: string;
   message: string;
   href: string;
@@ -606,6 +619,18 @@ export function contractSigningToBellNotificationItem(
   };
 }
 
+export function paymentLinkToBellNotificationItem(
+  item: AdminBellPaymentLinkNotification
+): AdminBellNotificationItem {
+  return {
+    type: 'paymentLink',
+    id: item.id,
+    date: item.occurredAt,
+    link: item.href || '/admin/accounting/invoices',
+    text: item.message ? `${item.title}: ${item.message}` : item.title,
+  };
+}
+
 export function contractConcludedToBellNotificationItem(
   item: AdminBellContractConcludedNotification
 ): AdminBellNotificationItem {
@@ -728,6 +753,10 @@ export function isNotificationItemEnabled(
     );
   }
 
+  if (item.type === 'paymentLink') {
+    return hasAccess('admin.accounting.invoices') && isBellTypeEnabled(item.type, settings);
+  }
+
   if (item.type === 'contractConcluded') {
     return (
       (hasAccess('admin.contract-documents') || hasAccess('admin.contract-documents.contracts')) &&
@@ -819,6 +848,8 @@ export function isBellTypeEnabled(
       );
     case 'contractSigning':
       return settings.notifyOnContractSigning !== false;
+    case 'paymentLink':
+      return settings.notifyOnPaymentLinks !== false;
     case 'contractConcluded':
       // Фид уже отфильтрован по kind на бэкенде; показываем, если включено хоть одно направление.
       return (
@@ -958,6 +989,12 @@ export function buildDesktopNotification(item: AdminBellNotificationItem): {
     case 'contractSigning':
       return {
         title: 'Подписание договоров',
+        body: item.text,
+        tag,
+      };
+    case 'paymentLink':
+      return {
+        title: 'Платёжные ссылки',
         body: item.text,
         tag,
       };

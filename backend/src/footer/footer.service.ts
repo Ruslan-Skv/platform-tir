@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../database/prisma.service';
 import { uploadsBaseUrl } from '../common/utils/uploads-url';
 import * as path from 'path';
+import { CompanyProfileService } from '../company-profile/company-profile.service';
 
 export interface FooterLink {
   id: string;
@@ -33,7 +34,10 @@ export interface FooterData {
 
 @Injectable()
 export class FooterService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly companyProfile: CompanyProfileService,
+  ) {}
 
   private mergeFooterSections(
     sections: Array<{
@@ -103,6 +107,8 @@ export class FooterService {
     ]);
 
     const prefix = uploadsBaseUrl(baseUrl);
+    // Если блок подвала ещё не заполнен — название, телефон и email берутся из профиля компании
+    const brand = await this.companyProfile.getEffective();
 
     const vkIconRaw = block?.vkIcon ?? '/images/icons-vk.png';
     const vkIcon = vkIconRaw.startsWith('http')
@@ -135,19 +141,16 @@ export class FooterService {
             },
           }
         : {
-            workingHours: {
-              weekdays: 'пн-пт: 11-19',
-              saturday: 'сб: 12-16',
-              sunday: 'вс: выходной',
-            },
-            phone: '8 (8152) 60-12-70',
-            email: 'skvirya@mail.ru',
-            developer: 'ИП Сквиря Р.В.',
-            copyrightCompanyName: 'Территория интерьерных решений',
+            // Часы работы не вшиваем: пока блок не заполнен, строка с ними не показывается
+            workingHours: { weekdays: '', saturday: '', sunday: '' },
+            phone: brand.phone,
+            email: brand.email,
+            developer: '',
+            copyrightCompanyName: brand.name,
             socialLinks: {
               vk: {
                 name: 'ВКонтакте',
-                href: 'https://vk.com/pskpobeda',
+                href: '',
                 icon: '/images/icons-vk.png',
                 ariaLabel: 'ВКонтакте',
               },
@@ -168,18 +171,19 @@ export class FooterService {
     vkHref?: string;
     vkIcon?: string;
   }) {
+    const brand = await this.companyProfile.getEffective();
     return this.prisma.footerBlock.upsert({
       where: { id: 'main' },
       create: {
         id: 'main',
-        workingHoursWeekdays: data.workingHoursWeekdays ?? 'пн-пт: 11-19',
-        workingHoursSaturday: data.workingHoursSaturday ?? 'сб: 12-16',
-        workingHoursSunday: data.workingHoursSunday ?? 'вс: выходной',
-        phone: data.phone ?? '8 (8152) 60-12-70',
-        email: data.email ?? 'skvirya@mail.ru',
-        developer: data.developer ?? 'ИП Сквиря Р.В.',
-        copyrightCompanyName: data.copyrightCompanyName ?? 'Территория интерьерных решений',
-        vkHref: data.vkHref ?? 'https://vk.com/pskpobeda',
+        workingHoursWeekdays: data.workingHoursWeekdays ?? '',
+        workingHoursSaturday: data.workingHoursSaturday ?? '',
+        workingHoursSunday: data.workingHoursSunday ?? '',
+        phone: data.phone ?? brand.phone,
+        email: data.email ?? brand.email,
+        developer: data.developer ?? '',
+        copyrightCompanyName: data.copyrightCompanyName ?? brand.name,
+        vkHref: data.vkHref ?? '',
         vkIcon: data.vkIcon ?? '/images/icons-vk.png',
       },
       update: {
@@ -212,6 +216,7 @@ export class FooterService {
     const iconUrl = `/uploads/footer/${filename}`;
     const prefix = uploadsBaseUrl(baseUrl);
     const fullUrl = `${prefix}${iconUrl}`;
+    const brand = await this.companyProfile.getEffective();
 
     await this.prisma.footerBlock.upsert({
       where: { id: 'main' },
@@ -220,11 +225,11 @@ export class FooterService {
         workingHoursWeekdays: 'пн-пт: 11-19',
         workingHoursSaturday: 'сб: 12-16',
         workingHoursSunday: 'вс: выходной',
-        phone: '8 (8152) 60-12-70',
-        email: 'skvirya@mail.ru',
-        developer: 'ИП Сквиря Р.В.',
-        copyrightCompanyName: 'Территория интерьерных решений',
-        vkHref: 'https://vk.com/pskpobeda',
+        phone: brand.phone,
+        email: brand.email,
+        developer: '',
+        copyrightCompanyName: brand.name,
+        vkHref: '',
         vkIcon: iconUrl,
       },
       update: { vkIcon: iconUrl },

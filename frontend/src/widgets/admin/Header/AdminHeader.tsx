@@ -39,6 +39,7 @@ import {
   getAdminBellMessengerNotifications,
   getAdminBellMyWorkDayRequestReviews,
   getAdminBellNotificationHistory,
+  getAdminBellPaymentLinkNotifications,
   getAdminBellRemoteHelpNotifications,
   getAdminBellRepairScheduleNotifications,
   getAdminBellSalesTotalsNotifications,
@@ -62,6 +63,7 @@ import type {
   AdminBellMeetingsNotification,
   AdminBellMessengerNotification,
   AdminBellNotificationHistoryItem,
+  AdminBellPaymentLinkNotification,
   AdminBellRemoteHelpNotification,
   AdminBellRepairScheduleNotification,
   AdminBellSalesTotalsNotification,
@@ -137,6 +139,7 @@ import {
   measurementToBellNotificationItem,
   meetingsToBellNotificationItem,
   messengerToBellNotificationItem,
+  paymentLinkToBellNotificationItem,
   remoteHelpToBellNotificationItem,
   repairScheduleToBellNotificationItem,
   reviewToBellNotificationItem,
@@ -255,6 +258,9 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
   const [contractSigningNotifications, setContractSigningNotifications] = useState<
     AdminBellContractSigningNotification[]
   >([]);
+  const [paymentLinkNotifications, setPaymentLinkNotifications] = useState<
+    AdminBellPaymentLinkNotification[]
+  >([]);
   const [contractConcludedNotifications, setContractConcludedNotifications] = useState<
     AdminBellContractConcludedNotification[]
   >([]);
@@ -291,6 +297,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
     remoteHelp: number;
     contractSigning: number;
     contractConcluded: number;
+    paymentLinks: number;
   } | null>(null);
 
   const [publicSiteEditMode, setPublicSiteEditModeState] = useState(false);
@@ -521,6 +528,11 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         ...(settings?.notifyOnContractConcludedBlinds !== false ? (['BLINDS'] as const) : []),
         ...(settings?.notifyOnContractConcludedFurniture !== false ? (['FURNITURE'] as const) : []),
       ];
+      const canAccessPaymentLinks = hasAccess('admin.accounting.invoices');
+      const loadPaymentLinks =
+        settings?.notifyOnPaymentLinks !== false && canAccessPaymentLinks
+          ? getAdminBellPaymentLinkNotifications(20)
+          : Promise.resolve([] as AdminBellPaymentLinkNotification[]);
       const loadContractConcluded =
         contractConcludedKinds.length > 0 && canAccessContractSigning
           ? getAdminBellContractConcludedNotifications(20, contractConcludedKinds)
@@ -550,6 +562,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         remoteHelpResult,
         contractSigningResult,
         contractConcludedResult,
+        paymentLinkResult,
       ] = await Promise.allSettled([
         settings?.notifyOnReviews !== false
           ? getAdminReviews(1, 10, undefined, false)
@@ -582,6 +595,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         loadRemoteHelp,
         loadContractSigning,
         loadContractConcluded,
+        loadPaymentLinks,
       ]);
 
       const newReviews =
@@ -641,6 +655,8 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         contractSigningResult.status === 'fulfilled' ? (contractSigningResult.value ?? []) : [];
       const newContractConcluded =
         contractConcludedResult.status === 'fulfilled' ? (contractConcludedResult.value ?? []) : [];
+      const newPaymentLinks =
+        paymentLinkResult.status === 'fulfilled' ? (paymentLinkResult.value ?? []) : [];
 
       const prev = prevCountsRef.current;
       prevCountsRef.current = {
@@ -666,6 +682,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         remoteHelp: newRemoteHelp.length,
         contractSigning: newContractSigning.length,
         contractConcluded: newContractConcluded.length,
+        paymentLinks: newPaymentLinks.length,
       };
 
       const totalNew =
@@ -690,7 +707,8 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
         newKanban.length +
         newRemoteHelp.length +
         newContractSigning.length +
-        newContractConcluded.length;
+        newContractConcluded.length +
+        newPaymentLinks.length;
       const prevTotal = prev
         ? prev.reviews +
           prev.support +
@@ -713,7 +731,8 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
           prev.kanban +
           prev.remoteHelp +
           prev.contractSigning +
-          prev.contractConcluded
+          prev.contractConcluded +
+          prev.paymentLinks
         : totalNew;
 
       if (prev !== null && totalNew > prevTotal && settings?.soundEnabled) {
@@ -770,6 +789,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
             ...newRemoteHelp.map(remoteHelpToBellNotificationItem),
             ...newContractSigning.map(contractSigningToBellNotificationItem),
             ...newContractConcluded.map(contractConcludedToBellNotificationItem),
+            ...newPaymentLinks.map(paymentLinkToBellNotificationItem),
           ]
             .filter((item) => isBellTypeEnabled(item.type, settings))
             .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())[0];
@@ -802,6 +822,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
       setKanbanNotifications(newKanban);
       setRemoteHelpNotifications(newRemoteHelp);
       setContractSigningNotifications(newContractSigning);
+      setPaymentLinkNotifications(newPaymentLinks);
       setContractConcludedNotifications(newContractConcluded);
     } catch {
       // keep previous notification state on unexpected errors (e.g. token refresh)
@@ -1008,6 +1029,7 @@ export function AdminHeader({ onMobileMenuOpen, mobileMenuOpen = false }: AdminH
     ...remoteHelpNotifications.map(remoteHelpToBellNotificationItem),
     ...contractSigningNotifications.map(contractSigningToBellNotificationItem),
     ...contractConcludedNotifications.map(contractConcludedToBellNotificationItem),
+    ...paymentLinkNotifications.map(paymentLinkToBellNotificationItem),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   const enabledNotificationItems = notificationItems.filter((item) =>

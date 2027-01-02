@@ -52,6 +52,7 @@ import { AdminBellRemoteHelpFeedService } from './services/admin-bell-remote-hel
 import { AdminBellKanbanFeedService } from './admin-bell-kanban-feed.service';
 import { AdminBellContractSigningFeedService } from './services/admin-bell-contract-signing-feed.service';
 import { AdminBellContractConcludedFeedService } from './services/admin-bell-contract-concluded-feed.service';
+import { AdminBellPaymentLinkFeedService } from './services/admin-bell-payment-link-feed.service';
 import { AdminNotificationsService } from './admin-notifications.service';
 import { DismissAdminBellNotificationsDto } from './dto/dismiss-admin-bell-notifications.dto';
 import { SaveAdminBellNotificationHistoryDto } from './dto/save-admin-bell-notification-history.dto';
@@ -97,6 +98,7 @@ export class AdminNotificationsController {
     private readonly bellRemoteHelpFeed: AdminBellRemoteHelpFeedService,
     private readonly bellContractSigningFeed: AdminBellContractSigningFeedService,
     private readonly bellContractConcludedFeed: AdminBellContractConcludedFeedService,
+    private readonly bellPaymentLinkFeed: AdminBellPaymentLinkFeedService,
   ) {}
 
   @Get('push/vapid-public-key')
@@ -340,6 +342,14 @@ export class AdminNotificationsController {
   getBellContractSigningFeed(@Req() req: RequestWithUser, @Query('limit') limit?: string) {
     const take = Math.min(50, Math.max(1, limit ? parseInt(limit, 10) : 20));
     return this.bellContractSigningFeed.listForUser(req.user.id, take);
+  }
+
+  @SkipThrottle()
+  @Get('bell/payment-links')
+  @ApiOperation({ summary: 'События платёжных ссылок для колокольчика (лично)' })
+  getBellPaymentLinkFeed(@Req() req: RequestWithUser, @Query('limit') limit?: string) {
+    const take = Math.min(50, Math.max(1, limit ? parseInt(limit, 10) : 20));
+    return this.bellPaymentLinkFeed.listForUser(req.user.id, take);
   }
 
   @SkipThrottle()

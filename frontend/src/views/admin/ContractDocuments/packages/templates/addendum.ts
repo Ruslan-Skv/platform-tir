@@ -6,7 +6,7 @@ export const packageTemplateAddendum = `
     <p class="packageAddendumHeaderSub">{{addendum.headerSub}}</p>
     <div class="packageAddendumMetaRow">
       <span class="packageAddendumMetaDate">{{addendum.documentDate}}</span>
-      <span class="packageAddendumMetaCity">г. Мурманск</span>
+      <span class="packageAddendumMetaCity">{{company.city}}</span>
     </div>
   </div>
 

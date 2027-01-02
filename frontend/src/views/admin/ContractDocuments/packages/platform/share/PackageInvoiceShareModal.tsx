@@ -15,6 +15,7 @@ import type { PackageFormData } from '@/views/admin/ContractDocuments/packages/p
 import hubStyles from '@/views/admin/ContractDocuments/packages/platform/hub/workOrders/PackageWorkOrdersHubModal.module.css';
 import cdHubModals from '@/views/admin/ContractDocuments/styles/hub-modals.module.css';
 
+import { PackageInvoicePaymentLink } from './PackageInvoicePaymentLink';
 import {
   buildPackageCustomerShareMailtoUrl,
   openPackageCustomerMessenger,
@@ -258,6 +259,17 @@ export function PackageInvoiceShareModal({ isOpen, onClose, invoice, liveInput =
             ) : null}
           </div>
         </div>
+
+        {invoice ? (
+          <PackageInvoicePaymentLink
+            invoiceId={invoice.id}
+            invoiceLabel={
+              invoice.invoiceNumber ? `№ ${invoice.invoiceNumber} от ${invoice.invoiceDate}` : ''
+            }
+            customerName={ctx?.form.customer.fullName || invoice.customerName}
+            phone={phone}
+          />
+        ) : null}
 
         {error ? <p data-modal-form-error>{error}</p> : null}
 

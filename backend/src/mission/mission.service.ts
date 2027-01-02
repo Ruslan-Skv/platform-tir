@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { prepositionalCity } from '../common/utils/prepositional-city';
 import { UpdateMissionPageDto } from './dto/update-mission-page.dto';
+import { CompanyProfileService } from '../company-profile/company-profile.service';
 
 export interface MissionPageData {
   pageTitle: string;
@@ -13,12 +15,26 @@ export interface MissionPageData {
 const DEFAULT_INTRO =
   'Создавать надёжные интерьерные решения «под ключ» — от отделки до мебели — на принципах честности, открытости и ответственности, чтобы людям было спокойно и удобно в собственном доме.';
 
-const DEFAULT_CONTENT =
-  'Мы создаём комфортные интерьерные решения для дома и бизнеса в Мурманске и области. Наша миссия — помогать клиентам выбирать качественные материалы и услуги, сопровождать их на каждом этапе и делать результат понятным, надёжным и долговечным.';
+/** Текст по умолчанию упоминает город компании из профиля; без города — без географии. */
+const DEFAULT_CONTENT_TAIL =
+  ' Наша миссия — помогать клиентам выбирать качественные материалы и услуги, сопровождать их на каждом этапе и делать результат понятным, надёжным и долговечным.';
+const DEFAULT_CONTENT_HEAD = 'Мы создаём комфортные интерьерные решения для дома и бизнеса';
 
 @Injectable()
 export class MissionService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly companyProfile: CompanyProfileService,
+  ) {}
+
+  private async defaultContent(): Promise<string> {
+    const { city } = await this.companyProfile.getEffective();
+    const inCity = prepositionalCity(city);
+    const head = inCity
+      ? `${DEFAULT_CONTENT_HEAD} ${inCity} и области.`
+      : `${DEFAULT_CONTENT_HEAD}.`;
+    return head + DEFAULT_CONTENT_TAIL;
+  }
 
   private async getFooterLinkName(): Promise<string | null> {
     const links = await this.prisma.footerSectionLink.findMany({
@@ -104,7 +120,7 @@ export class MissionService {
         pageTitle: 'Миссия компании',
         introText: DEFAULT_INTRO,
         footerLinkName,
-        content: DEFAULT_CONTENT,
+        content: await this.defaultContent(),
         isPublished: true,
       };
     }
@@ -113,7 +129,7 @@ export class MissionService {
       pageTitle: block.pageTitle.trim() || 'Миссия компании',
       introText: block.introText?.trim() || null,
       footerLinkName,
-      content: block.content.trim() || DEFAULT_CONTENT,
+      content: block.content.trim() || (await this.defaultContent()),
       isPublished: block.isPublished,
     };
   }
@@ -133,7 +149,7 @@ export class MissionService {
         id: 'main',
         pageTitle: dto.pageTitle?.trim() || 'Миссия компании',
         introText: dto.introText?.trim() || DEFAULT_INTRO,
-        content: dto.content?.trim() || DEFAULT_CONTENT,
+        content: dto.content?.trim() || (await this.defaultContent()),
         isPublished: dto.isPublished ?? true,
       },
     });
@@ -144,7 +160,7 @@ export class MissionService {
       pageTitle: block.pageTitle.trim() || 'Миссия компании',
       introText: block.introText?.trim() || null,
       footerLinkName,
-      content: block.content.trim() || DEFAULT_CONTENT,
+      content: block.content.trim() || (await this.defaultContent()),
       isPublished: block.isPublished,
     };
   }

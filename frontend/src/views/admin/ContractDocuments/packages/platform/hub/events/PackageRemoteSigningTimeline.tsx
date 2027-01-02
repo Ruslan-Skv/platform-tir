@@ -10,7 +10,7 @@ import {
   listPackageSigningSessions,
   remoteSigningStatusLabel,
 } from '@/shared/api/contract-documents/admin-contract-document-signing';
-import { publicUploadUrl } from '@/shared/lib/public-upload-url';
+import { publicUploadUrl, uploadImageUrl } from '@/shared/lib/public-upload-url';
 
 import { remoteSigningStageLabel, remoteSigningStageOf } from '../../share/remoteSigningStage';
 import { HUB_BTN, HUB_BTN_ICON, HUB_BTN_SECONDARY } from '../hubModal/packageHubModalStyles';
@@ -220,6 +220,11 @@ export function PackageRemoteSigningTimeline({
                     </li>
                   ))}
                 </ul>
+                {s.customerComment ? (
+                  <p className={styles.customerComment}>
+                    <strong>Комментарий заказчика:</strong> {s.customerComment}
+                  </p>
+                ) : null}
                 {s.documents.length > 0 ? (
                   <div className={styles.docs}>
                     <span className={styles.docsTitle}>Документы{signedDocLabel(s.status)}:</span>
@@ -261,6 +266,32 @@ export function PackageRemoteSigningTimeline({
                           ) : (
                             <span>{doc.label || doc.fileName}</span>
                           )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {s.photoReport?.length ? (
+                  <div className={styles.docs}>
+                    <span className={styles.docsTitle}>
+                      Фотоотчёт к акту ({s.photoReport.length}):
+                    </span>
+                    <ul className={styles.photoList}>
+                      {s.photoReport.map((photo) => (
+                        <li key={photo.fileUrl}>
+                          <a
+                            href={publicUploadUrl(photo.fileUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={photo.fileName}
+                          >
+                            <img
+                              className={styles.photoThumb}
+                              src={uploadImageUrl(photo.fileUrl, 160)}
+                              alt={photo.fileName}
+                              loading="lazy"
+                            />
+                          </a>
                         </li>
                       ))}
                     </ul>

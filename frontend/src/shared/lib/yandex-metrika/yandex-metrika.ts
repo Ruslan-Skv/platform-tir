@@ -53,10 +53,18 @@ let lastNotFoundParamsHref: string | null = null;
 /** Параметры визита, заданные до подключения счётчика: уйдут одним вызовом при подключении. */
 let pendingVisitParams: YandexMetrikaVisitParams = {};
 
-/** Номер счётчика из NEXT_PUBLIC_YANDEX_METRIKA_ID; пустой или некорректный — счётчик выключен. */
-export function getYandexMetrikaCounterId(): number | null {
-  const raw = process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID?.trim();
-  return raw && /^\d+$/.test(raw) ? Number(raw) : null;
+function parseCounterId(raw: string | null | undefined): number | null {
+  const value = raw?.trim();
+  return value && /^\d+$/.test(value) ? Number(value) : null;
+}
+
+/**
+ * Номер счётчика: из профиля компании («Настройки → Компания и бренд») — он у каждого экземпляра свой,
+ * а образ frontend один на всех. NEXT_PUBLIC_YANDEX_METRIKA_ID — запасной источник для образов,
+ * собранных под конкретный сайт.
+ */
+export function getYandexMetrikaCounterId(profileValue?: string | null): number | null {
+  return parseCounterId(profileValue) ?? parseCounterId(process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID);
 }
 
 /** Подключён ли счётчик: пока нет, цели и события адресовать некому. */

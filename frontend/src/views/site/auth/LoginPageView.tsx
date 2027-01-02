@@ -7,9 +7,10 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { useUserAuth } from '@/features/auth/context/UserAuthContext';
+import { TwoFactorChallenge, useUserAuth } from '@/features/auth';
 import { SiteConsentField } from '@/features/site-consent';
 import { getAuthSettings } from '@/shared/api/auth-settings';
+import type { TwoFactorLoginPayload, TwoFactorLoginStep } from '@/shared/api/auth/two-factor';
 import { apiFetch } from '@/shared/lib/api-fetch';
 import { getApiBaseUrl } from '@/shared/lib/auth-session';
 
@@ -51,8 +52,9 @@ export function LoginPageView() {
   const [lastName, setLastName] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const { login, register } = useUserAuth();
+  const { login, register, completeLogin } = useUserAuth();
   const router = useRouter();
+  const [twoFactorStep, setTwoFactorStep] = useState<TwoFactorLoginStep | null>(null);
   const [yandexLoading, setYandexLoading] = useState(false);
   const [sberLoading, setSberLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -127,6 +129,8 @@ export function LoginPageView() {
         const result = await login(email, password);
         if (result.success) {
           router.push('/profile');
+        } else if (result.twoFactor) {
+          setTwoFactorStep(result.twoFactor);
         } else {
           setError(result.error || 'Ошибка входа');
         }
@@ -173,6 +177,37 @@ export function LoginPageView() {
       router.push('/');
     }
   };
+
+  const handleTwoFactorCompleted = (payload: TwoFactorLoginPayload) => {
+    completeLogin(payload);
+    router.push('/profile');
+  };
+
+  // Пароль принят: второй шаг входа — код из приложения-аутентификатора
+  if (twoFactorStep) {
+    return (
+      <div className={styles.container}>
+        <div className={styles.card}>
+          <div className={styles.header}>
+            <h1 className={styles.title}>Вход в личный кабинет</h1>
+            <button
+              type="button"
+              onClick={() => setTwoFactorStep(null)}
+              className={styles.closeButton}
+              aria-label="Вернуться ко входу по паролю"
+            >
+              ×
+            </button>
+          </div>
+          <TwoFactorChallenge
+            step={twoFactorStep}
+            onCompleted={handleTwoFactorCompleted}
+            onCancel={() => setTwoFactorStep(null)}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.container}>

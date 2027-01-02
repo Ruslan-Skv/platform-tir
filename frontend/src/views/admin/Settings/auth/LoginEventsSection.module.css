@@ -1,0 +1,114 @@
+.section {
+  margin-bottom: var(--admin-space-6xl);
+}
+
+.sectionTitle {
+  font-size: var(--admin-font-size-2xl);
+  font-weight: 600;
+  color: var(--admin-text-secondary);
+  margin: var(--admin-space-0) var(--admin-space-0) var(--admin-space-md) var(--admin-space-0);
+}
+
+.sectionDescription {
+  font-size: var(--admin-font-size-base);
+  color: var(--admin-text-muted);
+  margin: var(--admin-space-0) var(--admin-space-0) var(--admin-space-3xl) var(--admin-space-0);
+  line-height: var(--admin-line-height-lg);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-lg);
+  align-items: center;
+  margin-bottom: var(--admin-space-3xl);
+}
+
+.searchInput,
+.select {
+  padding: var(--admin-space-md) var(--admin-space-lg);
+  font-size: var(--admin-font-size-base);
+  color: var(--admin-text-secondary);
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+}
+
+.searchInput {
+  flex: 1 1 240px;
+  min-width: 200px;
+}
+
+.select {
+  min-width: 160px;
+}
+
+.searchInput:focus,
+.select:focus {
+  outline: none;
+  border-color: var(--admin-accent);
+}
+
+.applyButton,
+.resetButton {
+  padding: var(--admin-space-md) var(--admin-space-xl);
+  font-size: var(--admin-font-size-base);
+  font-weight: 500;
+  border-radius: var(--admin-radius-md);
+  cursor: pointer;
+}
+
+.applyButton {
+  border: none;
+  background: var(--admin-accent);
+  color: var(--admin-surface);
+}
+
+.resetButton {
+  border: 1px solid var(--admin-border);
+  background: var(--admin-surface);
+  color: var(--admin-text-secondary);
+}
+
+.email {
+  font-family: 'Roboto Mono', 'Courier New', monospace;
+  font-size: var(--admin-font-size-sm);
+  word-break: break-all;
+}
+
+.statusOn {
+  color: var(--admin-success-text);
+  font-weight: 500;
+}
+
+.statusOff {
+  color: var(--admin-error-text-strong);
+  font-weight: 500;
+}
+
+.badge {
+  margin-left: var(--admin-space-sm);
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: var(--admin-font-size-xs);
+  font-weight: 600;
+  background: var(--admin-accent-soft);
+  color: var(--admin-accent);
+}
+
+.userAgent {
+  display: inline-block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-text-muted);
+}
+
+.error {
+  font-size: var(--admin-font-size-base);
+  color: var(--admin-error-text-strong);
+  margin: var(--admin-space-0) var(--admin-space-0) var(--admin-space-xl) var(--admin-space-0);
+}

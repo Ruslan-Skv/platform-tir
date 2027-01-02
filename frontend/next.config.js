@@ -74,33 +74,36 @@ const nextConfig = {
     // куда обращаться, и в режиме без сторонних cookie ходит на mc.yandex.md (запросы /cc и
     // iframe /metrika/match.html) — поэтому одного mc.yandex.ru мало. Вебвизор грузит скрипты
     // с того же списка, включая yastatic.net.
-    const metrikaOrigins = process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID
-      ? [
-          'https://mc.yandex.ru',
-          'https://mc.yandex.az',
-          'https://mc.yandex.by',
-          'https://mc.yandex.co.il',
-          'https://mc.yandex.com',
-          'https://mc.yandex.com.am',
-          'https://mc.yandex.com.ge',
-          'https://mc.yandex.com.tr',
-          'https://mc.yandex.ee',
-          'https://mc.yandex.fr',
-          'https://mc.yandex.kg',
-          'https://mc.yandex.kz',
-          'https://mc.yandex.lt',
-          'https://mc.yandex.lv',
-          'https://mc.yandex.md',
-          'https://mc.yandex.tj',
-          'https://mc.yandex.tm',
-          'https://mc.yandex.uz',
-          'https://mc.webvisor.com',
-          'https://mc.webvisor.org',
-          'https://yastatic.net',
-          // показ может уйти и на поддомен: префикс задаётся настройкой счётчика
-          'https://*.mc.yandex.ru',
-        ]
-      : [];
+    // METRIKA_FROM_PROFILE=1 — образ на все экземпляры: номер счётчика приходит из профиля компании
+    // во время работы, поэтому адреса Метрики разрешаем всегда, а не по переменной сборки
+    const metrikaOrigins =
+      process.env.NEXT_PUBLIC_YANDEX_METRIKA_ID || process.env.METRIKA_FROM_PROFILE === '1'
+        ? [
+            'https://mc.yandex.ru',
+            'https://mc.yandex.az',
+            'https://mc.yandex.by',
+            'https://mc.yandex.co.il',
+            'https://mc.yandex.com',
+            'https://mc.yandex.com.am',
+            'https://mc.yandex.com.ge',
+            'https://mc.yandex.com.tr',
+            'https://mc.yandex.ee',
+            'https://mc.yandex.fr',
+            'https://mc.yandex.kg',
+            'https://mc.yandex.kz',
+            'https://mc.yandex.lt',
+            'https://mc.yandex.lv',
+            'https://mc.yandex.md',
+            'https://mc.yandex.tj',
+            'https://mc.yandex.tm',
+            'https://mc.yandex.uz',
+            'https://mc.webvisor.com',
+            'https://mc.webvisor.org',
+            'https://yastatic.net',
+            // показ может уйти и на поддомен: префикс задаётся настройкой счётчика
+            'https://*.mc.yandex.ru',
+          ]
+        : [];
     const metrikaSrc = metrikaOrigins.length ? ` ${metrikaOrigins.join(' ')}` : '';
     // К счётчикам Метрика подключается и по wss — тот же список без yastatic.net
     const metrikaWssSrc = metrikaOrigins

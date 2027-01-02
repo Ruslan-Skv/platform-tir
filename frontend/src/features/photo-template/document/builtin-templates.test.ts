@@ -1,4 +1,10 @@
-import { BUILTIN_TEMPLATES } from './builtin-templates';
+import { isPskPresetDocument } from '../lib/photo-template-psk-preset';
+import {
+  BUILTIN_TEMPLATES,
+  LEGACY_BRAND_PRESET,
+  PSK_BUILTIN_TEMPLATE,
+  getFallbackFrame,
+} from './builtin-templates';
 import { isLayeredDocument, normalizeAnyDocument, toEditableDocument } from './dispatch';
 
 describe('встроенные заготовки', () => {
@@ -46,5 +52,31 @@ describe('встроенные заготовки', () => {
         expect(layer.y + layer.height).toBeLessThanOrEqual(height);
       }
     }
+  });
+});
+
+describe('запасная рамка и чужой бренд', () => {
+  it('экземпляру с пресетом «tir» — фирменный макет ПСК', () => {
+    const frame = getFallbackFrame(LEGACY_BRAND_PRESET);
+
+    expect(frame.name).toBe('Фирменный макет ПСК');
+    expect(isPskPresetDocument(frame.document)).toBe(true);
+  });
+
+  it('остальным — нейтральная светлая рамка', () => {
+    const frame = getFallbackFrame('');
+
+    expect(frame.name).toBe('Светлая рамка');
+    expect(isPskPresetDocument(frame.document)).toBe(false);
+    const editable = toEditableDocument(normalizeAnyDocument(frame.document)!);
+    expect(editable.layers.filter((layer) => layer.type === 'photo')).toHaveLength(1);
+  });
+
+  it('в общих заготовках нет чужих контактов и фирменного макета', () => {
+    const serialized = JSON.stringify(BUILTIN_TEMPLATES);
+
+    expect(BUILTIN_TEMPLATES.map((item) => item.id)).not.toContain(PSK_BUILTIN_TEMPLATE.id);
+    expect(serialized).not.toContain('60-12-70');
+    expect(serialized.toLowerCase()).not.toContain('psk');
   });
 });

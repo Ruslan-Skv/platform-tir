@@ -46,6 +46,7 @@ import { SellerLegalModule } from './seller-legal/seller-legal.module';
 import { SiteDisclaimerModule } from './site-disclaimer/site-disclaimer.module';
 import { SiteSeoModule } from './site-seo/site-seo.module';
 import { PublicOfferModule } from './public-offer/public-offer.module';
+import { CompanyProfileModule } from './company-profile/company-profile.module';
 import { PrismaClientExceptionFilter } from './common/filters/prisma-client-exception.filter';
 
 @Module({
@@ -81,6 +82,8 @@ import { PrismaClientExceptionFilter } from './common/filters/prisma-client-exce
     }),
     DatabaseModule,
     ElasticsearchModule,
+    // Профиль компании (бренд, контакты, домен) — нужен и публичным модулям, и админке
+    CompanyProfileModule,
     AuthModule,
     UsersModule,
     ProductsModule,

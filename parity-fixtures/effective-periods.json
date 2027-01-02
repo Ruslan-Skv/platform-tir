@@ -1,0 +1,247 @@
+{
+  "description": "Периоды действия «значение на дату»: границы включительны, null — без границы. Период на дату берётся первым подходящим в порядке перечисления; непрерывная шкала — периоды вплотную, ровно один открытый последний.",
+  "frontend": "shared/lib/effective-periods (findPeriodOn, sortPeriods, periodsOverlap, validateContinuousChain)",
+  "backend": "common/utils/effective-periods.helper (те же функции, даты — Date в UTC-полночь)",
+  "cases": [
+    {
+      "name": "непрерывная шкала из двух периодов",
+      "periods": [
+        {
+          "id": "a",
+          "dateFrom": null,
+          "dateTo": "2025-12-31"
+        },
+        {
+          "id": "b",
+          "dateFrom": "2026-01-01",
+          "dateTo": null
+        }
+      ],
+      "probes": [
+        "2025-06-01",
+        "2025-12-31",
+        "2026-01-01",
+        "2027-01-01"
+      ],
+      "expected": {
+        "on": {
+          "2025-06-01": "a",
+          "2025-12-31": "a",
+          "2026-01-01": "b",
+          "2027-01-01": "b"
+        },
+        "sortedIds": [
+          "a",
+          "b"
+        ],
+        "overlaps": [],
+        "chainValid": true
+      }
+    },
+    {
+      "name": "разрыв между периодами",
+      "periods": [
+        {
+          "id": "a",
+          "dateFrom": null,
+          "dateTo": "2025-12-30"
+        },
+        {
+          "id": "b",
+          "dateFrom": "2026-01-02",
+          "dateTo": null
+        }
+      ],
+      "probes": [
+        "2025-12-30",
+        "2025-12-31",
+        "2026-01-02"
+      ],
+      "expected": {
+        "on": {
+          "2025-12-30": "a",
+          "2025-12-31": null,
+          "2026-01-02": "b"
+        },
+        "sortedIds": [
+          "a",
+          "b"
+        ],
+        "overlaps": [],
+        "chainValid": false
+      }
+    },
+    {
+      "name": "пересечение периодов: на дату — первый по списку",
+      "periods": [
+        {
+          "id": "a",
+          "dateFrom": null,
+          "dateTo": "2026-01-05"
+        },
+        {
+          "id": "b",
+          "dateFrom": "2026-01-01",
+          "dateTo": null
+        }
+      ],
+      "probes": [
+        "2026-01-03"
+      ],
+      "expected": {
+        "on": {
+          "2026-01-03": "a"
+        },
+        "sortedIds": [
+          "a",
+          "b"
+        ],
+        "overlaps": [
+          [
+            "a",
+            "b"
+          ]
+        ],
+        "chainValid": false
+      }
+    },
+    {
+      "name": "два периода без начала: сортировка по концу, в «на дату» — порядок списка",
+      "periods": [
+        {
+          "id": "p",
+          "dateFrom": null,
+          "dateTo": null
+        },
+        {
+          "id": "q",
+          "dateFrom": null,
+          "dateTo": "2026-01-01"
+        }
+      ],
+      "probes": [
+        "2025-01-01"
+      ],
+      "expected": {
+        "on": {
+          "2025-01-01": "p"
+        },
+        "sortedIds": [
+          "q",
+          "p"
+        ],
+        "overlaps": [
+          [
+            "q",
+            "p"
+          ]
+        ],
+        "chainValid": false
+      }
+    },
+    {
+      "name": "единственный бессрочный период",
+      "periods": [
+        {
+          "id": "only",
+          "dateFrom": null,
+          "dateTo": null
+        }
+      ],
+      "probes": [
+        "2020-01-01",
+        "2030-01-01"
+      ],
+      "expected": {
+        "on": {
+          "2020-01-01": "only",
+          "2030-01-01": "only"
+        },
+        "sortedIds": [
+          "only"
+        ],
+        "overlaps": [],
+        "chainValid": true
+      }
+    },
+    {
+      "name": "последний период не открыт",
+      "periods": [
+        {
+          "id": "a",
+          "dateFrom": null,
+          "dateTo": "2026-12-31"
+        }
+      ],
+      "probes": [
+        "2026-06-01"
+      ],
+      "expected": {
+        "on": {
+          "2026-06-01": "a"
+        },
+        "sortedIds": [
+          "a"
+        ],
+        "overlaps": [],
+        "chainValid": false
+      }
+    },
+    {
+      "name": "без периодов",
+      "periods": [],
+      "probes": [
+        "2026-06-01"
+      ],
+      "expected": {
+        "on": {
+          "2026-06-01": null
+        },
+        "sortedIds": [],
+        "overlaps": [],
+        "chainValid": false
+      }
+    },
+    {
+      "name": "три периода не по порядку, границы включительны",
+      "periods": [
+        {
+          "id": "c",
+          "dateFrom": "2027-01-01",
+          "dateTo": null
+        },
+        {
+          "id": "a",
+          "dateFrom": null,
+          "dateTo": "2025-12-31"
+        },
+        {
+          "id": "b",
+          "dateFrom": "2026-01-01",
+          "dateTo": "2026-12-31"
+        }
+      ],
+      "probes": [
+        "2025-12-31",
+        "2026-01-01",
+        "2026-12-31",
+        "2027-01-01"
+      ],
+      "expected": {
+        "on": {
+          "2025-12-31": "a",
+          "2026-01-01": "b",
+          "2026-12-31": "b",
+          "2027-01-01": "c"
+        },
+        "sortedIds": [
+          "a",
+          "b",
+          "c"
+        ],
+        "overlaps": [],
+        "chainValid": true
+      }
+    }
+  ]
+}

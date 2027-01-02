@@ -1,0 +1,1 @@
+export { InstanceSetupPageView } from './InstanceSetupPageView';

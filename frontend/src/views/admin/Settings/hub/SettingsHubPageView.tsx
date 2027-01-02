@@ -2,10 +2,15 @@
 
 import Link from 'next/link';
 
+import { INSTANCE_SETUP_PATH } from '@/shared/config/instance-setup';
+
 import pageStyles from '../shared/SettingsPage.module.css';
 import hubStyles from './SettingsHubPage.module.css';
 
 const SETTINGS_LINKS = [
+  { href: INSTANCE_SETUP_PATH, label: 'Мастер первичной настройки' },
+  { href: '/admin/settings/company', label: 'Компания и бренд' },
+  { href: '/admin/settings/modules', label: 'Модули экземпляра' },
   { href: '/admin/settings/appearance', label: 'Внешний вид админки' },
   { href: '/admin/settings/logo', label: 'Настройка логотипа админки' },
   { href: '/admin/settings/product-templates', label: 'Шаблоны товаров' },
@@ -28,7 +33,7 @@ const SETTINGS_LINKS = [
   { href: '/admin/settings/measurement-form', label: 'Запись на замер (товары)' },
   { href: '/admin/settings/pwa', label: 'PWA и обновления' },
   { href: '/admin/settings/work-days', label: 'Учёт рабочего времени' },
-  { href: '/admin/settings/auth', label: 'Авторизация на сайте' },
+  { href: '/admin/settings/auth', label: 'Авторизация и безопасность' },
   { href: '/admin/settings/roles', label: 'Роли пользователей' },
   { href: '/admin/users', label: 'Управление пользователями' },
 ] as const;

@@ -6,6 +6,7 @@ import React from 'react';
 
 import { ActionButton } from '@/features/forms';
 import { useFormContext } from '@/features/forms';
+import { useCompanyContacts } from '@/shared/lib/contexts/SitePublicConfigContext';
 
 import styles from './ActionButtons.module.css';
 
@@ -22,18 +23,20 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   phoneIcon,
 }) => {
   const { measurementModal, callbackModal } = useFormContext();
+  // Телефон компании — из профиля («Настройки → Компания и бренд»); не указан — блока нет
+  const { phone, phoneHref } = useCompanyContacts();
 
-  const phoneBlock = (
+  const phoneBlock = phone ? (
     <div className={styles.phoneBlock}>
       <span className={styles.phoneLabel}>Наш телефон</span>
       <span className={styles.phoneLine}>
         {phoneIcon}
-        <a href="tel:+78152601270" className={styles.phone}>
-          8-(8152)-60-12-70
+        <a href={phoneHref} className={styles.phone}>
+          {phone}
         </a>
       </span>
     </div>
-  );
+  ) : null;
 
   if (mobile) {
     return (

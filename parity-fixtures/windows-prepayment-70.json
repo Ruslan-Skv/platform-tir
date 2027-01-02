@@ -1,0 +1,202 @@
+{
+  "description": "Дата выхода оплат на ≥70% стоимости (отсчёт срока по «Окнам»): день первой проводки, на которой накопленная сумма нетто достигла порога (70% − 0,50 ₽); возвраты уменьшают накопленную оплату.",
+  "frontend": "inferWindowsPrepayment70StartDate (platform/hub/pipeline/packagePipeline.ts)",
+  "backend": "inferWindowsPrepayment70StartDate (package-list-pipeline-status.ts)",
+  "cases": [
+    {
+      "name": "порог достигнут второй оплатой",
+      "grandTotalRub": 100000,
+      "rows": [
+        {
+          "amount": "40000",
+          "paymentDate": "2026-03-01"
+        },
+        {
+          "amount": "30000",
+          "paymentDate": "2026-03-05"
+        }
+      ],
+      "expected": "2026-03-05"
+    },
+    {
+      "name": "возврат после достижения порога не меняет дату",
+      "grandTotalRub": 100000,
+      "rows": [
+        {
+          "amount": "40000",
+          "paymentDate": "2026-03-01"
+        },
+        {
+          "amount": "30000",
+          "paymentDate": "2026-03-05"
+        },
+        {
+          "amount": "10000",
+          "paymentType": "REFUND",
+          "paymentDate": "2026-03-06"
+        },
+        {
+          "amount": "10000",
+          "paymentDate": "2026-03-10"
+        }
+      ],
+      "expected": "2026-03-05"
+    },
+    {
+      "name": "возврат до достижения порога: 65% не хватает",
+      "grandTotalRub": 100000,
+      "rows": [
+        {
+          "amount": "50000",
+          "paymentDate": "2026-03-01"
+        },
+        {
+          "amount": "10000",
+          "paymentType": "REFUND",
+          "paymentDate": "2026-03-02"
+        },
+        {
+          "amount": "25000",
+          "paymentDate": "2026-03-03"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "порог достигнут после возврата более поздней оплатой",
+      "grandTotalRub": 100000,
+      "rows": [
+        {
+          "amount": "50000",
+          "paymentDate": "2026-03-01"
+        },
+        {
+          "amount": "10000",
+          "paymentType": "REFUND",
+          "paymentDate": "2026-03-02"
+        },
+        {
+          "amount": "25000",
+          "paymentDate": "2026-03-03"
+        },
+        {
+          "amount": "10000",
+          "paymentDate": "2026-03-04"
+        }
+      ],
+      "expected": "2026-03-04"
+    },
+    {
+      "name": "строки не по дате: сортируются",
+      "grandTotalRub": 100000,
+      "rows": [
+        {
+          "amount": "10000",
+          "paymentDate": "2026-03-09"
+        },
+        {
+          "amount": "70000",
+          "paymentDate": "2026-03-02"
+        }
+      ],
+      "expected": "2026-03-02"
+    },
+    {
+      "name": "ровно порог с допуском (69 999,50)",
+      "grandTotalRub": 100000,
+      "rows": [
+        {
+          "amount": "69999.50",
+          "paymentDate": "2026-03-03"
+        }
+      ],
+      "expected": "2026-03-03"
+    },
+    {
+      "name": "на копейку ниже допуска",
+      "grandTotalRub": 100000,
+      "rows": [
+        {
+          "amount": "69999.49",
+          "paymentDate": "2026-03-03"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "оплаты по Д/с тоже считаются",
+      "grandTotalRub": 100000,
+      "rows": [
+        {
+          "amount": "40000",
+          "paymentType": "AMENDMENT",
+          "addendumNumber": 1,
+          "paymentDate": "2026-03-01"
+        },
+        {
+          "amount": "30000",
+          "paymentDate": "2026-03-05"
+        }
+      ],
+      "expected": "2026-03-05"
+    },
+    {
+      "name": "нулевые и отрицательные суммы пропускаются",
+      "grandTotalRub": 100000,
+      "rows": [
+        {
+          "amount": "0",
+          "paymentDate": "2026-02-01"
+        },
+        {
+          "amount": "-5000",
+          "paymentDate": "2026-02-02"
+        },
+        {
+          "amount": "70000",
+          "paymentDate": "2026-03-03"
+        }
+      ],
+      "expected": "2026-03-03"
+    },
+    {
+      "name": "нет оплат",
+      "grandTotalRub": 100000,
+      "rows": [],
+      "expected": null
+    },
+    {
+      "name": "сумма неизвестна",
+      "grandTotalRub": null,
+      "rows": [
+        {
+          "amount": "70000",
+          "paymentDate": "2026-03-03"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "сумма нулевая",
+      "grandTotalRub": 0,
+      "rows": [
+        {
+          "amount": "70000",
+          "paymentDate": "2026-03-03"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "у проводки нет даты — даты выхода нет",
+      "grandTotalRub": 100000,
+      "rows": [
+        {
+          "amount": "70000",
+          "paymentDate": null
+        }
+      ],
+      "expected": null
+    }
+  ]
+}

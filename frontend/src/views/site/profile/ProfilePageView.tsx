@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { useUserAuth } from '@/features/auth/context/UserAuthContext';
+import { TwoFactorSettings, useUserAuth } from '@/features/auth';
 import { getUserCabinetSettings } from '@/shared/api/user-cabinet';
 import type { UserCabinetSettings } from '@/shared/api/user-cabinet';
 import { type HistoryItem, fetchUserHistory } from '@/shared/api/user-history';
@@ -36,7 +36,13 @@ import styles from './ProfilePage.module.css';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
-type Tab = 'profile' | 'history' | 'notifications' | 'notificationHistory' | 'password';
+type Tab =
+  | 'profile'
+  | 'history'
+  | 'notifications'
+  | 'notificationHistory'
+  | 'password'
+  | 'security';
 
 const PROFILE_TABS: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Личные данные' },
@@ -44,6 +50,7 @@ const PROFILE_TABS: { id: Tab; label: string }[] = [
   { id: 'notifications', label: 'Уведомления' },
   { id: 'notificationHistory', label: 'История уведомлений' },
   { id: 'password', label: 'Смена пароля' },
+  { id: 'security', label: 'Защита аккаунта' },
 ];
 
 const HISTORY_TYPE_LABELS: Record<HistoryItem['type'], string> = {
@@ -247,7 +254,7 @@ export function ProfilePageView() {
       if (t.id === 'history') return cabinetSettings.showOrdersSection;
       if (t.id === 'notifications') return cabinetSettings.showNotificationsSection;
       if (t.id === 'notificationHistory') return cabinetSettings.showNotificationHistory !== false;
-      if (t.id === 'password') return cabinetSettings.showPasswordSection;
+      if (t.id === 'password' || t.id === 'security') return cabinetSettings.showPasswordSection;
       return true;
     });
     if (visibleTabs.length > 0 && !visibleTabs.some((t) => t.id === activeTab)) {
@@ -397,7 +404,7 @@ export function ProfilePageView() {
         if (t.id === 'notifications') return cabinetSettings.showNotificationsSection;
         if (t.id === 'notificationHistory')
           return cabinetSettings.showNotificationHistory !== false;
-        if (t.id === 'password') return cabinetSettings.showPasswordSection;
+        if (t.id === 'password' || t.id === 'security') return cabinetSettings.showPasswordSection;
         return true;
       })
     : allTabs;
@@ -777,6 +784,13 @@ export function ProfilePageView() {
                   {isSavingPassword ? 'Сохранение...' : 'Сменить пароль'}
                 </button>
               </form>
+            </section>
+          )}
+
+          {activeTab === 'security' && cabinetSettings?.showPasswordSection !== false && (
+            <section className={styles.section}>
+              <h2 className={styles.sectionTitle}>Защита аккаунта</h2>
+              <TwoFactorSettings />
             </section>
           )}
         </div>

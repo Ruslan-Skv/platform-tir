@@ -1,24 +1,22 @@
 import type { Metadata } from 'next';
 
+import {
+  EMPTY_COMPANY_PROFILE,
+  FALLBACK_SITE_TITLE,
+  fetchCompanyProfile,
+  resolveSiteName,
+} from '@/shared/api/company';
 import { fetchSiteSeo } from '@/shared/api/site-seo';
 import { serverFetch } from '@/shared/lib/fetch-with-timeout';
 import { normalizeHomeSectionsVisibility } from '@/shared/lib/home-sections-visibility';
+import { DEFAULT_SITE_DESCRIPTION, resolveOgImage } from '@/shared/lib/seo';
 import { HomePage } from '@/widgets/home';
 
-const SITE_NAME = 'Территория интерьерных решений';
-
-/** Значения, когда бэкенд недоступен, — те же, что по умолчанию у настройки в админке. */
+/** Значения, когда бэкенд недоступен: те же, что у корневого layout без профиля. */
 export const HOME_SEO_FALLBACK = {
-  metaTitle: SITE_NAME,
-  metaDescription: 'Платформа для дизайна интерьеров и покупки товаров',
+  metaTitle: FALLBACK_SITE_TITLE,
+  metaDescription: DEFAULT_SITE_DESCRIPTION,
 } as const;
-
-/**
- * Описание для соцсетей — как в openGraph корневого layout: описание из админки сделано
- * для сниппета в поиске и в превью ссылок не подставляется.
- */
-const HOMEPAGE_OG_DESCRIPTION =
-  'Двери · Окна · Потолки · Жалюзи · Мебель · Ремонт — продажа и монтаж под ключ';
 
 function apiUrl(path: string): string {
   const apiBase = process.env.API_INTERNAL_URL || 'http://localhost:3001';
@@ -60,26 +58,23 @@ export default async function HomePageRoute() {
  * Остальные страницы задают заголовок сами. Сбой бэкенда оставляет значения по умолчанию.
  */
 export async function generateHomePageMetadata(): Promise<Metadata> {
-  const seo = (await fetchSiteSeo()) ?? HOME_SEO_FALLBACK;
+  const [seo, company] = await Promise.all([fetchSiteSeo(), fetchCompanyProfile()]);
+  const siteName = resolveSiteName(company ?? EMPTY_COMPANY_PROFILE);
+  const metaTitle = seo?.metaTitle || siteName;
+  const metaDescription = seo?.metaDescription || DEFAULT_SITE_DESCRIPTION;
   return {
-    title: seo.metaTitle,
-    description: seo.metaDescription,
+    // absolute: SEO-заголовок главной задаётся в админке целиком, суффикс не добавляется
+    title: { absolute: metaTitle },
+    description: metaDescription,
     // openGraph страницы заменяет openGraph корневого layout целиком — поэтому задаём весь
     openGraph: {
-      title: seo.metaTitle,
-      description: HOMEPAGE_OG_DESCRIPTION,
+      title: metaTitle,
+      description: metaDescription,
       url: '/',
-      siteName: SITE_NAME,
+      siteName,
       locale: 'ru_RU',
       type: 'website',
-      images: [
-        {
-          url: '/images/og-default.jpg',
-          width: 1200,
-          height: 630,
-          alt: `${SITE_NAME} — 601270.ru`,
-        },
-      ],
+      images: [{ ...resolveOgImage(company ?? EMPTY_COMPANY_PROFILE), alt: metaTitle }],
     },
   };
 }

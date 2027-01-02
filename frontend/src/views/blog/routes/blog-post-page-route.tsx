@@ -5,11 +5,11 @@ import { notFound } from 'next/navigation';
 
 import type { BlogPost } from '@/shared/api/blog';
 import { apiFetchLookup } from '@/shared/lib/api-error';
+import { fetchSiteTexts } from '@/shared/lib/seo';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 import { BlogPostPage } from '@/views/blog/ui/BlogPostPage';
 
 const API_URL = getServerApiBaseUrl();
-const SITE_NAME = 'Территория интерьерных решений';
 
 interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
@@ -34,7 +34,8 @@ export default async function BlogPostPageRoute({ params }: BlogPostPageProps) {
 
 export async function generateBlogPostMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const lookup = await getBlogPostForRoute(slug);
+  const [lookup, texts] = await Promise.all([getBlogPostForRoute(slug), fetchSiteTexts()]);
+  const siteName = texts.siteName;
 
   // Явный 404 от бэкенда: страницу заменяет общая 404, title у неё тот же.
   if (lookup.status === 'not-found') return { title: 'Страница не найдена' };
@@ -42,20 +43,22 @@ export async function generateBlogPostMetadata({ params }: BlogPostPageProps): P
   // Бэкенд недоступен: прежний запасной заголовок, страница отрисуется как обычно.
   if (lookup.status !== 'found') {
     return {
-      title: `Запись не найдена | ${SITE_NAME}`,
+      title: 'Запись не найдена',
       description: 'Запрашиваемая запись не найдена',
     };
   }
   const post = lookup.data;
 
-  const title = post.seoTitle || `${post.title} | ${SITE_NAME}`;
+  // SEO-заголовок из админки — как есть; иначе название записи + название компании
+  const brandSuffix = siteName ? ` | ${siteName}` : '';
+  const title = post.seoTitle || `${post.title}${brandSuffix}`;
   const description =
     post.seoDescription || post.excerpt || post.content?.replace(/<[^>]*>/g, '').slice(0, 160);
 
-  const ogImage = post.featuredImage || '/images/og-default.jpg';
+  const ogImage = post.featuredImage || texts.ogImage.url;
 
   return {
-    title,
+    title: post.seoTitle ? { absolute: post.seoTitle } : post.title,
     description,
     openGraph: {
       title,

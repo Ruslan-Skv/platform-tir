@@ -12,6 +12,15 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('@/shared/lib/api-error', () => ({ apiFetchLookup: jest.fn() }));
 jest.mock('@/views/product/ui/ProductDetailPage', () => ({ ProductDetailPage: () => null }));
+// Название компании — из профиля на сервере; в тесте оно задано явно
+jest.mock('@/shared/lib/seo', () => ({
+  ...jest.requireActual('@/shared/lib/seo'),
+  fetchSiteTexts: jest.fn(async () => ({
+    siteName: 'Тестовая компания',
+    inCity: '',
+    ogImage: { url: '/images/og-default.jpg', width: 1200, height: 630 },
+  })),
+}));
 
 const notFoundMock = notFound as jest.Mock;
 const lookupMock = apiFetchLookup as jest.Mock;
@@ -87,7 +96,8 @@ describe('метаданные товара', () => {
     lookupMock.mockResolvedValue({ status: 'failed' });
 
     await expect(generateProductMetadata(props)).resolves.toEqual({
-      title: 'Товар не найден | Территория интерьерных решений',
+      // Название компании к заголовку добавляет template корневого layout
+      title: 'Товар не найден',
       description: 'Запрашиваемый товар не найден',
     });
   });
@@ -98,9 +108,29 @@ describe('метаданные товара', () => {
     const metadata = await generateProductMetadata(props);
 
     expect(metadata).toMatchObject({
-      title: 'Дверь Белая - Межкомнатные двери | Территория интерьерных решений',
-      openGraph: { type: 'website', images: [{ url: '/uploads/products/door.jpg' }] },
+      title: 'Дверь Белая - Межкомнатные двери',
+      // В Open Graph template не действует — название компании добавляем сами
+      openGraph: {
+        title: 'Дверь Белая - Межкомнатные двери | Тестовая компания',
+        type: 'website',
+        images: [{ url: '/uploads/products/door.jpg' }],
+      },
     });
     expect(metadata.description).toContain('Купить Дверь Белая в категории Межкомнатные двери');
+    expect(metadata.description).toContain('Тестовая компания');
+  });
+
+  it('SEO-заголовок из админки идёт как есть — без добавления названия компании', async () => {
+    lookupMock.mockResolvedValue({
+      status: 'found',
+      data: { ...product, seoTitle: 'Купить белую дверь' },
+    });
+
+    const metadata = await generateProductMetadata(props);
+
+    expect(metadata).toMatchObject({
+      title: { absolute: 'Купить белую дверь' },
+      openGraph: { title: 'Купить белую дверь' },
+    });
   });
 });

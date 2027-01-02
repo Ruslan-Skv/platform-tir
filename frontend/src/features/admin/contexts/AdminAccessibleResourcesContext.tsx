@@ -5,6 +5,12 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { useAuth } from '@/features/auth';
 import { type MyAccessibleResourceItem, getMyAccessibleResources } from '@/shared/api/admin-access';
 import { ensureFreshAccessToken, hasUsableStoredAccessToken } from '@/shared/lib/auth-session';
+import { useSitePublicConfig } from '@/shared/lib/contexts/SitePublicConfigContext';
+import { isResourceDisabledByModules } from '@/shared/lib/instance-modules';
+import {
+  ALL_MODULES_ENABLED,
+  type EffectiveInstanceModules,
+} from '@/shared/types/instance-modules';
 
 const STORAGE_KEY_PREFIX = 'admin-accessible-resources:';
 
@@ -18,12 +24,18 @@ export function readCachedAdminAccessibleResources(
   return readCachedResources(userId);
 }
 
+/**
+ * Проверка доступа к разделу админки. Ресурсы выключенных модулей закрыты для всех,
+ * включая супер-администратора: сайдбар строится по этой проверке.
+ */
 export function createHasAccessChecker(
   resourceIds: Set<string>,
-  role: string | undefined
+  role: string | undefined,
+  modules: EffectiveInstanceModules = ALL_MODULES_ENABLED
 ): (resourceId: string | undefined) => boolean {
   return (resourceId: string | undefined) => {
     if (!resourceId) return true;
+    if (isResourceDisabledByModules(modules, resourceId)) return false;
     if (role === 'SUPER_ADMIN') return true;
     return resourceIds.has(resourceId);
   };
@@ -79,6 +91,7 @@ const AdminAccessibleResourcesContext = createContext<AdminAccessibleResourcesSt
 
 export function AdminAccessibleResourcesProvider({ children }: { children: React.ReactNode }) {
   const { user, isLoading: authLoading } = useAuth();
+  const { modules } = useSitePublicConfig();
   const userId = user?.id;
 
   const [resources, setResources] = useState<MyAccessibleResourceItem[]>(() =>
@@ -151,19 +164,21 @@ export function AdminAccessibleResourcesProvider({ children }: { children: React
   const getPermission = useCallback(
     (resourceId: string | undefined): AdminResourcePermissionLevel | null => {
       if (!resourceId) return 'EDIT';
+      if (isResourceDisabledByModules(modules, resourceId)) return null;
       if (user?.role === 'SUPER_ADMIN') return 'EDIT';
       return permissionById.get(resourceId) ?? null;
     },
-    [permissionById, user?.role]
+    [modules, permissionById, user?.role]
   );
 
   const hasAccess = useCallback(
     (resourceId: string | undefined) => {
       if (!resourceId) return true;
+      if (isResourceDisabledByModules(modules, resourceId)) return false;
       if (user?.role === 'SUPER_ADMIN') return true;
       return resourceIds.has(resourceId);
     },
-    [resourceIds, user?.role]
+    [modules, resourceIds, user?.role]
   );
 
   const canView = useCallback(

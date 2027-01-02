@@ -72,6 +72,17 @@ jest.mock('@/features/contacts/usePublicContacts', () => ({
   usePublicContacts: () => mockUsePublicContacts(),
 }));
 
+// Контакты и город компании — из профиля («Настройки → Компания и бренд»); здесь заданы явно
+jest.mock('@/shared/lib/contexts/SitePublicConfigContext', () => ({
+  ...jest.requireActual('@/shared/lib/contexts/SitePublicConfigContext'),
+  useCompanyContacts: () => ({
+    phone: '8 (8152) 60-12-70',
+    email: 'skvirya@mail.ru',
+    phoneHref: 'tel:+78152601270',
+    cityLabel: 'г. Мурманск',
+  }),
+}));
+
 // Кружки «на работе» у имён менеджеров опрашивают сервер сами — здесь у опроса нет данных,
 // кружки верят тому, что пришло с контактами
 jest.mock('@/features/contacts/useManagersAtWork', () => ({

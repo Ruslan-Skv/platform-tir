@@ -1,0 +1,178 @@
+[
+  {
+    "key": "furniture_type",
+    "sortOrder": 0,
+    "type": "choice",
+    "title": "Что вам нужно?",
+    "subtitle": "Выберите тип мебели",
+    "required": true,
+    "options": [
+      {
+        "value": "kitchen",
+        "label": "Кухня",
+        "imageUrl": "/quiz/defaults/kitchen.svg"
+      },
+      {
+        "value": "wardrobe",
+        "label": "Шкаф",
+        "imageUrl": "/quiz/defaults/wardrobe.svg"
+      },
+      {
+        "value": "dressing_room",
+        "label": "Гардеробная",
+        "imageUrl": "/quiz/defaults/dressing_room.svg"
+      },
+      {
+        "value": "bedroom",
+        "label": "Спальня",
+        "imageUrl": "/quiz/defaults/bedroom.svg"
+      },
+      {
+        "value": "other",
+        "label": "Другое",
+        "imageUrl": "/quiz/defaults/other.svg"
+      }
+    ]
+  },
+  {
+    "key": "layout",
+    "sortOrder": 1,
+    "type": "choice",
+    "title": "Выберите планировку кухни",
+    "required": true,
+    "showWhen": {
+      "branchKey": "furniture_type",
+      "values": ["kitchen"]
+    },
+    "options": [
+      {
+        "value": "straight",
+        "label": "Прямая",
+        "imageUrl": "/quiz/defaults/straight.svg"
+      },
+      {
+        "value": "corner",
+        "label": "Угловая",
+        "imageUrl": "/quiz/defaults/corner.svg"
+      },
+      {
+        "value": "u_shape",
+        "label": "П-образная",
+        "imageUrl": "/quiz/defaults/u_shape.svg"
+      },
+      {
+        "value": "island",
+        "label": "С островом",
+        "imageUrl": "/quiz/defaults/island.svg"
+      }
+    ]
+  },
+  {
+    "key": "facade",
+    "sortOrder": 2,
+    "type": "choice",
+    "title": "Выберите материал фасадов",
+    "required": true,
+    "showWhen": {
+      "branchKey": "furniture_type",
+      "values": ["kitchen", "wardrobe", "dressing_room", "bedroom"]
+    },
+    "options": [
+      {
+        "value": "mdf_film",
+        "label": "МДФ в плёнке",
+        "imageUrl": "/quiz/defaults/mdf_film.svg"
+      },
+      {
+        "value": "plastic",
+        "label": "Пластик",
+        "imageUrl": "/quiz/defaults/plastic.svg"
+      },
+      {
+        "value": "enamel",
+        "label": "Эмаль",
+        "imageUrl": "/quiz/defaults/enamel.svg"
+      },
+      {
+        "value": "solid_wood",
+        "label": "Фасады из массива",
+        "imageUrl": "/quiz/defaults/solid_wood.svg"
+      },
+      {
+        "value": "undecided",
+        "label": "Не определились",
+        "imageUrl": "/quiz/defaults/undecided.svg"
+      }
+    ]
+  },
+  {
+    "key": "dimensions",
+    "sortOrder": 3,
+    "type": "text",
+    "title": "Введите размеры",
+    "subtitle": "Пример: 2.2 × 1.6 м. Если не знаете — поставьте «-»",
+    "placeholder": "2.2 × 1.6 м",
+    "required": true
+  },
+  {
+    "key": "urgency",
+    "sortOrder": 4,
+    "type": "choice",
+    "title": "Как срочно нужна мебель?",
+    "required": true,
+    "options": [
+      {
+        "value": "urgent",
+        "label": "Срочно",
+        "imageUrl": "/quiz/defaults/urgent.svg"
+      },
+      {
+        "value": "this_month",
+        "label": "В этом месяце",
+        "imageUrl": "/quiz/defaults/this_month.svg"
+      },
+      {
+        "value": "next_month",
+        "label": "На след. месяц",
+        "imageUrl": "/quiz/defaults/next_month.svg"
+      },
+      {
+        "value": "two_months",
+        "label": "В течение двух месяцев",
+        "imageUrl": "/quiz/defaults/two_months.svg"
+      }
+    ]
+  },
+  {
+    "key": "contact_channel",
+    "sortOrder": 5,
+    "type": "choice",
+    "title": "Куда отправить расчёт стоимости?",
+    "required": true,
+    "options": [
+      {
+        "value": "telegram",
+        "label": "Telegram",
+        "imageUrl": "/quiz/defaults/telegram.svg"
+      },
+      {
+        "value": "phone",
+        "label": "Бесплатная консультация по телефону",
+        "imageUrl": "/quiz/defaults/phone.svg"
+      },
+      {
+        "value": "max",
+        "label": "MAX",
+        "imageUrl": "/quiz/defaults/max.svg"
+      }
+    ]
+  },
+  {
+    "key": "contact",
+    "sortOrder": 6,
+    "type": "contact",
+    "title": "Введите номер телефона",
+    "subtitle": "За этим номером мы закрепим подарок по акции",
+    "required": true
+  }
+]

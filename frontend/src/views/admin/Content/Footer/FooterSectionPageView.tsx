@@ -129,7 +129,7 @@ export function FooterSectionPageView({ model }: FooterSectionPageViewProps) {
               value={data.block.copyrightCompanyName}
               onChange={(e) => handleBlockChange('copyrightCompanyName', e.target.value)}
               className={styles.input}
-              placeholder="Территория интерьерных решений"
+              placeholder="Название компании"
             />
           </div>
           <div className={styles.formGroup}>
@@ -139,7 +139,7 @@ export function FooterSectionPageView({ model }: FooterSectionPageViewProps) {
               value={data.block.developer}
               onChange={(e) => handleBlockChange('developer', e.target.value)}
               className={styles.input}
-              placeholder="ИП Сквиря Р.В."
+              placeholder="ИП Фамилия И.О."
             />
           </div>
           <div className={styles.formGroup}>

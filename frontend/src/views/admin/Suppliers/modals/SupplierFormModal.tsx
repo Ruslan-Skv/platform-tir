@@ -157,7 +157,7 @@ export function SupplierFormModal({
           <label htmlFor="supplier_legal_address">Юридический адрес</label>
           <textarea
             id="supplier_legal_address"
-            placeholder="153000, г. Мурманск, …"
+            placeholder="000000, г. Город, ул. …"
             value={legalAddress}
             onChange={(e) => setLegalAddress(e.target.value)}
             disabled={submitting}

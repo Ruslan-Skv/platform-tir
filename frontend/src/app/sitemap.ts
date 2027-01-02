@@ -1,9 +1,10 @@
 import type { MetadataRoute } from 'next';
 
+import { EMPTY_COMPANY_PROFILE, fetchCompanyProfile } from '@/shared/api/company';
 import { apiFetch } from '@/shared/lib/api-fetch';
+import { resolveSiteOrigin } from '@/shared/lib/seo';
 import { getServerApiBaseUrl } from '@/shared/lib/server-api-base-url';
 
-const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL || 'https://601270.ru';
 const API_URL = getServerApiBaseUrl();
 
 interface SitemapCategoryRow {
@@ -17,25 +18,31 @@ interface SitemapProductRow {
   updatedAt?: string;
 }
 
+/** Домен сайта: NEXT_PUBLIC_SITE_URL, иначе — из профиля компании (SITE_URL бэкенда). */
+async function getSiteOrigin(): Promise<string> {
+  return resolveSiteOrigin((await fetchCompanyProfile()) ?? EMPTY_COMPANY_PROFILE);
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const siteOrigin = await getSiteOrigin();
   const entries: MetadataRoute.Sitemap = [
     {
-      url: `${SITE_ORIGIN}/catalog/products`,
+      url: `${siteOrigin}/catalog/products`,
       changeFrequency: 'daily',
       priority: 0.9,
     },
     {
-      url: `${SITE_ORIGIN}/stretch-ceilings`,
+      url: `${siteOrigin}/stretch-ceilings`,
       changeFrequency: 'weekly',
       priority: 0.8,
     },
     {
-      url: `${SITE_ORIGIN}/blinds`,
+      url: `${siteOrigin}/blinds`,
       changeFrequency: 'weekly',
       priority: 0.8,
     },
     {
-      url: `${SITE_ORIGIN}/furniture`,
+      url: `${siteOrigin}/furniture`,
       changeFrequency: 'weekly',
       priority: 0.8,
     },
@@ -56,7 +63,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           ? `/catalog/products/${cat.parentSlug}/${cat.slug}`
           : `/catalog/products/${cat.slug}`;
         entries.push({
-          url: `${SITE_ORIGIN}${path}`,
+          url: `${siteOrigin}${path}`,
           lastModified: cat.updatedAt ? new Date(cat.updatedAt) : undefined,
           changeFrequency: 'daily',
           priority: cat.parentSlug ? 0.75 : 0.85,
@@ -66,7 +73,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       for (const product of data.products ?? []) {
         if (!product.slug) continue;
         entries.push({
-          url: `${SITE_ORIGIN}/product/${product.slug}`,
+          url: `${siteOrigin}/product/${product.slug}`,
           lastModified: product.updatedAt ? new Date(product.updatedAt) : undefined,
           changeFrequency: 'weekly',
           priority: 0.7,

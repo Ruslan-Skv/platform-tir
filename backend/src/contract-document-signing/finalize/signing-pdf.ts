@@ -219,11 +219,12 @@ export async function stampPdfLastPage(
   return Buffer.from(await doc.save());
 }
 
+/** Host сайта подписания; некорректный адрес — тот же запасной, что у ссылки подписания. */
 function hostOf(siteUrl: string): string {
   try {
     return new URL(siteUrl).host;
   } catch {
-    return '601270.ru';
+    return 'localhost:3000';
   }
 }
 

@@ -12,4 +12,12 @@ export class SitePublicController {
   getConfig() {
     return this.sitePublic.getPublicConfig();
   }
+
+  @Get('modules')
+  @ApiOperation({
+    summary: 'Выключенные модули экземпляра (без авторизации) — для 404 на их страницах',
+  })
+  getModules() {
+    return this.sitePublic.getPublicModules();
+  }
 }

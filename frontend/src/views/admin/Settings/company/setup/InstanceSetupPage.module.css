@@ -1,0 +1,161 @@
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-md);
+  margin: 0 0 var(--admin-space-3xl);
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--admin-space-sm);
+  padding: var(--admin-space-sm) var(--admin-space-lg);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-xl);
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-text-muted);
+  background: var(--admin-surface);
+}
+
+.step_current {
+  border-color: var(--admin-accent);
+  color: var(--admin-text);
+  background: var(--admin-surface);
+}
+
+.step_done {
+  color: var(--admin-text-secondary);
+}
+
+.stepIndex {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  font-weight: 600;
+  color: var(--admin-text-inverse, #ffffff);
+  background: var(--admin-text-muted);
+}
+
+.step_current .stepIndex {
+  background: var(--admin-accent);
+}
+
+.step_done .stepIndex {
+  background: var(--admin-text-secondary);
+}
+
+.stepButton,
+.stepStatic {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--admin-space-sm);
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.stepStatic {
+  cursor: default;
+}
+
+.stepBody {
+  min-height: 12rem;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-md);
+}
+
+.laterRow {
+  margin: var(--admin-space-3xl) 0 0;
+}
+
+.laterLink,
+.skipLink {
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-text-muted);
+  background: none;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.laterLink:hover,
+.skipLink:hover {
+  color: var(--admin-text);
+}
+
+.skipLink {
+  justify-self: start;
+}
+
+.summary {
+  display: grid;
+  gap: var(--admin-space-lg);
+  max-width: 42rem;
+  margin: 0 0 var(--admin-space-3xl);
+  padding: 0;
+  list-style: none;
+}
+
+.summaryItem {
+  display: grid;
+  grid-template-columns: minmax(10rem, auto) 1fr;
+  gap: var(--admin-space-xl);
+  padding: var(--admin-space-lg) var(--admin-space-xl);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-md);
+  font-size: var(--admin-font-size-base);
+  color: var(--admin-text-muted);
+  background: var(--admin-surface);
+}
+
+.summaryValue {
+  color: var(--admin-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.nextSteps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--admin-space-xl);
+  max-width: 60rem;
+}
+
+.nextStep {
+  display: grid;
+  gap: var(--admin-space-xs);
+  padding: var(--admin-space-xl);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--admin-radius-lg);
+  text-decoration: none;
+  background: var(--admin-surface);
+}
+
+.nextStep:hover {
+  border-color: var(--admin-accent);
+}
+
+.nextStepLabel {
+  font-size: var(--admin-font-size-base);
+  font-weight: 600;
+  color: var(--admin-text);
+}
+
+.nextStepHint {
+  font-size: var(--admin-font-size-sm);
+  color: var(--admin-text-muted);
+}

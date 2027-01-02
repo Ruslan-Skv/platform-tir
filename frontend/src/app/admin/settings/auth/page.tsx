@@ -1,13 +1,14 @@
-import { AuthSection } from '@/views/admin/Settings';
+import { AuthSection, AuthSecuritySections } from '@/views/admin/Settings';
 import { SettingsSubPageView } from '@/views/admin/Settings/shared/SettingsSubPageView';
 
 export default function AdminAuthSettingsPage() {
   return (
     <SettingsSubPageView
-      title="Авторизация"
-      subtitle="Управление способами входа в личный кабинет сайта."
+      title="Авторизация и безопасность"
+      subtitle="Способы входа, двухфакторная аутентификация сотрудников и журнал входов."
     >
       <AuthSection />
+      <AuthSecuritySections />
     </SettingsSubPageView>
   );
 }

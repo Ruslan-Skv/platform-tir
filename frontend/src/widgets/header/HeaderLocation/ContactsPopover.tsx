@@ -10,12 +10,13 @@ import type { UseQueryResult } from '@tanstack/react-query';
 
 import { ManagerWorkDayIndicator } from '@/features/contacts/ManagerWorkDayIndicator';
 import { SalonOpenStatus, SalonSchedule } from '@/features/contacts/SalonSchedule';
-import { companyInfo } from '@/shared/constants/footer';
+import { contactPromptParts } from '@/shared/lib/company/contact-prompt';
 import {
   type ContactSalonInfo,
   type PublicContactsData,
   formatContactPhoneHref,
 } from '@/shared/lib/contacts';
+import { useCompanyContacts } from '@/shared/lib/contexts/SitePublicConfigContext';
 
 import styles from './ContactsPopover.module.css';
 
@@ -42,6 +43,8 @@ function managerName(manager: ContactSalonInfo['managers'][number]): string {
 export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
   const { data, isLoading, isError } = contacts;
   const salons = data?.salons ?? [];
+  const { phone, email } = useCompanyContacts();
+  const prompt = contactPromptParts(phone, email);
 
   return (
     <div className={styles.content}>
@@ -54,17 +57,27 @@ export function ContactsPopover({ contacts, onClose }: ContactsPopoverProps) {
           Не удалось загрузить контакты.
         </p>
       ) : salons.length === 0 ? (
-        // Как на странице «Контакты», пока салоны не заполнены
+        // Как на странице «Контакты», пока салоны не заполнены: контакты — из профиля компании
         <p className={styles.status}>
-          Информация о салонах скоро появится. По вопросам звоните{' '}
-          <a href={formatContactPhoneHref(companyInfo.phone)} className={styles.statusLink}>
-            {companyInfo.phone}
-          </a>{' '}
-          или пишите на{' '}
-          <a href={`mailto:${companyInfo.email}`} className={styles.statusLink}>
-            {companyInfo.email}
-          </a>
-          .
+          Информация о салонах скоро появится.
+          {prompt.hasPhone || prompt.hasEmail ? (
+            <>
+              {' '}
+              {prompt.before}
+              {prompt.hasPhone ? (
+                <a href={prompt.phoneHref} className={styles.statusLink}>
+                  {phone}
+                </a>
+              ) : null}
+              {prompt.between}
+              {prompt.hasEmail ? (
+                <a href={`mailto:${email}`} className={styles.statusLink}>
+                  {email}
+                </a>
+              ) : null}
+              .
+            </>
+          ) : null}
         </p>
       ) : (
         <ul className={styles.salons}>

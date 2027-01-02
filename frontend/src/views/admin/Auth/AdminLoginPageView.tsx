@@ -7,8 +7,9 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { useAuth } from '@/features/auth';
+import { TwoFactorChallenge, useAuth } from '@/features/auth';
 import { useTheme } from '@/features/theme';
+import type { TwoFactorLoginPayload, TwoFactorLoginStep } from '@/shared/api/auth/two-factor';
 import { resolveAdminHomePathForRole } from '@/shared/config/admin-resources';
 import { AdminPlatformBrand } from '@/shared/ui/AdminPlatformBrand';
 
@@ -16,13 +17,15 @@ import styles from './AdminLoginPage.module.css';
 
 export function AdminLoginPageView() {
   const router = useRouter();
-  const { login, isAuthenticated, isLoading, user } = useAuth();
+  const { login, completeLogin, isAuthenticated, isLoading, user } = useAuth();
   const { isDarkTheme, toggleTheme } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Пароль принят, нужно подтвердить (или настроить) двухфакторную аутентификацию
+  const [twoFactorStep, setTwoFactorStep] = useState<TwoFactorLoginStep | null>(null);
   // Redirect if already authenticated
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
@@ -48,6 +51,9 @@ export function AdminLoginPageView() {
         }
       }
       router.replace(resolveAdminHomePathForRole(role));
+    } else if (result.twoFactor) {
+      setPassword('');
+      setTwoFactorStep(result.twoFactor);
     } else {
       setError(result.error || 'Ошибка входа');
     }
@@ -55,10 +61,42 @@ export function AdminLoginPageView() {
     setIsSubmitting(false);
   };
 
+  const handleTwoFactorCompleted = (payload: TwoFactorLoginPayload) => {
+    const result = completeLogin(payload);
+    if (result.success) {
+      router.replace(resolveAdminHomePathForRole(payload.user.role));
+      return;
+    }
+    setTwoFactorStep(null);
+    setError(result.error || 'Ошибка входа');
+  };
+
   if (isLoading) {
     return (
       <div className={styles.container}>
         <div className={styles.loading}>Загрузка...</div>
+      </div>
+    );
+  }
+
+  if (twoFactorStep) {
+    return (
+      <div className={`${styles.container} ${styles.adminThemeScope}`}>
+        <div className={styles.loginPanel} role="dialog" aria-labelledby="admin-login-title">
+          <h1 id="admin-login-title" className={styles.loginPanelTitle}>
+            Вход в цифровую платформу
+          </h1>
+          <div className={styles.loginCard}>
+            <div className={styles.logo}>
+              <AdminPlatformBrand size="login" />
+            </div>
+            <TwoFactorChallenge
+              step={twoFactorStep}
+              onCompleted={handleTwoFactorCompleted}
+              onCancel={() => setTwoFactorStep(null)}
+            />
+          </div>
+        </div>
       </div>
     );
   }

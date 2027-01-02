@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { useCompanyProfile } from '@/shared/lib/contexts/SitePublicConfigContext';
 import { Modal } from '@/shared/ui/Modal';
 import panelStyles from '@/views/admin/CRM/Customers/modals/AddCrmCustomerModal.module.css';
-import { DEFAULT_CONTACT_INFO_BLOCK_TEXT } from '@/views/admin/ContractDocuments/core/typography/contractTemplateContactInfoBlock';
+import { buildContactInfoBlockText } from '@/views/admin/ContractDocuments/core/typography/contractTemplateContactInfoBlock';
 
 interface TemplateContactInfoBlockModalProps {
   isOpen: boolean;
@@ -17,12 +18,15 @@ export function TemplateContactInfoBlockModal({
   onClose,
   onInsert,
 }: TemplateContactInfoBlockModalProps) {
-  const [text, setText] = useState(DEFAULT_CONTACT_INFO_BLOCK_TEXT);
+  // Сайт и почта для готового текста — из профиля компании («Настройки → Компания и бренд»)
+  const company = useCompanyProfile();
+  const defaultText = buildContactInfoBlockText(company);
+  const [text, setText] = useState(defaultText);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
-    setText(DEFAULT_CONTACT_INFO_BLOCK_TEXT);
+    setText(defaultText);
     const t = window.setTimeout(() => {
       const el = textareaRef.current;
       if (!el) return;
@@ -30,7 +34,7 @@ export function TemplateContactInfoBlockModal({
       el.select();
     }, 0);
     return () => window.clearTimeout(t);
-  }, [isOpen]);
+  }, [isOpen, defaultText]);
 
   const canInsert = text.trim().length > 0;
 

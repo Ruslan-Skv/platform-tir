@@ -6,6 +6,7 @@ import {
   SalonSchedule,
   getSalonScheduleInfo,
 } from '@/features/contacts/SalonSchedule';
+import { contactPromptParts } from '@/shared/lib/company/contact-prompt';
 import {
   type ContactSalonInfo,
   type PublicContactsData,
@@ -19,6 +20,9 @@ import styles from './ContactsPageView.module.css';
 
 type ContactsPageViewProps = {
   data: PublicContactsData;
+  /** Телефон и почта компании из профиля — для пустого состояния, пока салоны не заполнены. */
+  companyPhone?: string;
+  companyEmail?: string;
 };
 
 /** Блок «Режим работы» в карточке салона — график салона и примечание к нему, если есть что показывать. */
@@ -39,7 +43,12 @@ function managerName(manager: ContactSalonInfo['managers'][number]): string {
   return manager.displayName || manager.name;
 }
 
-export function ContactsPageView({ data }: ContactsPageViewProps) {
+export function ContactsPageView({
+  data,
+  companyPhone = '',
+  companyEmail = '',
+}: ContactsPageViewProps) {
+  const prompt = contactPromptParts(companyPhone, companyEmail);
   const pageTitle = data.page?.pageTitle ?? 'Контакты';
   const intro = data.page?.introText;
 
@@ -64,9 +73,16 @@ export function ContactsPageView({ data }: ContactsPageViewProps) {
 
       {data.salons.length === 0 ? (
         <p className={styles.empty}>
-          Информация о салонах скоро появится. По вопросам звоните{' '}
-          <a href="tel:+78152601270">8 (8152) 60-12-70</a> или пишите на{' '}
-          <a href="mailto:skvirya@mail.ru">skvirya@mail.ru</a>.
+          Информация о салонах скоро появится.
+          {prompt.hasPhone || prompt.hasEmail ? (
+            <>
+              {' '}
+              {prompt.before}
+              {prompt.hasPhone ? <a href={prompt.phoneHref}>{companyPhone}</a> : null}
+              {prompt.between}
+              {prompt.hasEmail ? <a href={`mailto:${companyEmail}`}>{companyEmail}</a> : null}.
+            </>
+          ) : null}
         </p>
       ) : (
         <div className={styles.list}>

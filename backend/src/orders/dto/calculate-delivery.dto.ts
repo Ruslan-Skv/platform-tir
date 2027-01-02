@@ -12,12 +12,14 @@ export class CalculateDeliveryDto {
   @Min(0)
   subtotal: number;
 
-  @ApiProperty({ description: 'Город доставки (для определения Мурманск / за городом)' })
+  @ApiProperty({
+    description: 'Город доставки (базовый город компании или за его пределами)',
+  })
   @IsString()
   city: string;
 
   @ApiPropertyOptional({
-    description: 'Расстояние от Мурманска, км (при доставке за пределами города)',
+    description: 'Расстояние от базового города компании, км (при доставке за его пределами)',
   })
   @IsOptional()
   @IsNumber()
